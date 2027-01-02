@@ -8,6 +8,7 @@ import { sizeText } from '../../shared/events.mjs';
 import { REVIEW_IMAGES, REVIEW_PICTURES } from '../../shared/limits.mjs';
 import { verifiedSync } from '../review-picture-files.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
+import { FILE_TOOL } from './tool-pictures.mjs';
 
 /** @typedef {import('../review-picture-files.mjs').Picture} Picture */
 
@@ -24,23 +25,24 @@ const sideText = `${REVIEW_PICTURES.side.toLocaleString('en-US')} px`;
  * What a turn or a read says of the pictures it left out, by why (review-picture-files.mjs, Why): what returns one
  * left for room or unread (`again`), the path to open for one too large or of another kind, or that it has no route
  * (on a host), and to ask its author for one that can’t be decoded.
- * @param {{ name: string, why: import('../review-picture-files.mjs').Why, path?: string }[]} left @param {{ per: string, of: string, again: string }} o
- *   per: “a turn” or “a read”; of: what names the review, or ''; again: what returns the rest, such as the read_message call
+ * @param {{ name: string, why: import('../review-picture-files.mjs').Why, path?: string }[]} left @param {{ per: string, of: string, again: string, opener?: string }} o
+ *   per: “a turn” or “a read”; of: what names the review, or ''; again: what returns the rest, such as the read_message call;
+ *   opener: what opens a picture’s file (tool-pictures.mjs, pictureOpener). Not an SVG’s, whose text any file tool reads
  * @returns {string[]}
  */
-export function leftLines(left, { per, of, again }) {
+export function leftLines(left, { per, of, again, opener = FILE_TOOL }) {
   const of_ = (/** @type {string} */ why) => left.filter((l) => l.why === why);
   const names = (/** @type {string} */ why) =>
     of_(why)
       .map((l) => l.name)
       .join(', ');
   /** The ones of this why: those with a path to open, each with it, and those with none, said to have no route here. */
-  const route = (/** @type {string} */ why, /** @type {string} */ past) => {
+  const route = (/** @type {string} */ why, /** @type {string} */ past, by = opener) => {
     const opened = of_(why).filter((l) => l.path);
     const none = of_(why).filter((l) => !l.path);
     return [
       ...(opened.length
-        ? [`${past}: open each${of ? ` of these,${of},` : ''} with your file tool before you judge it:`, ...opened.map((l) => `- ${l.name}: ${l.path}`)]
+        ? [`${past}: open each${of ? ` of these,${of},` : ''} with ${by} before you judge it:`, ...opened.map((l) => `- ${l.name}: ${l.path}`)]
         : []),
       ...(none.length
         ? [
@@ -60,7 +62,7 @@ export function leftLines(left, { per, of, again }) {
       : []),
     ...route('whole', `Not ${per === 'a turn' ? 'attached' : 'here'}, larger than ${sizeText(REVIEW_PICTURES.bytes)}, more than any turn or read carries`),
     ...route('large', `Not sent, past what a model takes of one picture (${sideText} on a side, or ${REVIEW_PICTURES.base64Bytes / 1e6} MB as base64)`),
-    ...route('kind', 'Not sent, as models take only PNG, JPEG, GIF and WebP'),
+    ...route('kind', 'Not sent, as models take only PNG, JPEG, GIF and WebP', FILE_TOOL),
     ...(unread
       ? [
           `Couldn’t be read just now: ${unread}${of}. ${again === NEXT_TURN ? `${NEXT_TURN} carries it, whatever starts it.` : `${again} returns it, or your next turn’s message carries it.`}`,
@@ -110,7 +112,7 @@ export function picturesNote(message, pathOf) {
               `Not sent, as its file went as this message was made: ${lost.join(', ')} of ${t.itemId}. ${again(t, lost)} returns it if the review still ${t.past ? 'keeps' : 'shows'} it.`,
             ]
           : []),
-        ...leftLines(left, { per: 'a turn', of: ` of ${t.itemId}`, again: again(t, due(left)) }),
+        ...leftLines(left, { per: 'a turn', of: ` of ${t.itemId}`, again: again(t, due(left)), opener: pics.opener }),
         ...earlier,
         ...beforeLines(t, [...came, ...left, ...(t.earlier ?? [])]),
       ];
