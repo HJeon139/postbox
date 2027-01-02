@@ -37,8 +37,15 @@ function whereElse(rt, backend, parent, model) {
  */
 export async function cantUse(rt, backend, parent, model) {
   if (!model || model === 'small' || !rt.adapters.models || (backend === parent.backend && model === parent.model)) return null;
-  const { models = [], ran } = await rt.adapters.models.list(backend, parent.remote?.hostId ?? null).catch(() => ({}));
-  if (!models.length || ran?.[model]?.ended === 'answered' || among(backend, models, model)) return null;
+  const hostId = parent.remote?.hostId ?? null;
+  /** The list a model isn’t in, or null when it may run. @param {boolean} wait */
+  const lacking = async (wait) => {
+    const { models = [], ran } = await rt.adapters.models.list(backend, hostId, { wait }).catch(() => ({}));
+    return !models.length || ran?.[model]?.ended === 'answered' || among(backend, models, model) ? null : models;
+  };
+  // The last list first, which costs no wait; before a refusal, the harness itself, which may have a newer model by now.
+  const models = (await lacking(false)) && (await lacking(true));
+  if (!models) return null;
   const where = whereElse(rt, backend, parent, model);
   const left = backend === parent.backend ? 'yours' : 'its own';
   return `${harnessName(backend)} has no model “${model}”.${where} It has: ${models.join(', ')}. Leave \`model\` out for ${left}.`;

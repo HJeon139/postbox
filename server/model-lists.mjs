@@ -8,6 +8,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { cutText } from '../shared/text-parts.mjs';
 import { httpError } from './helpers.mjs';
+import { keepListsCurrent } from './model-refresh.mjs';
 import { ModelRuns } from './model-runs.mjs';
 import { ModelTries } from './model-try.mjs';
 import { hostModels } from './remote/hosts-models.mjs';
@@ -62,6 +63,15 @@ export class ModelLists {
     return stopped;
   }
 
+  /**
+   * Follows the turns: how each model’s end (server/model-runs.mjs), and the lists asked again beside them
+   * (server/model-refresh.mjs). @param {any} rt
+   */
+  listen(rt) {
+    this.runs.listen(rt);
+    keepListsCurrent(rt, this);
+  }
+
   /** Offers each backend the last list its harness gave, as Postbox starts. Asks no harness. */
   seed() {
     const kept = this.#kept();
@@ -74,11 +84,14 @@ export class ModelLists {
    * With them, how the last turn with each model ended there (`ran`, server/model-runs.mjs), which a harness’s list
    * can’t say: it lists what it knows, not what this sign-in may run (#1977).
    * @param {string} backend @param {unknown} [hostId]
+   * @param {{ wait?: boolean, again?: boolean }} [how]  wait: false answers with the last list, if there is one, and asks
+   *   nothing; again: asks the harness even if it listed within FRESH_MS, as when its CLI has changed since
    * @returns {Promise<{ models: string[], fresh: boolean, why?: NotListed, ran?: Record<string, import('./model-runs.mjs').ModelRun> }>}
    */
-  async list(backend, hostId = null) {
+  async list(backend, hostId = null, { wait = true, again = false } = {}) {
     const host = this.#place(backend, hostId);
-    const listed = await this.#list(backend, host);
+    const last = wait ? [] : this.#last(backend, host);
+    const listed = last.length ? { models: last, fresh: false } : await this.#list(backend, host, again);
     const ran = this.runs.of(backend, host);
     // Left out while no turn has said anything, so an answer is as it was until one has.
     return Object.keys(ran).length ? { ...listed, ran } : listed;
@@ -118,18 +131,25 @@ export class ModelLists {
     return hostId;
   }
 
+  /** The last list a backend’s harness gave, here or on a host. @param {string} backend @param {string | null} hostId @returns {string[]} */
+  #last(backend, hostId) {
+    if (hostId === null) return this.adapters.get(backend).capabilities?.models ?? [];
+    const kept = this.#kept()[`${backend}@${hostId}`];
+    return Array.isArray(kept) ? kept : [];
+  }
+
   /**
-   * @param {string} backend @param {string | null} hostId
+   * @param {string} backend @param {string | null} hostId @param {boolean} again
    * @returns {Promise<{ models: string[], fresh: boolean, why?: NotListed }>}
    */
-  async #list(backend, hostId) {
+  async #list(backend, hostId, again) {
     const adapter = this.adapters.get(backend);
-    if (hostId !== null) return this.#onHost(adapter, backend, hostId);
-    const last = () => adapter.capabilities?.models ?? [];
+    if (hostId !== null) return this.#onHost(adapter, backend, hostId, again);
+    const last = () => this.#last(backend, null);
     // One that runs only on a host has no CLI here to ask.
     if (typeof adapter.listModels !== 'function' || !this.adapters.runsHere(backend)) return { models: last(), fresh: false };
     const at = this.listedAt.get(adapter);
-    if (at !== undefined && this.now() - at < FRESH_MS) return { models: last(), fresh: true };
+    if (!again && at !== undefined && this.now() - at < FRESH_MS) return { models: last(), fresh: true };
     let asking = this.asking.get(adapter);
     if (!asking) {
       asking = Promise.resolve()
@@ -150,20 +170,17 @@ export class ModelLists {
   /**
    * The models a backend’s harness on a host offers: asked through the adapter, so it offers what it would from its
    * CLI here (Codex adds auto), from what the host’s CLI lists.
-   * @param {any} adapter @param {string} backend @param {string} hostId
+   * @param {any} adapter @param {string} backend @param {string} hostId @param {boolean} again
    * @returns {Promise<{ models: string[], fresh: boolean, why?: NotListed }>}
    */
-  async #onHost(adapter, backend, hostId) {
+  async #onHost(adapter, backend, hostId, again) {
     const key = `${backend}@${hostId}`;
-    const last = () => {
-      const kept = this.#kept()[key];
-      return Array.isArray(kept) ? kept : [];
-    };
+    const last = () => this.#last(backend, hostId);
     // One that can’t run on a host has no harness there to ask.
     if (!adapter.capabilities?.remote || typeof adapter.listModels !== 'function' || !this.listOnHost)
       return { models: last(), fresh: false, why: 'not-listed' };
     const at = this.hostListedAt.get(key);
-    if (at !== undefined && this.now() - at < FRESH_MS) return { models: last(), fresh: true };
+    if (!again && at !== undefined && this.now() - at < FRESH_MS) return { models: last(), fresh: true };
     let asking = this.hostAsking.get(key);
     if (!asking) {
       const listOnHost = /** @type {NonNullable<typeof this.listOnHost>} */ (this.listOnHost);

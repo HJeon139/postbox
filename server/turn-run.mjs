@@ -255,6 +255,7 @@ function processOf(rt, se, turn, message, { adapter, hostId }) {
  */
 function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   const { live, into, execution, early } = processOf(rt, se, turn, message, { adapter, hostId });
+  rt.bus.emit('turn.started', { turn, backend: persona.backend, hostId });
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
   // And the files its agent may read (readsOf): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);

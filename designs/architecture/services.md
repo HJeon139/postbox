@@ -270,7 +270,7 @@ flowchart LR
   - `start(sessionId)`, `stop(sessionId, reason)`;
   - the host-turn interface Hosts used through the `hostTurns` port: `busyOn`, `sessionsOn`, `stopOn`, `cancel`, `confirmStops` and `stoppingSession`. Hosts takes it from Turns, and the port goes;
   - **signals,** raised on the Bus, each with the turn, its outcome and `err`. They are the end steps below:
-    - starting: `turn.started`;
+    - starting: `turn.started`, which asks the harness for its models again when that’s due (`server/model-refresh.mjs`);
     - ending: `turn.ending`, `turn.settled`, `turn.replied`, then `turn.failed` or `turn.ended`;
     - stopping: `turn.stopping` and `turn.exited`;
     - host turns: `turn.attached`, with `given: true` when the wait is given up.
