@@ -77,6 +77,11 @@ test('a version that didn’t start says why and can be tried again, and the nex
   released('5.93.0');
   await r.updates.look();
   assert.deepEqual(r.updates.shown, { state: 'failed', version: '5.93.0', why: 'start', said: why, again: true });
+  // Tried again and canceled, it’s offered as any other is.
+  r.updates.start('5.93.0');
+  r.updates.cancel();
+  await r.updates.look();
+  assert.equal(/** @type {any} */ (r.updates.shown)?.version, '5.93.0');
   released('5.94.0');
   await r.updates.look();
   assert.deepEqual(r.updates.shown, { state: 'offered', version: '5.94.0', major: false, oneWay: false });

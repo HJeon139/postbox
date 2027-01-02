@@ -36,7 +36,7 @@ test('a click gets the build, lets turns end, then asks for it and closes', asyn
   assert.deepEqual(r.did, []);
   work.release();
   await until(() => r.did.length === 2);
-  assert.deepEqual(r.did, ['bye', `start ${join(r.builds, readdirSync(r.builds)[0])}`], 'the starter is asked last');
+  assert.deepEqual(r.did, [`start ${join(r.builds, readdirSync(r.builds)[0])}`, 'bye'], 'asked first, so a close that crashes ends in a start');
   assert.equal(r.updates.shown?.state, 'closing');
   assert.throws(() => r.updates.cancel(), { status: 409 });
 });
@@ -49,7 +49,7 @@ test('it installs the version it showed, though a newer one came meanwhile', asy
   await r.updates.look();
   r.updates.start('5.93.0');
   await until(() => r.did.length === 2);
-  assert.match(r.did[1], /postbox-5\.93\.0-/);
+  assert.match(r.did[0], /postbox-5\.93\.0-/);
 });
 
 test('cancel opens the inboxes again, and what waited is given once', async () => {
@@ -165,22 +165,15 @@ test('once `postbox --finish` was asked for, an update under way starts nothing,
   assert.throws(() => r.updates.cancel(), { status: 409 });
 });
 
-test('asked to stop for good while it closes for an update, it starts nothing', async () => {
-  let closed = () => {};
-  const r = room({
-    bye: async (/** @type {() => unknown} */ last) => {
-      await new Promise((done) => (closed = () => done(undefined)));
-      await last();
-    },
-  });
+test('asked to stop for good while it closes for an update, it takes back what it asked for', async () => {
+  const r = room({ bye: () => new Promise(() => {}) });
   released('5.93.0');
   await r.updates.look();
   r.updates.start('5.93.0');
   await until(() => r.updates.shown?.state === 'closing');
+  await until(() => r.did.length === 1);
   r.updates.stop();
-  closed();
-  await sleep(20);
-  assert.deepEqual(r.did, []);
+  assert.equal(r.did[1], 'start null');
 });
 
 test('canceled while it unpacks and tried again at once, it gets there', async () => {
@@ -199,6 +192,22 @@ test('canceled while it unpacks and tried again at once, it gets there', async (
   assert.equal(readdirSync(join(r.builds, folder, 'app')).length, 300);
   await sleep(20);
   assert.deepEqual(readdirSync(r.builds), [folder], 'what was canceled left nothing');
+});
+
+test('canceled while agents finish, it leaves no build behind', async () => {
+  const r = room();
+  const work = held();
+  r.adapter.next.push(work.step);
+  r.rt.sendMessage(r.t.id, { text: '@beta the task' });
+  await sleep(5);
+  released('5.93.0');
+  await r.updates.look();
+  r.updates.start('5.93.0');
+  await until(() => r.updates.shown?.state === 'finishing');
+  assert.equal(readdirSync(r.builds).length, 1);
+  r.updates.cancel();
+  await until(() => readdirSync(r.builds).length === 0);
+  work.release();
 });
 
 test('a copy changed since the last look isn’t updated', async () => {

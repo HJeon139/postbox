@@ -44,18 +44,18 @@ const SECOND_TRY_MS = 1000;
 /**
  * What Ctrl-C does: the first signal closes Postbox and exits, and every later one joins that close, since a second close
  * would exit before the first had ended the kept jobs (designs/architecture/background-processes.md, “Shutdown and
- * restart”). The first second try is told what the close waits for. A close for an update gives what it does last, which
- * any later ask to stop takes back. @param {{ close: () => Promise<void> }} app
+ * restart”). The first second try is told what the close waits for. A later ask to stop also
+ * takes back the next build this close may be for. @param {{ close: () => Promise<void> }} app @param {() => unknown} [takeBack]
  */
-function closesOnce(app) {
+function closesOnce(app, takeBack = () => {}) {
   /** @type {number | null} */
   let since = null;
   let told = false;
-  /** @type {(() => unknown) | null} */
-  let last = null;
-  return async (/** @type {unknown} */ then = null) => {
+  /** @type {unknown} */
+  let tookBack;
+  return async () => {
     if (since !== null) {
-      last = null;
+      tookBack = takeBack();
       if (told || performance.now() - since < SECOND_TRY_MS) return;
       told = true;
       console.log(
@@ -64,7 +64,6 @@ function closesOnce(app) {
       return;
     }
     since = performance.now();
-    if (typeof then === 'function') last = /** @type {() => unknown} */ (then); // a signal gives its name
     // A close that can’t finish (a disk that isn’t answering) says so and keeps its lock: the exit releases it.
     const code = await app.close().then(
       () => 0,
@@ -73,7 +72,7 @@ function closesOnce(app) {
         return 1;
       },
     );
-    await last?.();
+    await tookBack;
     process.exit(code);
   };
 }
@@ -207,7 +206,7 @@ export async function main(argv, start) {
     process.exit(1);
   });
   saysWhere(from);
-  const bye = closesOnce(app);
+  const bye = closesOnce(app, () => starter?.startNext(null));
   process.on('SIGINT', bye);
   process.on('SIGTERM', bye);
   if (starter) process.on('SIGHUP', bye); // a closed terminal, which the starter passes on

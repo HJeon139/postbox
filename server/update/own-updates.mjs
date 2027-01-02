@@ -33,7 +33,7 @@ export async function asReleased(root) {
 /**
  * The updates of a Postbox its starter runs, looking from now on. The demo offers none.
  * @param {{ app: { rt: any }, root: string, version: string, demo?: boolean, failed: import('./channel.mjs').Failed | null,
- *   startNext: (folder: string) => Promise<unknown>, bye: (last: () => unknown) => unknown }} o
+ *   startNext: (folder: string | null) => Promise<unknown>, bye: () => unknown }} o
  */
 export function offerUpdates({ app, root, demo, ...o }) {
   if (demo) return;

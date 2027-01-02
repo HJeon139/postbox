@@ -143,9 +143,9 @@ test('a signed release that doesn’t start leaves the old build, which says so'
   await p.stop();
 });
 
-test('a stop sent to the old build while it closes for the update stops Postbox for good', async () => {
+/** A copy whose close takes a while, as one with a job that’s slow to end does, once it closes for an update. */
+async function closing() {
   const root = installed(await github(packed()));
-  // Its close takes a while, as one with a job that’s slow to end does.
   const bin = join(root, 'bin/postbox.mjs');
   const was = readFileSync(bin, 'utf8');
   const slow = was.replace('app.close().then(', 'new Promise((r) => setTimeout(r, 1500)).then(() => app.close()).then(');
@@ -155,8 +155,21 @@ test('a stop sent to the old build while it closes for the update stops Postbox 
   await p.until((s) => s.store.update?.state === 'offered', 'the release is offered');
   await p.write('/api/update', { version: NEW });
   await p.until((s) => s.store.update?.state === 'closing', 'it closes');
-  const build = Number(execFileSync('pgrep', ['-P', String(p.child.pid)], { encoding: 'utf8', timeout: 5000 }).trim());
-  process.kill(build, 'SIGTERM');
+  return { ...p, build: Number(execFileSync('pgrep', ['-P', String(p.child.pid)], { encoding: 'utf8', timeout: 5000 }).trim()) };
+}
+
+test('a stop sent to the old build while it closes for the update stops Postbox for good', async () => {
+  const p = await closing();
+  process.kill(p.build, 'SIGTERM');
   assert.equal(await p.ended, 0, p.out());
   assert.ok(!p.out().includes(NEW), p.out());
+});
+
+test('an old build that’s killed while it closes for the update runs again, and says so', async () => {
+  const p = await closing();
+  process.kill(p.build, 'SIGKILL');
+  const s = await p.until((x) => x.store.update?.state === 'failed', 'it runs again');
+  assert.equal(s.config.build.version, OLD);
+  assert.match(s.store.update.said, /couldn’t close/);
+  await p.stop();
 });

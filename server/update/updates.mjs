@@ -2,6 +2,7 @@
 // “The click”): a look for a newer signed release each hour, and, once the person has confirmed one, getting it, letting
 // turns end and asking the starter for it. Nothing here starts an update by itself, and no tool, setting or message does.
 
+import { rmSync } from 'node:fs';
 import { finishTurns, sessionsUnderWay } from '../finish-turns.mjs';
 import { httpError } from '../helpers.mjs';
 import { markUsed } from './builds.mjs';
@@ -52,10 +53,10 @@ export class Updates {
   #stopped = false;
 
   /**
-   * @param {{ rt: any, root: string, builds: string, version: string, format: number, startNext: (folder: string) => Promise<unknown>,
-   *   bye: (last: () => unknown) => unknown, failed?: import('./channel.mjs').Failed | null, source?: import('./release-source.mjs').Source,
+   * @param {{ rt: any, root: string, builds: string, version: string, format: number, startNext: (folder: string | null) => Promise<unknown>,
+   *   bye: () => unknown, failed?: import('./channel.mjs').Failed | null, source?: import('./release-source.mjs').Source,
    *   trust?: import('./signed-statement.mjs').Trust, limitMs?: number, everyMs?: number, may?: () => Promise<boolean> }} o
-   *   root, version, format: this build’s; startNext: asks the starter for a build; bye: closes, and does one thing last; failed: what didn’t start
+   *   root, version, format: this build’s; startNext: asks the starter for a build, or for none after all; bye: closes; failed: what didn’t start
    *   before this; may: whether this copy can be updated now; source, trust, limitMs, everyMs: tests pass theirs
    */
   constructor({ source = RELEASES, trust = SIGSTORE, limitMs = LIMIT_MS, failed = null, may = async () => true, ...o }) {
@@ -149,6 +150,7 @@ export class Updates {
     if (!release) throw httpError(409, 'Postbox isn’t offering that version. Close this and look at the button again.');
     if (this.#going || this.#stopped || this.o.rt.running.finishing) throw httpError(409, 'Postbox is already stopping or updating.');
     this.#going = new AbortController();
+    if (version === this.failedVersion) this.failedVersion = null; // the person chose to try it again
     this.#show({ state: 'getting', version: release.version });
     void this.#run(release, this.#going);
   }
@@ -167,7 +169,8 @@ export class Updates {
     this.#stopped = true;
     clearTimeout(this.#timer);
     this.#going?.abort();
-    if (this.#shown?.state !== 'closing') this.#show(null);
+    if (this.#shown?.state === 'closing') void this.o.startNext(null);
+    else this.#show(null);
   }
 
   /** Lets go of the update under way, and opens the inboxes if they were held. */
@@ -183,22 +186,27 @@ export class Updates {
   /** @param {import('./release.mjs').Release} release @param {AbortController} going */
   async #run(release, going) {
     const { rt, limitMs, everyMs, startNext, bye, may } = this.o;
+    let folder = '';
     try {
       if (!(await may())) throw Object.assign(new Error('This copy of Postbox was changed since.'), { step: 'changed' });
-      const folder = await this.#get(release, going.signal);
+      folder = await this.#get(release, going.signal);
       if (going.signal.aborted) return;
       this.#show({ state: 'finishing', version: release.version });
       const end = performance.now() + limitMs;
       await finishTurns(rt, { everyMs, until: () => going.signal.aborted || performance.now() >= end });
       if (going.signal.aborted || rt.closing) return;
       this.#show({ state: 'closing', version: release.version });
-      // The starter is asked last, since asking can’t be taken back and a stop may still come while this closes.
-      await bye(() => this.#stopped || startNext(folder));
+      // Asked before the close, so that a close that crashes ends in a start of this build again.
+      await startNext(folder);
+      await bye();
     } catch (e) {
       if (going.signal.aborted) return;
       console.warn(`Postbox couldn’t update to v${release.version}: ${e instanceof Error ? e.message : e}`);
       this.#end();
       this.#show({ state: 'failed', version: release.version, why: stepOf(e), again: true });
+    } finally {
+      // No other Postbox has this folder: each unpacking has its own.
+      if (folder && this.#shown?.state !== 'closing') rmSync(folder, { recursive: true, force: true });
     }
   }
 
