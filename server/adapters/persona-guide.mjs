@@ -1,4 +1,5 @@
-// A changed role or instruction must replace the guide a resumed Claude Code session started with (#2320).
+// A changed role or instruction must replace the guide a resumed Claude Code session started with (#2320), which a claude
+// too old for --system-prompt-snapshot off keeps (claude-code-args.mjs, FRESH_PROMPT).
 
 /** @param {any} persona */
 export const guideRevision = (persona) => (Number.isSafeInteger(persona?.guideRevision) && persona.guideRevision >= 0 ? persona.guideRevision : 0);

@@ -26,9 +26,9 @@ import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 export const FRESH_START_TEXT = 'Your earlier conversation in this thread couldn’t be loaded, so this is a fresh start.';
 
 /**
- * The system prompt Postbox appends for an agent: only what is fixed for a persona version (#515). Claude Code keeps it
- * on --resume until a compaction, so what changes during a room goes in each turn’s message (turnFacts), and the prompt
- * cache stays warm.
+ * The system prompt Postbox appends for an agent: only what is fixed for a persona version (#515). Claude Code renders it
+ * fresh each request (#2533, claude-code-args.mjs’s FRESH_PROMPT), or an older claude keeps its first until a compaction,
+ * so what changes during a room goes in each turn’s message (turnFacts), and the prompt cache stays warm.
  * @param {{ persona: any, session?: { backend?: string }|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake }} who  setup: false leaves out how to
  *   check a setup (#131), for a backend whose rules file has no room for it (agy)
  * jobsWake: how the end of the agent’s background work wakes it (#1614). 'nohup' (agy) is said by turnFacts, not here
