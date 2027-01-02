@@ -4,6 +4,7 @@
 import { isMock, mockMarker } from './agent-facts.mjs';
 import { busy, S, sessionsOf } from './client.mjs';
 import { fill, h } from './dom.mjs';
+import { needsAnother } from './needs-mine.mjs';
 import { ringFor, stateWordOf } from './ring.mjs';
 import { railWord } from './room-line-view.mjs';
 import { threadState } from './thread-state.mjs';
@@ -40,6 +41,12 @@ function rings(t) {
       : h('span');
 }
 
+/** Whether the most urgent of a conversation’s agents needs the one looking. @param {any} t */
+export function needsYouIn(t) {
+  const lead = threadState(t);
+  return Boolean(lead?.state === 'needs' && !needsAnother(lead));
+}
+
 const busyOrNeeds = (se) => busy(se) || se.state === 'needs' || se.state === 'stopping';
 
 export function row(t, active) {
@@ -59,8 +66,11 @@ export function updateRow(n, t, active, fresh = false) {
   else n.removeAttribute('aria-current');
   const named = t.kind === 'room' ? ses : main ? [main] : [];
   const who = named.length ? named.flatMap((x, i) => [i ? ', ' : '', x.handle, mockMarker(x)]) : '—';
-  const word = lead ? ` · ${railWord(t, stateWordOf(lead))}${away}` : '';
-  const sig = JSON.stringify([t.title, named.map((x) => [x.handle, isMock(x)]), word, unread, ses.map((x) => x.id)]);
+  const state = lead ? `${railWord(t, stateWordOf(lead))}${away}` : '';
+  const needs = needsYouIn(t);
+  // “calling tools in a side thread” fills the line: its rings say who it is, and the names are only read out.
+  const word = state && !needs ? `${away ? '' : ' · '}${state}` : '';
+  const sig = JSON.stringify([t.title, named.map((x) => [x.handle, isMock(x)]), state, needs, unread, ses.map((x) => x.id)]);
   if (!fresh && n.dataset.sig === sig) return;
   n.dataset.sig = sig;
   const oldRings = n.querySelector('.ring-slot');
@@ -69,7 +79,9 @@ export function updateRow(n, t, active, fresh = false) {
   fill(
     n,
     slot,
-    h('span.name', h('span', t.title), h('span.sub', h('span.who', who), h('span.state-word', word))),
+    h('span.name', h('span', t.title), h('span.sub', h(`span.who${away && !needs ? '.sr-only' : ''}`, who), word ? h('span.state-word', word) : null)),
+    // At the row’s end, where no list of names cuts it short.
+    needs ? h('span.g.g-needs', { role: 'img', 'aria-label': state, title: state }) : null,
     unread ? h('span.badge', { 'aria-label': `${unread} unread` }, String(unread)) : null,
   );
 }
