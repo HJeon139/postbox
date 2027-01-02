@@ -140,7 +140,7 @@ GitHub signs with a key that exists for minutes, and the certificate for that ke
 
 Agents in a room can merge here. A merge is released once `main`’s checks pass on it, and everyone who then clicks runs it, as the person, outside any sandbox. That is so today for anyone who pulls `main`. The button makes it one click.
 
-**There is no delay, and no step by hand in between.** The person’s click is the gate. A merge to `main` needs three passing checks, a code scan and an approval. The approval is weaker than it sounds: a repository admin can merge without one, and so can an agent that uses an admin’s sign-in. To take a bad release back, the maintainer marks it as a pre-release on GitHub. The one before it is the newest again, and the button goes at the next look.
+**There is no delay, and no step by hand in between.** The person’s click is the gate. A merge to `main` needs three passing checks, a code scan and an approval. The approval is weaker than it sounds: a repository admin can merge without one, and so can an agent that uses an admin’s sign-in. To take a bad release back, the maintainer marks it as a pre-release on GitHub. The one before it is the newest again, and the button goes at the next look. Someone who has the dialog open by then can still install it, unless its files are deleted too.
 
 ### Looking for a release
 
@@ -167,7 +167,7 @@ Agents in a room can merge here. A merge is released once `main`’s checks pass
   - what stays: messages sent meanwhile, and everything in the conversations.
 - **Why the format is signed, and not read from the version:** a raise is meant to be a major version, but formats 2 to 5 came in v5.15.9, v5.30.0, v5.40.0 and v5.42.0.
 - **The counts follow the room** while the dialog is open. Its buttons are “Update” and “Cancel”.
-- **It installs the version it showed.** The page sends that version, and Postbox downloads the file whose signed digest it already holds for it. If a newer one came meanwhile, nothing is installed: the dialog names the newer one, and the person confirms that or not. Once an update has started, no look changes what it installs.
+- **It installs the version it showed.** The page sends that version, and Postbox downloads the file whose signed digest it holds for it. It keeps the digest of each release it has offered since it started, so a newer one that comes while the dialog is open changes nothing: the person gets what they agreed to, and the button offers the newer one afterward. A version it never offered is refused. If the file can no longer be downloaded, the update fails as any download does.
 - **While it finishes,** the button says “Cancel update”. The sidebar shows which agents still work, and an agent whose message waits says that Postbox is updating, as it does today (“What the person sees while it finishes”). Cancel opens the inboxes again, and everything that waited is delivered. Once Postbox is closing, it can’t be canceled.
 
 ### Its place
