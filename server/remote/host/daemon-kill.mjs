@@ -19,7 +19,13 @@ export async function endHung(d, turn, runner) {
     d.log(`Turn ${turn} is being stopped, so its runner (process ${runner.pid}) is left to Stop’s SIGKILL.`);
     return;
   }
-  if (!(await d.proc.sameProcess(runner))) {
+  const same = await d.proc.sameProcess(runner);
+  if (same === null) {
+    // A PID it can’t tell from the runner’s may be another process’s now (#1606).
+    d.log(`Can’t tell whether process ${runner.pid} is still turn ${turn}’s runner, so nothing was signaled.`);
+    return;
+  }
+  if (!same) {
     d.log(`Turn ${turn}’s process ${runner.pid} isn’t its runner any more, so nothing was signaled.`);
     return;
   }

@@ -26,7 +26,7 @@ export const SWEEP_MS = 60_000;
  * @param {{ home: string, version: string, paths: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>,
  *   now?: () => number, log?: (line: string) => void,
  *   settings: () => { logRetention: number, logMaxBytes: number },
- *   sameProcess: (r: { pid: number, bootId: string, startTime: number }) => boolean | Promise<boolean>,
+ *   sameProcess: (r: { pid: number, bootId: string, startTime: number }) => boolean | null | Promise<boolean | null>,
  *   stopTurn?: (turn: string) => Promise<unknown>, onCap?: (turn: string, text: string) => void }} o
  */
 export function createCleanup({ home, version, paths: p, now = Date.now, log = () => {}, settings, sameProcess, stopTurn = async () => {}, onCap = () => {} }) {
@@ -148,7 +148,8 @@ async function removeAll(cl, signal) {
   for (const name of await fsp.readdir(p.root).catch(() => [])) {
     if (!INSTALLED.test(name) || name === cl.version) continue;
     const r = await readJson(cl, `${p.root}/${name}/daemon.pid`);
-    if (r && (await daemonHolds(cl, `${p.root}/${name}`))) signal(r.pid);
+    // Signaled only when it’s known to be that daemon: a PID that can’t be told may be another process’s now (#1606).
+    if (r && (await daemonHolds(cl, `${p.root}/${name}`)) === true) signal(r.pid);
   }
   await fsp.rm(p.root, { recursive: true, force: true });
   cl.log(`Removed ${p.root}.`);

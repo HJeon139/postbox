@@ -21,11 +21,14 @@ export function compareVersions(a, b) {
 
 // ── Versions ──
 
-/** Whether a version’s daemon.pid names a live daemon. @param {Cleanup} cl @param {string} code */
+/**
+ * Whether a version’s daemon.pid names a live daemon: sameProcess’s answer, null when it can’t be told.
+ * @param {Cleanup} cl @param {string} code @returns {Promise<boolean | null>}
+ */
 export async function daemonHolds(cl, code) {
   const r = await readJson(cl, `${code}/daemon.pid`);
   if (!r || !Number.isSafeInteger(r.pid) || typeof r.bootId !== 'string' || !Number.isSafeInteger(r.startTime)) return false;
-  return Boolean(await cl.sameProcess(r));
+  return (await cl.sameProcess(r)) ?? null;
 }
 
 /** Whether a version’s start lock is held: its owner is live, or it has no owner record yet and is fresh. @param {Cleanup} cl @param {string} lock */
@@ -34,7 +37,20 @@ async function lockHeld(cl, lock) {
   if (!st) return false;
   const text = await fsp.readFile(`${lock}/${LOCK_OWNER}`, 'utf8').catch(() => null);
   if (text === null) return cl.now() - st.mtimeMs < LOCK_FRESH_MS;
-  return Boolean(await lockOwnerLive(parseLockOwner(text), { sameProcess: cl.sameProcess }));
+  // Held unless its owner is known gone: a version folder goes only once nothing can be using it (#1606).
+  return (await lockOwnerLive(parseLockOwner(text), { sameProcess: cl.sameProcess })) !== false;
+}
+
+/**
+ * What still uses an older version’s code folder, or '' if nothing does.
+ * @param {Cleanup} cl @param {string} v @param {string} code  its folder @param {Map<string, number>} running
+ */
+async function inUse(cl, v, code, running) {
+  if (running.get(v)) return `${running.get(v)} of its turns still running`;
+  // A daemon that can’t be told may still run from the folder, so it stays (#1606).
+  if ((await daemonHolds(cl, code)) !== false) return 'its daemon still running';
+  if (await lockHeld(cl, hostPaths(cl.home, v).lock)) return 'an attach or install holding its start lock';
+  return '';
 }
 
 /**
@@ -53,14 +69,7 @@ export async function retire(cl, running, done) {
   if (!INSTALLED.test(version) || versions.some((v) => compareVersions(v, version) > 0)) return;
   for (const v of versions.filter((x) => compareVersions(x, version) < 0)) {
     const code = `${p.root}/${v}`;
-    const why = running.get(v)
-      ? `${running.get(v)} of its turns still running`
-      : (await daemonHolds(cl, code))
-        ? 'its daemon still running'
-        : (await lockHeld(cl, hostPaths(cl.home, v).lock))
-          ? 'an attach or install holding its start lock'
-          : '';
-    if (why) {
+    if (await inUse(cl, v, code, running)) {
       done.skipped.push(v);
       continue;
     }

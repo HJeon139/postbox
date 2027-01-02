@@ -26,11 +26,15 @@ import { dropAgentPlugin } from './cleanup-plugin.mjs';
 /** @typedef {import('./cleanup-files.mjs').Cleanup} Cleanup @typedef {import('./cleanup-files.mjs').Swept} Swept */
 /** @typedef {import('./cleanup-files.mjs').TurnState} TurnState */
 
-/** @param {Cleanup} cl @param {string} dir @returns {Promise<{ state: TurnState, version: string | null }>} */
+/** @param {Cleanup} cl @param {string} dir @returns {Promise<{ state: TurnState, version: string | null, told?: boolean }>} */
 async function stateOf(cl, dir) {
   if (await lstat(`${dir}/${TURN_FILES.exit}`)) return { state: 'ended', version: null };
   const rec = validateRunnerRecord(await readJson(cl, `${dir}/${TURN_FILES.runner}`));
-  if (rec.ok) return { state: (await cl.sameProcess(rec.msg)) ? 'running' : 'interrupted', version: rec.msg.version };
+  if (rec.ok) {
+    const same = await cl.sameProcess(rec.msg);
+    // A runner that can’t be told is running, so its folder and version stay; told: false keeps the cap from stopping it (#1606).
+    return { state: same === false ? 'interrupted' : 'running', version: rec.msg.version, ...(same === null ? { told: false } : {}) };
+  }
   // No runner.json yet: a turn being started, or one whose runner never got going.
   return { state: cl.now() - (await newest(dir)) < START_GRACE_MS ? 'starting' : 'interrupted', version: null };
 }
@@ -69,7 +73,7 @@ export async function dropOutside(cl, turn, dir) {
 /**
  * One turn’s cleanup: its files at the end, its logs once acked, the cap, and its folder past logRetention.
  * @param {Cleanup} cl @param {string} turn @param {Swept} done
- * @returns {Promise<{ state: TurnState, version: string | null } | null>}
+ * @returns {Promise<{ state: TurnState, version: string | null, told?: boolean } | null>}
  */
 export async function tidy(cl, turn, done) {
   const dir = await turnDir(cl, turn);
@@ -86,7 +90,7 @@ export async function tidy(cl, turn, done) {
   }
   await emptyErr(cl, turn, dir, logMaxBytes, done);
   if (st.state === 'running') {
-    await capRunning(cl, turn, dir, logMaxBytes, done);
+    if (st.told !== false) await capRunning(cl, turn, dir, logMaxBytes, done);
     return st;
   }
   if (st.state !== 'ended') return st;

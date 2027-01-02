@@ -12,8 +12,8 @@ import { LOCK_OWNER, lockOwnerLive, parseLockOwner } from './proc.mjs';
 /** @typedef {import('./daemon-locks.mjs').LockProc} LockProc */
 
 /**
- * Whether a held start lock (or break lock) is stale: its owner is gone, or it has had no owner record for `grace`
- * (LOCK_STALE_MS for a start lock). False if it’s gone meanwhile.
+ * Whether a held start lock (or break lock) is stale: its owner is known gone, or it has had no owner record for
+ * `grace` (LOCK_STALE_MS for a start lock). False if it’s gone meanwhile.
  * @param {string} lock @param {() => number} now @param {LockProc} proc @param {number} [grace]
  */
 export function lockStale(lock, now, proc, grace = LOCK_STALE_MS) {
@@ -27,7 +27,8 @@ export function lockStale(lock, now, proc, grace = LOCK_STALE_MS) {
       return false;
     }
   }
-  return !(/** @type {boolean} */ (lockOwnerLive(parseLockOwner(text), { sameProcess: proc.sameProcess })));
+  // Stale only once its owner is known gone: one that can’t be told is waited for, as the attach waits for any held lock (#1606).
+  return lockOwnerLive(parseLockOwner(text), { sameProcess: proc.sameProcess }) === false;
 }
 
 /**
