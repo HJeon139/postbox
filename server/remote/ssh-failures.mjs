@@ -81,13 +81,15 @@ const lastLine = (text) =>
 /**
  * A host’s failure as a failed turn’s reply keeps it: the host and the failure’s kind, from which Postbox decides
  * whether the reply offers Install this Postbox and reconnect, never from its words (#732). A copy, since the manager’s
- * failure can reach other callers; anything else is returned as it is. @param {any} e @param {string} hostId
+ * failure can reach other callers; anything else is returned as it is. As `keptRemote`, not `remote`: on an error,
+ * `remote` says the host turn goes on (turns-end.mjs), and one that failed at its start never reached the host.
+ * @param {any} e @param {string} hostId
  */
 export function keptOnTurn(e, hostId) {
   if (!(e instanceof SshFailure)) return e;
   // `code` is set on some failures after they’re made, such as link()’s not-installed.
   const code = /** @type {any} */ (e).code;
-  return Object.assign(new SshFailure(e.kind, e.message, e.next, e.detail), { code, remote: { hostId, failure: e.kind } });
+  return Object.assign(new SshFailure(e.kind, e.message, e.next, e.detail), { code, keptRemote: { hostId, failure: e.kind } });
 }
 
 /**

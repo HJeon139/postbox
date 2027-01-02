@@ -188,7 +188,8 @@ function endFailed(rt, se, turn, err) {
     asked: askedOf(turn),
     // Its agent’s own wake, carrying no one’s message, ends once the agent works again (worked-past.mjs, #2646).
     ...(ownWake(turn, took) ? { ownWake: true } : {}),
-    ...(err.remote ? { remote: err.remote } : {}),
+    // A host turn’s state (turns-end.mjs), or the host and kind of a failure at its start (ssh-failures.mjs, keptOnTurn).
+    ...(err.remote || err.keptRemote ? { remote: err.remote ?? err.keptRemote } : {}),
     ...(err.rawEnding ? { rawEnding: err.rawEnding } : {}),
     // A reply with no words of its own says what the turn held, before its error (turn-held.mjs).
     ...(!resends && !turn.said.trim() ? { held: heldBy(rt, se, turn) } : {}),
