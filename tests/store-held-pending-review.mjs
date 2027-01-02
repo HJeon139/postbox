@@ -3,8 +3,9 @@
 
 /** store.pending reads in a review’s own modules. */
 export const REVIEW_PENDING = {
-  // The open reviews of an app whose code changed, as written: each, its author and what its update leaves (#2221).
-  'app-review.mjs': ['reviewsOf', 'reviewsOf', 'reviseReviews', 'reviseReviews', 'reviseReviews', 'reviseReviews'],
+  // The open reviews of an app whose code changed, as written: each, its author and what its update leaves (#2221); and
+  // whether new code would revise one, which refuses it between turns before it’s written (#2146).
+  'app-review.mjs': ['reviewsOf', 'reviewsOf', 'revisedOf', 'wouldRevise', 'reviseReviews', 'reviseReviews', 'reviseReviews'],
   'app-service.mjs': ['updateApp'], // the app whose reviews are read before it changes, maybe shown behind a held commit (#2217)
   // The agent, its peers and the last message as written decide whether a private check can still follow (#2824).
   'review-note.mjs': ['canAsk', 'reviewNote', 'reviewNote', 'reviewNote'],

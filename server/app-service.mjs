@@ -2,12 +2,13 @@
 // review. Its modules take the service, never the runtime.
 
 import { retireApp } from './app-retire.mjs';
-import { reviseReviews, threadsOfReviews } from './app-review.mjs';
+import { reviseReviews, threadsOfReviews, wouldRevise } from './app-review.mjs';
 import { appCheck, appCodeOf, appEvent, appFile, appOf, appQuery, appState, registerApp, showApp, updateApp } from './apps.mjs';
+import { NEEDS_TURN } from './background-period.mjs';
 import { showBlock } from './block-show.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { answerDelivered, updateBlock } from './block-update.mjs';
-import { isStopped, TURN_STOPPED } from './review-change.mjs';
+import { stoppedSince } from './review-change.mjs';
 import { reviewBlock } from './review-comments.mjs';
 import { personAnswer } from './review-person.mjs';
 import { ReviewStore } from './review-store.mjs';
@@ -66,20 +67,24 @@ export class Apps {
 
   /**
    * update_app: a new version of the agent’s app, brought to the newest point; with new code, each open review of it is
-   * revised in the same write (app-review.mjs).
+   * revised in the same write (app-review.mjs), which between turns is refused.
    * @param {string} sessionId @param {any} turn @param {() => string} threadId @param {() => void} endSegment @param {any} args @param {{ files?: AppFile[] }} [given]
+   * @param {any} [period]  between turns, the background period the call writes in (background-period.mjs)
    */
-  updateApp(sessionId, turn, threadId, endSegment, args, given) {
+  updateApp(sessionId, turn, threadId, endSegment, args, given, period = null) {
     const update = (/** @type {import('./app-review.mjs').Read | null} */ read) => {
+      // Revising a review asks its reviewers again, which between turns needs a turn, as a block that asks does
+      // (background-period.mjs): refused before anything is written, so the app and its review stay as they were.
+      if (period && wouldRevise(this, sessionId, args)) return { ok: false, message: NEEDS_TURN };
       const was = appCodeOf(this, args.id);
-      const r = updateApp(this, sessionId, turn, threadId, endSegment, args, given);
+      const r = updateApp(this, sessionId, turn, threadId, endSegment, args, given, period);
       if (!r.ok || appCodeOf(this, args.id) === was) return r;
       return { ...r, message: r.message + reviseReviews(this, args.id, { turn, threadId, endSegment }, read) };
     };
     const reading = threadsOfReviews(this, this.store.pending.app(args.id));
     if (!reading) return update(null);
     // A review whose comments can’t be read is still revised: its app’s new code doesn’t wait on them.
-    return reading.catch(() => new Map()).then((read) => (isStopped(turn) ? { ok: false, message: TURN_STOPPED } : update(read)));
+    return reading.catch(() => new Map()).then((read) => stoppedSince(turn, period) ?? update(read));
   }
 
   /** retire_app: the agent’s app shows as one line, and app.retired is signaled. @param {string} sessionId @param {any} args */

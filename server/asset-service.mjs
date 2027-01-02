@@ -86,7 +86,7 @@ export class Assets {
     return blobsOf(this);
   }
 
-  /** The asset tools an agent calls in its room. @param {string} sessionId @param {any} turn @param {{ onHost?: boolean }} [opts] */
+  /** The asset tools an agent calls in its room. @param {string} sessionId @param {any} turn @param {{ onHost?: boolean, period?: any }} [opts] */
   tools(sessionId, turn, opts) {
     return assetTools(this, sessionId, turn, opts);
   }

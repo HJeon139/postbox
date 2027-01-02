@@ -5,14 +5,16 @@
 // (mcp-caller.mjs).
 
 import { randomUUID } from 'node:crypto';
+import { endPeriod } from './background-period.mjs';
 
 /** @typedef {any} Turn  a live turn, as turn-run.mjs’s newTurn makes it; Running reads only its sessionId */
 /** @typedef {{ turn: Turn, held: any[], silent: boolean }} Exiting  what waits for a stopped turn’s exit */
 /**
  * @typedef {{ token: string, backend: string, refused?: boolean, retiring: boolean, outlived: boolean, held: any[], gone: Promise<void>, exit: () => void,
  *   control: { stop?: (keep: any[]) => unknown, stopJob?: (job: any) => unknown, admit?: (session: any, message: any, ctx: any) => any, free?: () => void,
- *     holding?: () => { subagents: number, ids?: string[], looping: boolean, owed?: number, woke?: boolean },
- *     grant?: (session: any, ...ctxs: any[]) => { now: string[], next: string[][] } }, atLimit?: { jobs: any[], held: any }, before?: any, asker?: any }} Execution
+ *     holding?: () => { subagents: number, ids?: string[], looping: boolean, owed?: number, woke?: boolean, working?: boolean },
+ *     grant?: (session: any, ...ctxs: any[]) => { now: string[], next: string[][] } }, atLimit?: { jobs: any[], held: any }, before?: any, asker?: any,
+ *   period?: any, threads?: Set<string> }} Execution
  *   a live process that can outlive its turn: its token; whether a turn has ended in it while it ran on (outlived); what
  *   waits for it to exit (held, as a turn’s pending); its exit (gone, settled by exit()); what reaches it with no turn;
  *   the jobs it ran when the limit ended it (atLimit), whose stop wakes the agent at the exit (live-wakes.mjs); what held it
@@ -143,7 +145,9 @@ export class Running {
   /** Postbox has decided to end the session’s live process: its token is refused from now. @param {string} sessionId */
   retire(sessionId) {
     const execution = this.executions.get(sessionId);
-    if (execution) execution.retiring = true;
+    if (!execution) return;
+    execution.retiring = true;
+    endPeriod(execution.period); // what waits to write between turns doesn’t land
   }
 
   /**
@@ -155,6 +159,7 @@ export class Running {
   closeExecution(sessionId, execution) {
     if (!execution) return;
     if (this.executions.get(sessionId) === execution) this.executions.delete(sessionId);
+    endPeriod(execution.period);
     execution.exit();
   }
 

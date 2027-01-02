@@ -74,7 +74,8 @@ class CodexLive {
     this.started = this.startsWith(process.session, process.message, ctx);
     const grant = grantArgs(ctx.persona);
     this.live.control?.({
-      holding: () => ({ subagents: 0, looping: false, owed: 0 }),
+      // Its commands are its work: progress steps follow them (stallSteps).
+      holding: () => ({ subagents: 0, looping: false, owed: 0, working: this.jobs.size > 0 }),
       grant: (/** @type {any} */ _session, /** @type {any[]} */ ...ctxs) => ({ now: grant, next: ctxs.map((c) => grantArgs(c.persona)) }),
     });
   }

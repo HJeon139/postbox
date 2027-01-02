@@ -290,7 +290,8 @@ function writeProblem(req) {
  * (F1), puts the bytes (F2), then commits; a refusal there removes the bytes this write put (F3, #706). A commit the store couldn’t
  * confirm (F5, F7) is reported as not confirmed, never as published.
  * @param {import('./store.mjs').Store} store @param {Blobs} blobs
- * @param {any} req  as planWrite’s, with `bytes` (a Buffer) for a write in place of sha256, size and isText
+ * @param {any} req  as planWrite’s, with `bytes` (a Buffer) for a write in place of sha256, size and isText, and
+ *   `ended`: whether what sent it has ended since, asked as the commit is made (stoppedSince, review-change.mjs)
  * @returns {Promise<Published | NotPublished>}
  */
 export async function writeAsset(store, blobs, req) {
@@ -313,7 +314,9 @@ export async function writeAsset(store, blobs, req) {
   let out = null;
   try {
     await store.commit((state) => {
-      out = planWrite(state, { ...req, ...put, bytes: undefined, newId: req.newId ?? newId('as'), at });
+      const ended = req.ended?.();
+      if (ended) refuse('ended', ended.message);
+      out = planWrite(state, { ...req, ...put, bytes: undefined, ended: undefined, newId: req.newId ?? newId('as'), at });
       return out.events;
     });
   } catch (e) {
