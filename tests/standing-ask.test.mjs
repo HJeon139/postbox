@@ -151,6 +151,13 @@ test('in a topic thread, the conversation’s messages come before the thread’
   assert.deepEqual(idsIn(textOf(items, byTeammate(), [said('it_t', OTHER)])), ['it_1'], 'and the conversation’s own turns don’t have the thread’s');
 });
 
+test('a message the person removed before it was read is given to no agent, and one removed for an agent isn’t given to it', () => {
+  const items = [said('it_1', ASK), { ...said('it_2', OTHER), removed: { at: 1 } }, { ...said('it_3', 'Go on.'), removedFor: ['se_a'] }];
+  const ids = (/** @type {string} */ sessionId) => idsIn(textOf(items, { ...byTeammate(), sessionId }));
+  assert.deepEqual(ids('se_a'), ['it_1']);
+  assert.deepEqual(ids('se_b'), ['it_1', 'it_3']);
+});
+
 test('what a turn carries costs the same however much the person has said', () => {
   let read = 0;
   const many = new Proxy(

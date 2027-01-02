@@ -9,6 +9,7 @@ import { childrenRootFor } from './adapters/agent-worktree.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { children } from './child-grants.mjs';
 import { closeElsewhere, dropElsewhere, openElsewhere } from './child-move.mjs';
+import { ignoredOf } from './remote/host/child-ignored.mjs';
 import { keptDir } from './remote/host/child-keep.mjs';
 import { closePlace, dropPlace, openPlace } from './remote/host/child-place.mjs';
 import { hostFolder } from './remote/host-folder.mjs';
@@ -16,6 +17,9 @@ import { askPlace } from './remote/hosts-places.mjs';
 import { hostOf } from './remote/placement.mjs';
 
 /** @typedef {import('./remote/host/child-place.mjs').Place} Place */
+
+/** How long a start waits for a host to say which of a task’s paths git ignores: past it, none is kept, as before. */
+export const IGNORED_WAIT_MS = 5000;
 
 /** The folder an agent works in, where it runs. @param {any} rt @param {any} persona @param {any} project @returns {Promise<string | null>} */
 export async function folderAt(rt, persona, project) {
@@ -76,6 +80,28 @@ export async function openAt(rt, parent, { folder, name, branch }) {
     return place;
   }
   return openPlace({ folder, dir: join(childrenHere(rt), name), branch });
+}
+
+/**
+ * Those of `paths` git ignores where the child’s copy is and its parent’s folder has, so its task keeps them its
+ * parent’s (designs/architecture/child-sessions.md, “An ignored input”): here, or asked of its parent’s host. A host
+ * names only paths it was asked about.
+ * None when it can’t say, as a daemon from before the ask can’t, or doesn’t within IGNORED_WAIT_MS: then each becomes
+ * the copy’s, as before, and the child still starts. None for a child on another computer than its parent (`back`),
+ * without asking: it reads only its copy.
+ * @param {any} rt @param {any} parent  its persona @param {Place} place @param {string[]} paths @param {object | null} [back]
+ * @returns {Promise<string[]>}
+ */
+export async function ignoredAt(rt, parent, place, paths, back = null) {
+  if (!paths.length || back) return [];
+  const hostId = hostOf(parent);
+  if (!hostId) return ignoredOf(place, paths);
+  try {
+    const { ignored } = await askPlace(rt.remote.hosts, hostId, { do: 'ignored', place, paths }, { waitMs: IGNORED_WAIT_MS });
+    return (ignored ?? []).filter((/** @type {string} */ path) => paths.includes(path));
+  } catch {
+    return []; // it can’t say, so its paths are rewritten into the copy, as a child’s always were before
+  }
 }
 
 /**

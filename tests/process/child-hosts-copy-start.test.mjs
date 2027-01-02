@@ -33,14 +33,17 @@ async function hostsAgent(t) {
   return r;
 }
 
-/** @planner, on the host by its first turn, asks for a child here on `harness`; what start_agent said. @param {any} r @param {string} harness */
-async function startHere(r, harness) {
+/**
+ * @planner, on the host by its first turn, asks for a child here on `harness`; what start_agent said.
+ * @param {any} r @param {string} harness @param {string} [task]
+ */
+async function startHere(r, harness, task = 'Run the tests') {
   /** @type {any} */
   const said = {};
   r.play.planner.unshift(async (/** @type {any} */ c) => {
     // The agent is on the host for its tool call: its record says so, as a host agent’s does (a turn here can’t move).
     r.store.state.personas[r.planner.id] = { ...r.store.state.personas[r.planner.id], remote: { hostId: 'h1' } };
-    Object.assign(said, await c.tools.start_agent({ task: 'Run the tests', harness, computer: ownName() }));
+    Object.assign(said, await c.tools.start_agent({ task, harness, computer: ownName() }));
     c.text('On it.');
   });
   r.rt.sendMessage(r.t.id, { text: '@planner go' });
@@ -75,6 +78,20 @@ test('#2592 a host’s agent starts a child here on a computer where no child ha
   const kid = r.child();
   assert.deepEqual([kid.remote, kid.child.back.hostId], [null, 'h1']);
   assert.ok(kid.child.place.dir.startsWith(realpathSync(childrenHere(r.rt))), 'its worktree is here');
+});
+
+test('#2594 a host’s agent’s child here reads only its copy, so the host is asked nothing of what git ignores there', async (t) => {
+  const r = await hostsAgent(t);
+  writeFileSync(join(r.folder, '.gitignore'), 'scratch/\n');
+  mkdirSync(join(r.folder, 'scratch'));
+  writeFileSync(join(r.folder, 'scratch', 'draft.md'), 'the draft\n');
+  const said = await startHere(r, 'claude-code', `Read ${r.folder}/scratch/draft.md.`);
+  assert.equal(said.ok, true, said.message);
+  /** @type {any[]} */
+  const sent = r.rt.remote.hosts.link('h1').sent;
+  const asked = sent.filter((m) => m.type === 'place').map((m) => m.do);
+  assert.ok(asked.includes('snapshot'), `the host made the snapshot: ${asked}`);
+  assert.ok(!asked.includes('ignored'), `the host was asked: ${asked}`);
 });
 
 test('#2592 a child here of a host’s agent passes the host’s copy on to its own children, on every harness', async (t) => {

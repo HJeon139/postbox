@@ -43,7 +43,12 @@ const settings = (v, at) =>
       : `${at}[${i}] must be an object.`,
   );
 
-const repos = (/** @type {unknown} */ v, /** @type {string} */ at) => list(v, at, 2, (r, i) => hostPath(r, `${at}[${i}]`));
+/**
+ * The repository’s top, as git spells it and as its folder is written: one or two, never none, since a child’s task is
+ * read for paths under it (server/child-worktree.mjs). @param {unknown} v @param {string} at
+ */
+export const repos = (v, at) =>
+  list(v, at, 2, (r, i) => hostPath(r, `${at}[${i}]`)) || (Array.isArray(v) && v.length ? '' : `${at} must name the repository’s top.`);
 const without = (/** @type {unknown} */ v, /** @type {string} */ at) =>
   opt(v, (w) => list(w, at, 50, (p, i) => str(p, `${at}[${i}]`, REMOTE_LIMITS.pathBytes, 1)));
 
