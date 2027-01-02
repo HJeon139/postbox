@@ -74,6 +74,17 @@ Things to try in the demo’s conversations (`node server/index.mjs --demo --fre
 | Index planning | @indexer check the editions with the researcher, in a loop | Agents waking each other in a side thread until the limit asks you |
 | Citation fixes | Fix the citation script · then Try a faster parser · then **Work** in the top bar, and its full-screen icon | Every file the agent changed with its diff and a copy from before, flagged changes, the commands as they ran, an issue it filed, and a turn that left nothing lasting |
 
+## Updating by hand
+
+Once releases are signed, each one on [GitHub](https://github.com/HJeon139/postbox/releases) has its package, and Postbox offers a newer one beside its version. When it says “Check failed” there, or doesn’t offer one, check the package yourself with the [GitHub CLI](https://cli.github.com/) before you install it:
+
+```bash
+gh release download --repo HJeon139/postbox --pattern '*.tgz'
+gh attestation verify postbox-*.tgz --repo HJeon139/postbox --signer-workflow HJeon139/postbox/.github/workflows/release.yml --source-ref refs/heads/main
+```
+
+If the second command fails, don’t install it: it isn’t what this repository’s release workflow built. If it passes, let agents finish with `postbox --finish`, and then run `npm install -g ./postbox-*.tgz` and `postbox`. In a clone, `git pull` and `npm start` do the same.
+
 ## Versions
 
 Postbox uses [semantic versioning](https://semver.org/), from [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): a breaking change moves the major version, a feature the minor version, and a fix the patch version. The sidebar shows the running build under Personas, as `vX.Y.Z · commit`. Each release is in [CHANGELOG.md](../CHANGELOG.md), and the rules are in [designs/engineering-practices.md](engineering-practices.md), “Commits and versions”.
