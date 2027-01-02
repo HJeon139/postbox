@@ -123,6 +123,11 @@ export async function stopLeft(d, turn, job) {
 /** Signals what’s left of a turn’s kept jobs, or of one: whether anything was. @param {Daemon} d @param {string} turn @param {NodeJS.Signals} sig @param {string} [id] */
 async function signalJobs(d, turn, sig, id) {
   const left = ((await jobsLeft(d, turn)) ?? []).filter((j) => id === undefined || j.id === id);
+  return signalLeft(d, turn, left, sig);
+}
+
+/** @param {Daemon} d @param {string} turn @param {Job[]} left @param {NodeJS.Signals} sig */
+function signalLeft(d, turn, left, sig) {
   const groups = new Set(left.flatMap((j) => j.groups.map((g) => g.pgid)));
   for (const pgid of groups) signal(d, pgid, sig, turn, 'background job group');
   return groups.size > 0;
@@ -131,9 +136,17 @@ async function signalJobs(d, turn, sig, id) {
 /** The turns with a record of kept jobs. @param {Daemon} d @returns {Promise<string[]>} */
 const turnsWithJobs = async (d) => (await fsp.readdir(d.p.jobs).catch(() => [])).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
 
-/** Every kept job is killed, as Postbox is removed from this host: with the records gone, nothing could find one. @param {Daemon} d */
+/**
+ * Every kept job is killed, as Postbox is removed from this host: with the records gone, nothing could find one. If the
+ * host’s processes can’t be listed, none is, and it returns the turns whose jobs it can’t tell: their records must stay.
+ * @param {Daemon} d @returns {Promise<string[]>}
+ */
 export async function killJobs(d) {
-  for (const turn of await turnsWithJobs(d)) await signalJobs(d, turn, 'SIGKILL');
+  const all = [];
+  for (const turn of await turnsWithJobs(d)) all.push({ turn, left: await jobsLeft(d, turn) });
+  const untold = all.filter((t) => t.left === null).map((t) => t.turn);
+  if (!untold.length) for (const t of all) signalLeft(d, t.turn, t.left ?? [], 'SIGKILL');
+  return untold;
 }
 
 /** Deletes the records older than logRetention whose jobs have all ended. @param {Daemon} d */

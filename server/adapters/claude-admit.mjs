@@ -1,7 +1,7 @@
 // Which message may enter a Claude Code process that outlived its turn: one whose turn, started now, would be the same
 // process (designs/508/1975-live-process.md, “Which message enters a live process”).
 
-import { quietTools, runArgs } from './claude-code-args.mjs';
+import { FRESH_PROMPT, quietTools, runArgs } from './claude-code-args.mjs';
 import { attachmentPaths } from './claude-code-remote.mjs';
 import { STREAM_INPUT_ARGS } from './claude-stdin.mjs';
 import { folderOf } from './folder.mjs';
@@ -37,11 +37,12 @@ export const addDirsFor = folderGrantsOf;
 
 /**
  * What a turn for `message` would start the CLI with now, in the process’s folder and its Claude Code session, and its
- * prompt. Only for this computer: a host turn has no live process.
- * @param {{ workRoot: string, cwd: string, session: any, message: any, ctx: any }} o
+ * prompt. Only for this computer: a host turn has no live process. It runs on the process’s claude, so it takes
+ * FRESH_PROMPT if the process did (`args`, what it started with).
+ * @param {{ workRoot: string, cwd: string, session: any, message: any, ctx: any, args?: string[] }} o
  * @returns {{ args: string[], prompt: string, guide: string }}
  */
-export function argsNow({ workRoot, cwd, session, message, ctx }) {
+export function argsNow({ workRoot, cwd, session, message, ctx, args: started = [] }) {
   const turned = turnGuide(message, {
     persona: ctx.persona,
     session,
@@ -59,7 +60,8 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
     jobsWake: true,
   });
   const id = ctx.state.claudeSessionId;
-  const args = runArgs(workRoot, { ctx, cwd, id, resume: true, guide: turned.guide, addDirs: addDirsFor(ctx, cwd), fork: null, remote: null });
+  const fresh = started.includes(FRESH_PROMPT[0]);
+  const args = runArgs(workRoot, { ctx, cwd, id, resume: true, guide: turned.guide, addDirs: addDirsFor(ctx, cwd), fork: null, remote: null, fresh });
   return {
     args: [...args, ...STREAM_INPUT_ARGS],
     prompt: personaGuideUpdate(ctx.persona, ctx.state, message) + formatMessage(turned.message, attachmentPaths(ctx, null)),

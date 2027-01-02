@@ -13,6 +13,10 @@ export const KINDS = {
   'archive-runtime.mjs': [['running:live.all'], 'identity: hot turns kept out of the archive'],
   'ask-again.mjs': [['askAgain:rt.turns.get'], 'identity'],
   'ask-question.mjs': [['askOne:rt.turns.get', 'handOver:rt.turns.get'], 'identity'],
+  'background-period.mjs': [
+    ['settlePeriod:running.executionOf'],
+    'identity: a turn that ran in the live process, by its token, settles the period before it and opens its own (#2146)',
+  ],
   'block-unread.mjs': [['mixedHeld:running.turnOf', 'stillWaits:running.turnOf', 'unreadAnswer:running.turnOf', 'unreadSends:running.turnOf'], 'identity'],
   'busy-handover.mjs': [['answerFor:rt.turns.get'], 'identity: only the turn that was told, still running, is answered for'],
   'busy-nudge.mjs': [['tell:rt.turns.get'], 'identity: only the turn it was offered for is told'],
@@ -49,7 +53,7 @@ export const KINDS = {
   'live-process.mjs': [
     [
       '<top>:rt.turns.has',
-      'processGone:rt.turns.has',
+      'processGone:rt.turns.get',
       'processGone:rt.turns.has',
       'processGone:running.executionOf',
       'recheckWaiting:running.executionOf',
@@ -65,7 +69,10 @@ export const KINDS = {
   'live-wakes.mjs': [['workAtShutdown:running.executionOf'], 'process control: what held a process open, for the wake when Postbox ends it'],
   'live-text.mjs': [['watchSettles:running.all'], 'identity: live reply text for active turns'],
   'mcp-caller.mjs': [['callerOf:rt.turns.get', 'callerOf:running.executionOf'], 'identity: whose call it is'],
-  'mcp.mjs': [['offered:rt.turns.get', 'one:rt.turns.get'], 'identity'],
+  'mcp.mjs': [
+    ['<top>:rt.turns.get', '<top>:running.executionOf', 'offered:rt.turns.get'],
+    'identity: a call that came between turns runs only while its background period is still open (#2146)',
+  ],
   'mention-entries.mjs': [['<top>:running.turnFor', '<top>:running.turnOf'], 'identity'],
   'narrow-save.mjs': [['guardNarrowing:running.executionOf'], 'process control: a save that narrows a live process asks first, then stops it'],
   'message-queue.mjs': [['takePending:rt.turns.get'], 'admission'],
@@ -99,6 +106,10 @@ export const KINDS = {
   'review-picture-asks.mjs': [['turnLives:rt.turns.get'], 'identity: a read asks for pictures only while the turn it ran in still runs (#2581)'],
   'review-picture-had.mjs': [['<top>:rt.turns.get'], 'identity: a pending record counts while the turn it names runs (hadOf, #2581)'],
   'review-turns.mjs': [['inHand:running.turnOf'], 'identity: the host turn this one goes on from'],
+  'room-jobs.mjs': [
+    ['stopOwnJob:rt.turns.get'],
+    'identity: a job under the running host turn that started it stops with that turn; between turns none runs, and the Stop goes on to kept-jobs.mjs',
+  ],
   'run-clock.mjs': [
     ['<top>:rt.turns.has', '<top>:running.executionOf', 'refuseStart:running.busy', 'stopHeldTurn:rt.turns.get', 'unconfirmedStops:rt.turns.has'],
     'process control and admission; its stops reach an idle process too (working)',

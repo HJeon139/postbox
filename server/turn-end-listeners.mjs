@@ -5,6 +5,7 @@
 // modules do until the services they reach take its place.
 
 import { endFixes } from './apps.mjs';
+import { settlePeriod } from './background-period.mjs';
 import { listenDropped } from './busy-handover.mjs';
 import { listenTasksOver } from './child-close.mjs';
 import { endCallerWaits } from './mcp-call-by.mjs';
@@ -26,6 +27,9 @@ export function listenTurnEnd(rt) {
   bus.on('turn.ending', ({ turn }) => rt.turnService.asks.expirePermissions(turn.sessionId, undefined, {}, outlivesTurn));
   // Its calls to Postbox that wait to learn which agent made them stop waiting (mcp-call-by.mjs).
   bus.on('turn.ending', ({ turn }) => endCallerWaits(turn));
+  // A turn in a live process takes the background period before it, for its end to check and record, and opens its own
+  // (background-period.mjs). First, so the Work step below records what the period showed.
+  bus.on('turn.settled', ({ turn, err }) => settlePeriod(rt, turn, err));
   // E, Delivery: a scheduled wake’s turn settles, with how its host said it ended. F, Work: the turn’s work ends.
   bus.on('turn.settled', ({ turn, err }) => settleScheduledWake(rt, turn, err));
   bus.on('turn.settled', ({ turn, err }) => rt.work.endWork(turn, endedAs(err)));

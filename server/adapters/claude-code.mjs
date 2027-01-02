@@ -80,17 +80,19 @@ function readStream(ctx, child, mapper, read, line = () => {}) {
 
 export class ClaudeCodeAdapter {
   name = 'claude-code';
-  /** A resumed conversation keeps the tool schemas it loaded, so after an upgrade it loads them again (tools-changed.mjs). */
+  /** A claude too old for FRESH_PROMPT keeps the tools of its first turn (#2533), so after an upgrade it loads them again (tools-changed.mjs). */
   toolsReload = 'Load them again before you use them, with ToolSearch.';
   capabilities = CLAUDE_CODE_CAPABILITIES;
 
   /**
    * @param {{ bin?: string, workRoot: string, spawnImpl?: typeof spawn, kill?: import('./process-group.mjs').KillFn,
-   *           listProcesses?: () => Promise<import('./process-group.mjs').Proc[]> }} opts
-   *   kill and listProcesses: how Stop signals and finds processes; tests pass fakes
+   *           listProcesses?: () => Promise<import('./process-group.mjs').Proc[]>, version?: string | null }} opts
+   *   kill and listProcesses: how Stop signals and finds processes; tests pass fakes. version: the claude found as Postbox
+   *   started, which decides its turns’ flags here (claude-code-args.mjs, takesFreshPrompt)
    */
-  constructor({ bin = findClaude(), workRoot, spawnImpl = spawn, kill = process.kill, listProcesses: list = listProcesses }) {
+  constructor({ bin = findClaude(), workRoot, spawnImpl = spawn, kill = process.kill, listProcesses: list = listProcesses, version = null }) {
     this.bin = bin;
+    this.version = version;
     this.workRoot = workRoot;
     this.spawn = spawnImpl;
     this.kill = kill;
@@ -203,7 +205,7 @@ export class ClaudeCodeAdapter {
     const id = sessionId ?? randomUUID();
     // A resume (not a fork, not a fresh start) of a turn the host lost goes on with it (D2).
     const remote = ctx.remote && turn ? remoteTurn(ctx.remote, cwd, turn, Boolean(resume && !fork && ctx.remote.resumeInterrupted), attach, message) : null;
-    const args = [...runArgs(this.workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote }), ...inputArgs(remote, message)];
+    const args = [...runArgs(this.workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote, version: this.version }), ...inputArgs(remote, message)];
     const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(ctx.persona.model), effort: effortOf(ctx.persona) });
     // A subagent’s permission prompt arrives at Postbox’s MCP tool with its id; the stream knows its name.
     ctx.subagentNames?.((ids) => mapper.who(ids));

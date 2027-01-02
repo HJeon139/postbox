@@ -14,6 +14,7 @@ import { gated } from './store-outage.mjs';
 export const DISMISSED = 'The person dismissed the question.';
 const WAITED = nobodyAnsweredWithin(`${Math.round(CARD_WAIT_MS / 3600000)} hours`);
 const DELIVERED = 'The person answered this question while Postbox restarted, and their answer already reached you as a message.';
+const NEW_MESSAGE = 'A new message came for you before the person answered, so end your turn now to read it.';
 
 /**
  * The choice blocks for an AskUserQuestion input, one per question, or null if any can’t be shown as one: the call
@@ -112,7 +113,9 @@ function again(rt, sessionId, { threadId, it }) {
   if (it.answered) return Promise.resolve(answeredMeanwhile(rt, sessionId, it));
   const se = rt.s.sessions[sessionId];
   if (se) offerNeed(rt, se, { kind: 'block', itemId: it.id, text: it.block.title ?? it.block.prompt, ...rt.sessions.awayFrom(se, threadId) }, 'needs');
-  return new Promise((resolve) => rt.permissionWaits.set(it.id, { resolve, threadId, sessionId, timer: null, question: true }));
+  const wait = new Promise((resolve) => rt.permissionWaits.set(it.id, { resolve, threadId, sessionId, timer: null, question: true }));
+  hearNewMessage(rt, sessionId);
+  return wait;
 }
 
 /** Why a question is over without an answer for its call, or null. @param {{ dismissed?: boolean, delivered?: boolean }} got */
@@ -210,6 +213,7 @@ function askOne(rt, sessionId, block, toolUseId, hostPrompt = null, part = 0) {
     timer?.unref?.();
     const done = (/** @type {any} */ got) => resolve({ ...got, shown });
     rt.permissionWaits.set(it.id, { resolve: done, threadId: turn.threadId, sessionId, timer, question: true });
+    hearNewMessage(rt, sessionId);
   });
 }
 
@@ -248,6 +252,18 @@ function handOver(rt, sessionId, req, taken, threadId, unasked, from) {
     });
     rt.bus.emit('block.asking', { se, item: it, threadId });
   }
+}
+
+/**
+ * A message that would start the agent’s turn waits for it while its turn waits on its own question: no card holds other
+ * messages (designs/rooms-at-scale.md, “Delivery”), so each such wait ends as one that ends first does, and the turn’s
+ * end lets the message go. On a host, the call’s refusal goes back as the host prompt’s answer. A permission card stays.
+ * Asked as each wait starts, since a message already waiting raises no entry.held, and at each entry.held after.
+ * @param {any} rt @param {string} sessionId
+ */
+export function hearNewMessage(rt, sessionId) {
+  if (!rt.delivery.wantsTurn(sessionId)) return;
+  for (const [id, w] of rt.permissionWaits) if (w.question && w.sessionId === sessionId) rt.settlePermission(id, 'expired', NEW_MESSAGE);
 }
 
 /** Whether a block’s item is an AskUserQuestion whose call still waits for it. @param {any} rt @param {string} itemId */

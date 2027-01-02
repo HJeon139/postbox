@@ -36,6 +36,12 @@ export function commandLeftovers(ctx, { list }) {
     const names = (await readdir(dir).catch(() => [])).filter((n) => !seen.has(n));
     if (!names.length) return;
     const procs = await list();
+    // Empty when ps failed, as a real list never is: they wait for a later look, not read as commands that left nothing (#1606).
+    if (!procs.length) {
+      const n = `${names.length} ${names.length === 1 ? 'command' : 'commands'}`;
+      if (last) console.error(`Postbox couldn’t list processes as an Antigravity turn ended, so it can’t tell whether ${n} left anything running.`);
+      return;
+    }
     for (const name of names) {
       const pgid = Number(await readFile(join(dir, name), 'utf8').catch(() => ''));
       if (!Number.isInteger(pgid) || pgid < 2) continue; // not written whole yet

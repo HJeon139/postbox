@@ -6,7 +6,7 @@ import { appCodeOf } from './apps.mjs';
 import { actedBy, chainTo, reviewerRefused } from './block-changes.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { planOf, written } from './block-written.mjs';
-import { changeReview, isStopped, TURN_STOPPED } from './review-change.mjs';
+import { changeReview, stoppedSince } from './review-change.mjs';
 import { addRequired } from './review-required.mjs';
 import { unreadOn } from './review-status.mjs';
 import { toldText } from './review-told.mjs';
@@ -23,13 +23,13 @@ import { withWords } from './review-working.mjs';
  * @returns {Promise<import('./block-update.mjs').Answer>}
  */
 export function updateReview(apps, sessionId, itemId, at, { block, alone, entries, wrong, names, given, caller = null }) {
-  const { where, se, turn } = at;
+  const { where, se, turn, period = null } = at;
   const refuse = (/** @type {string} */ message) => ({ says: { ok: false, message } });
   const forStarter = caller !== null;
   // Who acts as the author is recorded on the review, each agent from the caller up to it, so a reviewer is never also
   // its author, nor through a helper it started (block-changes.mjs).
   const acting = () => (forStarter ? (chainTo(apps, caller, sessionId) ?? []).map((at) => at.personaId) : []);
-  const may = (it = apps.store.pending.item(where, itemId)) => refusal(apps, { turn, se, caller, as: sessionId, it });
+  const may = (it = apps.store.pending.item(where, itemId)) => refusal(apps, { turn, period, se, caller, as: sessionId, it });
   const change = changeReview(apps, where, itemId, { names: entries.map((e) => e.id), may }, (it, rest) => {
     const refused = may(it);
     if (refused) return { says: refused };
@@ -80,15 +80,16 @@ const notReadYet = (it) => ({
 });
 
 /**
- * Why an update can’t be written now, asked again as it’s written, or null. Its turn may be stopped while it waits to be
- * stored. A temporary agent’s update is made as an agent that started it (#2417), which may leave meanwhile, or the
+ * Why an update can’t be written now, asked again as it’s written, or null. Its turn, or period, may end while it
+ * waits to be stored. A temporary agent’s update is made as an agent that started it (#2417), which may leave meanwhile, or the
  * person may make the temporary agent, or one between, a room agent, so it no longer works for that agent; or the
  * review may come to have it, or one between, as a reviewer, which never acts as the review’s author.
- * @param {any} apps @param {{ turn: any, se: () => any, caller: string | null, as: string, it: any }} o  as: the agent
+ * @param {any} apps @param {{ turn: any, period?: any, se: () => any, caller: string | null, as: string, it: any }} o  as: the agent
  *   it’s made as; it: the review’s item
  */
-function refusal(apps, { turn, se, caller, as, it }) {
-  if (isStopped(turn)) return { ok: false, message: TURN_STOPPED };
+function refusal(apps, { turn, period, se, caller, as, it }) {
+  const stopped = stoppedSince(turn, period);
+  if (stopped) return stopped;
   if (!se()) return { ok: false, message: AUTHOR_LEFT };
   if (caller === null) return null;
   const chain = chainTo(apps, caller, as);

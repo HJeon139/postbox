@@ -2,8 +2,10 @@
 
 import { dirname } from 'node:path';
 import { agentEnv } from '../../shared/agent-env.mjs';
+import { FRESH_PROMPT_MIN, hostClaudeOf } from '../../shared/claude-version-check.mjs';
 import { TOOL_DEFS } from '../../shared/mcp-tools.mjs';
 import { terminalToolsEnv } from '../../shared/terminal-tools.mjs';
+import { olderThan } from '../../shared/versions.mjs';
 import { lintWantsReply } from '../checks.mjs';
 import { withAllowRules, withAskRules } from '../permission-rules.mjs';
 import { memoryRootFor } from './folder.mjs';
@@ -46,6 +48,24 @@ const MODES = {
 function sessionArgs(sessionId, resume, fork) {
   if (fork) return ['--resume', fork.claudeSessionId, '--fork-session', ...(fork.uuid ? ['--resume-session-at', fork.uuid] : [])];
   return resume ? ['--resume', sessionId] : ['--session-id', sessionId];
+}
+
+/**
+ * Postbox’s guide and tools as they are now, on every request (#2533). By default Claude Code records a conversation’s
+ * system prompt and tools on its first request and sends that record again on every resume until a compaction, so a
+ * resumed agent kept its first turn’s guide and tool schemas. Unchanged, they render to the same bytes, so the prompt
+ * cache holds. Every turn passes it: a resume without it sends the record again.
+ */
+export const FRESH_PROMPT = ['--system-prompt-snapshot', 'off'];
+
+/**
+ * Whether the claude a turn runs on takes FRESH_PROMPT: on a host, the version its daemon reported; here, `version`,
+ * the one found as Postbox started. One older than FRESH_PROMPT_MIN, or of a version not known, isn’t given it.
+ * @param {any} ctx  the turn’s @param {string | null | undefined} version
+ */
+export function takesFreshPrompt(ctx, version) {
+  const found = ctx.remote ? hostClaudeOf(ctx.remote.welcome ?? ctx.remote.link?.welcome)?.version : version;
+  return typeof found === 'string' && olderThan(found, FRESH_PROMPT_MIN) === false;
 }
 
 /** The CLI arguments for one turn. Pure, so the tests can check them. */
@@ -136,10 +156,13 @@ export function claudeArgs({
  * A run’s command line (claudeArgs, above), from its turn’s context: on a host, its memory folder
  * and its shim as Postbox’s server there.
  * A turn here, not on a host, keeps the checkout’s steering from an agent in the data folder (steering.mjs).
- * @param {string} workRoot @param {{ ctx: any, cwd: string, id: string, resume: boolean, guide: string, addDirs: string[], fork: any, remote: any }} o
+ * With FRESH_PROMPT for a claude that takes it. version: this computer’s claude (takesFreshPrompt); fresh, in its
+ * place: whether to pass it.
+ * @param {string} workRoot @param {{ ctx: any, cwd: string, id: string, resume: boolean, guide: string, addDirs: string[], fork: any, remote: any,
+ *   version?: string | null, fresh?: boolean }} o
  */
-export function runArgs(workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote }) {
-  return claudeArgs({
+export function runArgs(workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote, version = null, fresh = takesFreshPrompt(ctx, version) }) {
+  const args = claudeArgs({
     persona: ctx.persona,
     sessionId: id,
     resume,
@@ -151,4 +174,5 @@ export function runArgs(workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, 
     ...(remote ? { server: remote.server, denyPrompts: ctx.remote.settings?.denyPrompts === true } : {}),
     claudeMdExcludes: ctx.remote ? [] : checkoutSteering(cwd, dirname(workRoot)),
   });
+  return fresh ? [...args, ...FRESH_PROMPT] : args;
 }

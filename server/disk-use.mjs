@@ -4,6 +4,7 @@
 
 import { statfs as fsStatfs } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
+import { httpError } from './helpers.mjs';
 
 /** How long one measure answers for. */
 export const DISK_USE_FRESH_MS = 60_000;
@@ -21,6 +22,10 @@ const WORKER = new URL('./folder-size-worker.mjs', import.meta.url);
 const measures = new Map();
 /** By data folder, the worker measuring it now, so the Postbox that closes stops its own. @type {Map<string, Worker>} */
 const running = new Map();
+/** The workers stopDiskUse stopped: their exit is Postbox closing, answered as a 503, not a failure. @type {WeakSet<Worker>} */
+const stopping = new WeakSet();
+/** The answer to a measure stopDiskUse cut off: a 503, for what Postbox can’t do now but can later, which the route doesn’t log. */
+const closing = () => httpError(503, 'Postbox is closing, so it stopped measuring the data folder. Open Settings again once it’s back.');
 
 /**
  * Measures a folder in a worker, stopped GRACE_MS past its own limit. `script` is a test’s worker in place of WORKER.
@@ -47,18 +52,22 @@ export const inWorker = (dir, ms, { script = WORKER } = {}) =>
     w.once('exit', (code) => {
       clearTimeout(timer);
       if (running.get(dir) === w) running.delete(dir);
-      reject(new Error(`The worker measuring the data folder stopped (exit code ${code}).`)); // a no-op once it answered
+      // A no-op once it answered. An exit nobody asked for, while Postbox runs, is still a failure the route logs.
+      reject(stopping.has(w) ? closing() : new Error(`The worker measuring the data folder stopped (exit code ${code}).`));
     });
   });
 
 /**
- * Stops the worker measuring this data folder, if one is, as its Postbox closes: a walk may have 15 seconds left.
+ * Stops the worker measuring this data folder, if one is, as its Postbox closes: a walk may have 15 seconds left. Its
+ * ask is answered 503, which the route doesn’t log: the stop is Postbox closing, not a failure.
  * @param {string} dataDir
  */
 export async function stopDiskUse(dataDir) {
   const w = running.get(dataDir);
   running.delete(dataDir);
-  await w?.terminate();
+  if (!w) return;
+  stopping.add(w);
+  await w.terminate();
 }
 
 /**

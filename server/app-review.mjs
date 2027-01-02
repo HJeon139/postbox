@@ -33,6 +33,28 @@ function reviewsOf({ store, threads }, app) {
 }
 
 /**
+ * The open reviews of an app that its new code revises: each in its conversation whose author is still here.
+ * @param {any} apps @param {any} app @returns {{ where: string, found: any, author: any }[]}
+ */
+function revisedOf(apps, app) {
+  return reviewsOf(apps, app).flatMap(({ where, found }) => {
+    const author = apps.store.pending.session(found.sessionId);
+    return author ? [{ where, found, author }] : [];
+  });
+}
+
+/**
+ * Whether an update_app of the caller’s own app would revise a review of it, and so ask its reviewers again: its code
+ * is new, and it has a review reviseReviews revises.
+ * @param {any} apps @param {string} sessionId @param {{ id: string, code?: string }} args  update_app’s
+ */
+export function wouldRevise(apps, sessionId, { id, code }) {
+  const app = apps.store.pending.app(id);
+  if (app?.sessionId !== sessionId || code == null || code === app.versions[app.current - 1].code) return false;
+  return revisedOf(apps, app).length > 0;
+}
+
+/**
  * The open threads of each of an app’s reviews whose comments are in its journal, and what its item says of them once
  * it’s revised, read before the app changes, so its version and their revisions are one write. Null when there’s none to read: then nothing waits.
  * @param {any} apps @param {any} app @returns {Promise<Read> | null}  by the review’s item
@@ -69,9 +91,7 @@ export function reviseReviews(apps, appId, { turn, threadId, endSegment }, read)
   const app = apps.store.pending.app(appId);
   const files = { appCode: appCodeOf(apps, appId) };
   let told = '';
-  for (const { where, found } of reviewsOf(apps, app)) {
-    const author = apps.store.pending.session(found.sessionId);
-    if (!author) continue;
+  for (const { where, found, author } of revisedOf(apps, app)) {
     // As update_block reads one: an answer from before its comments were threads becomes threads first (#1143).
     const { threads, review } = read?.get(found.id) ?? { threads: found.review && [], review: found.review && revisedPart(found.review) };
     const existing = threads ? { ...found, block: { ...found.block, threads } } : inlineReview(found);

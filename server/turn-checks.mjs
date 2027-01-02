@@ -106,10 +106,12 @@ export function failedHow(turn, se, resends) {
  */
 export function stallSteps(checks, turn, se, to = 'stalled') {
   const problems = [];
-  // Its process runs on past the turn, with its background work (#1975, live-process.mjs): a step may follow that work,
-  // so every one holds until the process exits, where they stall (processGone), as #2154’s rule holds them.
+  // Steps follow the work, not the turn (#2146; background-processes.md, “Writes between turns”): while the process’s
+  // latest snapshot lists work, or a /loop wakeup is pending, a step may follow that work, so each holds. They stall at
+  // the first result after which nothing is listed, or at the exit (processGone). Read from the process, never stored.
   const live = checks.running?.executionOf?.(se.id);
-  if (to === 'stalled' && live?.outlived && !live.retiring) return problems;
+  const works = live && !live.retiring ? live.control.holding?.() : null;
+  if (to === 'stalled' && (works?.working || works?.looping)) return problems;
   const runsOn = turn.keepJobs?.size || (se.jobs ?? []).some((j) => j.kept);
   const held = new Set(runsOn ? (se.heldSteps?.keys ?? []) : []);
   // Only the progress blocks with a step running, of whichever turn, through their index (#2113).

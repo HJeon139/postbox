@@ -8,6 +8,7 @@ import { shownBlock, updatedBlock } from './block-json-schema.mjs';
 import { LIMITS, NET_FETCH, limitText as n, PALETTES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
 import { AGENT_TOOL_DEFS } from './mcp-tools-agents.mjs';
 import { ASSET_TOOLS } from './mcp-tools-assets.mjs';
+import { JOB_TOOL_DEFS } from './mcp-tools-jobs.mjs';
 import { WAKE_TOOL_DEFS } from './mcp-tools-wakes.mjs';
 import { REACTIONS } from './reactions.mjs';
 import { COMMENT_MAX, MAX_COMMENTS, QUOTE_MAX, VERDICTS } from './review-comments.mjs';
@@ -88,7 +89,8 @@ export const TOOL_DEFS = [
         code: { type: 'string' },
         codePath: { type: 'string', description: 'A file in your folder with the new code, in place of code.' },
         files: { type: 'array', items: FILE_SCHEMA },
-        permissions: APP_PERMISSIONS,
+        // show_app’s words, said once: every request of every agent carries the list (#1319).
+        permissions: { ...APP_PERMISSIONS, description: 'As show_app’s.' },
         summary: { type: 'string' },
       },
       required: ['id'],
@@ -204,6 +206,7 @@ export const TOOL_DEFS = [
     description: 'Room worktrees: branch, newest commit, push state (null: unknown), old unpushed commits. Page with nextSkip.',
     inputSchema: { type: 'object', properties: { skip: { type: 'integer' } } },
   },
+  ...JOB_TOOL_DEFS,
   {
     name: 'read_conversation',
     description: `Read this conversation’s history: what the person and every agent in it said and showed (a block’s content, and the person’s answer), newest last. Each turn already starts with what happened since your last one; use this for anything older. Each item starts with its id, such as [it_4kQ2xY9a], which read_message and react take, and is cut at ${count(READING.item)} characters. Pass the id of one of its side threads or topic threads to read that one instead: a catch-up line, or a link the person sent, gives it.`,
