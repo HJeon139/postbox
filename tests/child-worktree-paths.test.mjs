@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inPlace, pathsIn } from '../server/child-worktree.mjs';
 import { SENDING } from '../shared/limits.mjs';
+import { message } from '../shared/remote-protocol.mjs';
+import { NAMED_FILES } from '../shared/remote-protocol-place.mjs';
 
 test('a kept path that names the folder again inside it stays whole, and a rewritten one moves only its start', () => {
   const place = { repos: ['/app'], dir: '/copy' };
@@ -104,6 +106,17 @@ test('a name that ends in “_” or “*” keeps it when no mark opened its pa
     '/srv/app/notes_',
     '/srv/app/x*',
   ]);
+});
+
+test('a task naming more paths than a host is asked about gives the first 50, as many as the ask takes', () => {
+  const place = { repos: ['/srv/app'], dir: '/copy' };
+  const named = Array.from({ length: NAMED_FILES + 1 }, (_, i) => `/srv/app/scratch/${i}.md`);
+  const paths = pathsIn(`Read ${named.join(' and ')}.`, place);
+  assert.equal(NAMED_FILES, 50);
+  assert.deepEqual(paths, named.slice(0, NAMED_FILES));
+  const full = { folder: '/copy', dir: '/copy', repo: '/srv/app', branch: 'postbox/brisk-otter', base: 'a'.repeat(40), repos: ['/srv/app'] };
+  assert.doesNotThrow(() => message('postbox-to-daemon', 'place', { id: 'p1', do: 'ignored', place: full, paths }));
+  assert.throws(() => message('postbox-to-daemon', 'place', { id: 'p1', do: 'ignored', place: full, paths: named }), 'a host refuses one more');
 });
 
 test('a task as long as `start_agent` takes, full of paths joined by marks, is read in a moment', () => {

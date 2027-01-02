@@ -163,3 +163,12 @@ test('a repository nested in an ignored folder isn’t in the copy because git i
   const task = `Read ${top}/scratch/clone/c.txt.`;
   assert.equal(await childsTask(task, place), task);
 });
+
+test('an ignored draft whose name goes beyond ASCII keeps its starter’s path, as git names it unquoted', async () => {
+  const { top } = repo();
+  writeFileSync(join(top, 'scratch', '草稿.md'), 'draft\n');
+  writeFileSync(join(top, 'scratch', 'café.md'), 'draft\n');
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('soft-moss') }));
+  const task = `Read ${top}/scratch/café.md, ${top}/scratch/草稿.md and fix ${top}/app/a.txt.`;
+  assert.equal(await childsTask(task, place), `Read ${top}/scratch/café.md, ${top}/scratch/草稿.md and fix ${place.dir}/app/a.txt.`);
+});
