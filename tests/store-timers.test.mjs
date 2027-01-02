@@ -27,6 +27,7 @@ const PLACED = {
   'claude-once.mjs': 1, // ends a Haiku call through the claude CLI that took too long (a summary, the write check): no store
   'diagram-parse.mjs': 1, // ends a diagram parse that took too long, by ending its worker: no store (#731)
   'diagram-parse-worker.mjs': 2, // the timer functions the worker’s stand-in page hands Mermaid: another thread, no store (#731)
+  'disk-use.mjs': 1, // stops the worker measuring the data folder for Settings once its limit and grace have passed (#2230): it ends the worker, and writes nothing to the store
   'identity/stream-end.mjs': 3, // ends a hosted stream when its sign-in ends, by closing its connection: no store
   'identity/alb-key-fetch.mjs': 1, // the deadline on a hosted Postbox’s fetch of a sign-in key, which ends the fetch: no store
   'kept-jobs.mjs': 2, // pollKept: skips its tick while closed; endLeft: between its looks at a leaving agent’s processes, no store

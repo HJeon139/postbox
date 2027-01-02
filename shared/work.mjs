@@ -322,10 +322,12 @@ export function formatTokens(n) {
   if (v < 1e6) return `${Math.round(v / 1000)} k`;
   return `${(v / 1e6).toFixed(1)} M`;
 }
-/** “1.2 KB”, “3.4 MB”, “120 bytes”. */
+/** “120 bytes”, “1.2 KB”, “3.4 MB”, “48.0 GB”, “2.5 TB”. */
 export function formatBytes(n) {
   const v = Number(n) || 0;
   if (v < 1000) return `${v} ${v === 1 ? 'byte' : 'bytes'}`;
   if (v < 1e6) return `${(v / 1000).toFixed(1)} KB`;
-  return `${(v / 1e6).toFixed(1)} MB`;
+  if (v < 1e9) return `${(v / 1e6).toFixed(1)} MB`;
+  if (v < 1e12) return `${(v / 1e9).toFixed(1)} GB`;
+  return `${(v / 1e12).toFixed(1)} TB`;
 }

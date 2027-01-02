@@ -212,7 +212,7 @@ Four **can’t be reverted once released,** only fixed forward. An older Postbox
 - **SVG inlined or rasterized:** inlining runs its script, and rasterizing needs a dependency.
 - **Frame numbers for video:** many recordings have no steady rate, so a number would be a guess.
 - **Stepping an animated AVIF:** a large parser for a rare format.
-- **A warning as the disk fills:** left to #2230, for everything on the disk; not built ([disk.md](disk.md)).
+- **A warning as the disk fills:** none. The owner decided on a line in Settings that says how much disk Postbox uses and how much is free, for everything in the data folder ([disk.md](disk.md), “How much Postbox uses”; #2230).
 
 ## Revisit when
 
