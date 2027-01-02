@@ -152,7 +152,7 @@ function removed(m, l, name) {
     };
     const onMessage = (msg) => {
       if (msg.type === 'removed') done(resolve);
-      // The daemon refused, deleting nothing: a home it won’t delete, or a removal already under way.
+      // The daemon refused, deleting nothing: a home it won’t delete, a removal already under way, a runner alive after Stop, or kept jobs it can’t tell.
       else if (msg.type === 'error' && msg.re === 'remove')
         done(reject, new SshFailure('failed', `${name} didn’t remove Postbox: ${msg.message}`, `Fix that on ${name}, then remove it again.`));
     };

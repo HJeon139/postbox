@@ -57,8 +57,9 @@ export function runtimeOn(store, names, firstPause = {}) {
     }
     return true;
   };
-  // What ps lists: nothing, unless a test adds the processes it stops (live-job-stop).
-  const procs = /** @type {any[]} */ ([]);
+  // What ps lists: one process that isn’t the CLI’s, since an empty list reads as one ps couldn’t give (#1606), and those
+  // a test adds to stop (live-job-stop).
+  const procs = /** @type {any[]} */ ([{ pid: 1, ppid: 0, pgid: 1, command: 'launchd' }]);
   const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: tempDir('pb-live-rt-'), spawnImpl, kill, listProcesses: async () => procs });
   const rt = new Runtime({
     store,

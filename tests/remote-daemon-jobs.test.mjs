@@ -257,3 +257,31 @@ test('removing Postbox from the host stops the jobs it kept there, whose records
     await s.done();
   }
 });
+
+test('with one turn’s kept jobs unlisted, removing Postbox signals no turn’s jobs, keeps their records and removes nothing (#1606)', async () => {
+  const { s, c, clock } = await running();
+  try {
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
+    await c.msgs.next('jobs');
+    // A second turn’s record, whose group alone can’t be listed: t1’s can be, and still none is signaled.
+    writeFileSync(s.p.turnJobs('t2'), JSON.stringify({ bootId: s.state.boot, jobs: [{ id: 'b3', groups: [{ pgid: 8001, startTime: 8 }] }] }));
+    s.kills.length = 0;
+    s.state.unlisted = [8001];
+    c.send('remove');
+    const err = await c.msgs.next('error');
+    assert.equal(err.re, 'remove');
+    assert.match(err.message, /can’t be listed.*turn t2 .*nothing was removed/);
+    assert.deepEqual(s.kills, [], 'all turns’ groups are signaled or none: no group is signaled on a guess');
+    for (const t of ['t1', 't2']) assert.ok(existsSync(s.p.turnJobs(t)), `${t}’s record, which says which processes are the jobs, stays`);
+    s.state.unlisted = [];
+    c.send('remove');
+    await c.msgs.next('removed');
+    assert.deepEqual(
+      s.kills.map(([id]) => id).sort((a, b) => a - b),
+      [-8001, -7003, -7002, -7001],
+    );
+  } finally {
+    await s.done();
+  }
+});
