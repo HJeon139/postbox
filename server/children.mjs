@@ -2,21 +2,20 @@
 // runs as it runs any other, in a session and a worktree of its own, and its result wakes its parent once.
 
 import { inHostsCopy } from './adapters/hosts-copy.mjs';
-import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
 import { startBatch } from './child-batch.mjs';
 import { grantsOf, narrowed } from './child-grants.mjs';
 import { fromPerson, handedOf, taskWith, toHand } from './child-handed.mjs';
 import { runsOn } from './child-harness.mjs';
 import { childName } from './child-names.mjs';
-import { dropAt, folderAt, moveTo, openAt } from './child-places.mjs';
+import { dropAt, folderAt, ignoredAt, moveTo, openAt } from './child-places.mjs';
 import { atOnceFor, freeElsewhere, sendTask } from './child-queue.mjs';
 import { quotaFirst } from './child-quota.mjs';
 import { runsWith } from './child-runs.mjs';
 import { startFolder } from './child-start-folder.mjs';
 import { startedAnswer } from './child-started.mjs';
 import { endText } from './child-stay.mjs';
-import { inPlace, keepOut } from './child-worktree.mjs';
+import { inPlace, keepOut, keptNote, pathsIn } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
 import { storeText } from './live-text.mjs';
 import { replySegment } from './reply-segment.mjs';
@@ -63,8 +62,6 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
   if (runs.no) return refused(runs.no);
   const { backend, where, at } = runs;
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));
-  // Each start is one agent setting another to work, so it counts as a wake does, and the same guard ends a loop of them.
-  if (atCap(conv)) return stopChain(rt, conv);
   const home = homeOf(rt, turn, conv.id, args.thread, parent);
   if (home.no) return refused(home.no);
   const low = quotaFirst(rt, backend, at, { sessionId, turnId: turn.id, task: text });
@@ -76,6 +73,10 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
     const folder = await folderAt(rt, parent, project);
     const { place, back } =
       folder && here !== true ? await placeOn(rt, parent, where, { folder, name: `${conv.id}-${name}`, branch: `postbox/${name}` }) : NOWHERE;
+    // An input git ignores that its parent’s folder has stays its parent’s path, asked where the copy is; one on another
+    // computer can’t read its parent’s.
+    const handing = toHand(rt, sessionId, message, byPostbox).entry;
+    const kept = place ? await ignoredAt(rt, parent, place, pathsIn(handing ? taskWith(rt, text, handing) : text, place), back) : [];
     // The worktree took a moment: the turn may have been stopped, or the agent removed, meanwhile.
     const over = turn.closed || rt.closing || !rt.store.pending.session(sessionId);
     // Read again: the message may have been handed to another meanwhile, or taken back.
@@ -84,7 +85,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
       if (place) await dropAt(rt, parent, place, back, at);
       return refused(gone);
     }
-    const o = { ...runs, entry, se, parent, conv, turn, home, name, text, folder, place, back, here: here === true, byPostbox, batch };
+    const o = { ...runs, entry, se, parent, conv, turn, home, name, text, folder, place, kept, back, here: here === true, byPostbox, batch };
     return begin(rt, { ...o, stay: args.stay === true });
   } catch (e) {
     return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
@@ -237,6 +238,7 @@ function begin(
     backend,
     folder,
     place,
+    kept,
     back,
     at,
     where,
@@ -256,9 +258,8 @@ function begin(
     ? ` You work in ${se.handle}’s own folder, ${folder}, beside it: change nothing there the task doesn’t name. Wait for what you run, and report what it said.${startIn ? ' Your commands start in another folder, so change to that one first.' : ''}`
     : '';
   const child = rt.sessions.ensure(conv.id, persona.id, {
-    brief: `${se.handle} started you for one task, in the thread of the message it started you from. You can update its review blocks, unless you review them: settle their threads, and post revisions, though not who must approve them.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave. What git ignores isn’t committed: as you leave, Postbox moves the files of it that ${se.handle}’s folder lacks to a folder it names to ${se.handle}. Publish a file the room should have, such as a report or a figure, with write_asset.` : inTheirs}${endText(se.handle, stay, Boolean(parent.child))}`,
+    brief: `${se.handle} started you for one task, in the thread of the message it started you from. You can update its review blocks, unless you review them: settle their threads, and post revisions, though not who must approve them.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave. What git ignores isn’t committed: as you leave, Postbox moves the files of it that ${se.handle}’s folder lacks to a folder it names to ${se.handle}. Publish a file the room should have, such as a report or a figure, with write_asset.${keptNote(place, kept)}` : inTheirs}${endText(se.handle, stay, Boolean(parent.child))}`,
   });
-  rt.threads.patch(conv.id, (/** @type {any} */ t) => ({ hops: (t.hops ?? 0) + 1 }));
   // It sees its task, not what the room or the thread said before it came.
   const seen = { seenItem: rt.store.pending.items(conv.id).at(-1)?.id ?? null, seenIn: { [threadId]: line.id } };
   rt.sessions.update(child.id, {
@@ -267,7 +268,7 @@ function begin(
     ...(place ? { rules: { allow: [], ask: [], deny: keepOut(place) } } : {}),
   });
   rt.personas.markChild(persona.id, { lineId: line.id, topicId: threadId });
-  const ahead = sendTask(rt, child, persona, taskOf(rt, { se, parent, turn, threadId, task: place ? inPlace(task, place) : task, byPostbox }), byPostbox);
+  const ahead = sendTask(rt, child, persona, taskOf(rt, { se, parent, turn, threadId, task: place ? inPlace(task, place, kept) : task, byPostbox }), byPostbox);
   if (entry && !fromPerson(entry)) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
   const goes = named ? { threadId, main: home === conv.id } : null;
   return startedAnswer(rt, {

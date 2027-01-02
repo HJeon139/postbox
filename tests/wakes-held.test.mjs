@@ -10,8 +10,7 @@ import { held, settle, setup } from './side-threads-fixture.mjs';
 
 /**
  * The fixture's room, and the card from @alpha's wake of @gamma, which the conversation doesn't have (#228), left open.
- * While it waits, a wake that needs a card too is held on it. Until #1623 this was the card past the room's chain limit,
- * which nothing raises now (tests/chain-stop.test.mjs).
+ * While it waits, a wake that needs a card too is held on it.
  */
 async function cardOpen() {
   const f = setup();
@@ -55,6 +54,14 @@ test('#439 a wake that needs a second card while one waits is held, and delivere
   assert.equal(posted(f, 'beta', HANDOFF).length, 1);
   assert.equal(received(f, gamma, 'beta', HANDOFF).length, 1);
   assert.equal(got(f, 'gamma', 'alpha to gamma').length >= 1, true, 'the card’s own wake goes too');
+});
+
+test('every message sent while the card waits is held, past the old limit of 20, and all go when it’s allowed', async () => {
+  const f = await cardOpen();
+  for (let i = 1; i <= 25; i++) assert.equal(f.rt.agentWake(f.beta.id, 'gamma', `Part ${i}.`).waiting, true, `part ${i}`);
+  f.rt.resolveHop(f.t.id, f.card.id, true);
+  for (let i = 0; i < 10 && f.rt.turns.size; i++) await settle(f.rt);
+  assert.equal(f.store.items(f.t.id).filter((x) => x.handle === 'beta' && /^Part \d+\.$/.test(x.text ?? '')).length, 25);
 });
 
 test('#439 the hold names the waiting card: who it’s between, and that it waits for the person', async () => {

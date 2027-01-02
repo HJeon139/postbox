@@ -101,7 +101,8 @@ function captureMessage(id, app, win, region, slice, saved) {
  * The tool, for the session it acts for. Refuses an app outside the agent’s conversation, asks the person before the
  * first download, and says plainly when it can’t show anything.
  * @param {any} rt @param {string} sessionId @param {{ appId?: unknown, region?: unknown }} args
- * @param {{ threadId: () => string, endSegment: () => void, images: boolean }} ctx  images: its agent sees a tool’s, on a host through its daemon and shim too
+ * @param {{ threadId: () => string, endSegment: () => void, images: boolean, blind?: boolean }} ctx  images: its agent sees a tool’s, on a
+ *   host through its daemon and shim too; blind: an agent on a host whose backend sees none, whatever its host carries
  */
 export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, ctx) {
   const se = rt.session(sessionId);
@@ -112,11 +113,15 @@ export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, 
   const parsed = parseRegion(rawRegion, app.current);
   if (!parsed.ok) return { ok: false, message: parsed.message };
   if (!rt.personas.forSession(se)?.remote?.hostId) return picture(rt, sessionId, app, parsed.region, ctx);
-  if (!ctx.images) return onHost(app, 'view_app can’t send a picture to this agent: nothing between it and Postbox carries one in a tool’s answer.');
+  if (!ctx.images) return onHost(app, ctx.blind ? BLIND : NO_ROUTE);
   const r = await picture(rt, sessionId, app, parsed.region, ctx, { onHost: true });
   if (r.ok === false) return onHost(app, r.message);
   return tooLarge(r.image) ? onHost(app, 'The picture of this app is larger than a tool’s answer carries to another computer.') : r;
 }
+
+/** Why an agent on a host gets no picture: its backend, or its connection for this call. */
+const BLIND = 'view_app can’t show you a picture: your backend doesn’t see images in a tool’s answer.';
+const NO_ROUTE = 'view_app can’t send you a picture: Postbox on your host didn’t say it takes pictures in a tool’s answer for this call.';
 
 /** Whether a picture is past what a reply to a host carries (shared/remote-protocol-parts.mjs, checkImages). @param {{ data: string } | null | undefined} image */
 const tooLarge = (image) => Boolean(image && Buffer.byteLength(image.data, 'base64') > REVIEW_PICTURES.bytes);

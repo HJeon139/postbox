@@ -1,6 +1,6 @@
-// The pictures the person attached to a message, for the agents that read it (#2896; designs/architecture/assets.md,
-// “Attached pictures”): with the turn the message starts, and from read_message on an earlier one. A review’s own
-// pictures, with their record of what each reviewer had, are review-pictures.mjs’s.
+// The pictures attached to a message, for the agents that read it (#2896; designs/architecture/assets.md, “Attached
+// pictures”): the person’s, and those an agent opened (opened-pictures.mjs). They come with the turn the message starts,
+// and from read_message on an earlier one. A review’s own, with what each reviewer had, are review-pictures.mjs’s.
 
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { attachedPicturesLine, MODEL_IMAGE_TYPES } from '../shared/remote-protocol-parts.mjs';
@@ -14,7 +14,8 @@ import { asIs } from './review-pictures.mjs';
 /** @typedef {import('./adapters/attached-pictures.mjs').AttachedPicture} AttachedPicture */
 
 /**
- * The uploads among these attachments that are pictures of a kind models take, by what Postbox stored of each, once each.
+ * The uploads among these attachments that are pictures of a kind models take, by what Postbox stored of each, once
+ * each: the person’s first, then those an agent opened (`opened`).
  * @param {any} assets @param {string} threadId @param {any[] | undefined} list @returns {AttachedPicture[]}
  */
 export function picturesAmong(assets, threadId, list) {
@@ -22,9 +23,28 @@ export function picturesAmong(assets, threadId, list) {
     const f = a?.kind === 'file' && a.fileId ? assets.store.state.files?.[a.fileId] : null;
     if (!f?.sha256 || !MODEL_IMAGE_TYPES.includes(f.type)) return [];
     const path = assets.attachmentPath(threadId, a);
-    return path ? [{ name: String(a.name ?? f.name), type: f.type, size: f.size, sha256: f.sha256, path }] : [];
+    return path ? [{ name: String(a.name ?? f.name), type: f.type, size: f.size, sha256: f.sha256, path, ...(a.opened ? { opened: true } : {}) }] : [];
   });
-  return found.filter((p, i) => found.findIndex((x) => x.sha256 === p.sha256) === i);
+  found.sort((a, b) => Number(Boolean(a.opened)) - Number(Boolean(b.opened)));
+  return named(found.filter((p, i) => found.findIndex((x) => x.sha256 === p.sha256) === i));
+}
+
+/** The longest name a picture goes by, under what a host’s reply takes of one (remote-protocol-parts.mjs, checkImages). */
+const NAME_MAX = 180;
+
+/**
+ * Each picture under a name no other of its message has, as a read is asked for them by name: pasted ones are often all
+ * image.png, and become image.png, image.png (2), and so on. @param {AttachedPicture[]} list
+ */
+function named(list) {
+  const taken = new Set();
+  return list.map((p) => {
+    const base = p.name.replace(/\s+/g, ' ').slice(0, NAME_MAX);
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
+    taken.add(name);
+    return { ...p, name };
+  });
 }
 
 /** Those that fit, in order, and the rest. @param {AttachedPicture[]} list @param {{ count: number, bytes: number }} room */
@@ -59,24 +79,30 @@ function attachedTo(rt, turn, message, adapter) {
  * none. They go before a review’s, which get what room is left (roomFor). @param {any} rt @param {any} turn
  * @param {any} message @param {(a: any) => string | null} pathOf @param {{ adapter: any, hostId: string | null }} o
  */
-export function withAttachedPictures(rt, turn, message, pathOf, { adapter, hostId }) {
-  const list = attachedTo(rt, turn, message, adapter);
+export const withAttachedPictures = (rt, turn, message, pathOf, o) => withPictures(rt, turn, message, pathOf, { ...o, opened: false });
+
+/** The same, with the pictures agents opened, in the room the person’s and a review’s leave. @type {typeof withAttachedPictures} */
+export const withOpenedPictures = (rt, turn, message, pathOf, o) => withPictures(rt, turn, message, pathOf, { ...o, opened: true });
+
+/** @param {any} rt @param {any} turn @param {any} message @param {(a: any) => string | null} pathOf @param {{ adapter: any, hostId: string | null, opened: boolean }} o */
+function withPictures(rt, turn, message, pathOf, { adapter, hostId, opened }) {
+  const list = attachedTo(rt, turn, message, adapter).filter((p) => Boolean(p.opened) === opened);
   if (!list.length) return message;
   return roomFor(message, pathOf, { remote: Boolean(hostId), as: 'parts' }).then((room) => {
     turn.abort?.signal.throwIfAborted();
     const { given } = fitted(list, room);
-    return given.length ? { ...message, attachedPictures: given } : message;
+    return given.length ? { ...message, attachedPictures: [...(message.attachedPictures ?? []), ...given] } : message;
   });
 }
 
 /**
- * read_message’s answer with the pictures of what it read: a review’s (withReviewPictures), or those the person
+ * read_message’s answer with the pictures of what it read: a review’s (withReviewPictures), or those
  * attached to the message. @param {any} rt @param {any} se @param {any} turn @param {any} args @param {any} answer
  * @param {{ hostImages?: boolean }} o  hostImages: the call came from a host whose daemon and shim carry a tool’s images
  */
 export function withReadPictures(rt, se, turn, args, answer, o) {
   const at = answer?.[READ_ITEM];
-  return at?.item.kind === 'user' ? withMessagePictures(rt, se, turn, args, answer, o) : withReviewPictures(rt, se, turn, args, answer, o);
+  return at && at.item.block?.type !== 'review' ? withMessagePictures(rt, se, turn, args, answer, o) : withReviewPictures(rt, se, turn, args, answer, o);
 }
 
 /** The read of a message (withReadPictures). A later page gives none: its first did. @param {any} rt @param {any} se @param {any} turn @param {any} args @param {any} answer @param {{ hostImages?: boolean }} o */
@@ -102,17 +128,19 @@ async function withMessagePictures(rt, se, turn, args, answer, { hostImages }) {
 }
 
 /**
- * What a read says of a message’s pictures, and the images it gives. @param {string} id @param {AttachedPicture[]} given @param {AttachedPicture[]} left
+ * What a read says of a message’s pictures, and the images it gives: one whose file can’t be read as it was stored, or
+ * that no model takes, is named for what it is. @param {string} id @param {AttachedPicture[]} given @param {AttachedPicture[]} left
  * @returns {Promise<[string[], any]>}
  */
 async function asImages(id, given, left) {
   const images = [];
-  const unread = [];
+  const gone = [];
+  const refused = [];
   for (const p of given) {
     const bytes = await verifiedBytes(p.path, p).catch(() => null);
     const mimeType = modelImageType(bytes);
     if (bytes && mimeType) images.push({ name: p.name, mimeType, data: bytes.toString('base64') });
-    else unread.push(p.name);
+    else (bytes ? refused : gone).push(p.name);
   }
   const later = left.filter((p) => p.size <= REVIEW_PICTURES.bytes).map((p) => p.name);
   const large = left.filter((p) => p.size > REVIEW_PICTURES.bytes).map((p) => p.name);
@@ -122,7 +150,10 @@ async function asImages(id, given, left) {
       ? [`[Postbox] Not here, past what one read carries: ${later.join(', ')}. read_message { id: "${id}", pictures: ${JSON.stringify(later)} } gives them.`]
       : []),
     ...(large.length ? [`[Postbox] Larger than any read carries: ${large.join(', ')}.`] : []),
-    ...(unread.length ? [`[Postbox] Not a picture a model can take, so still only a file: ${unread.join(', ')}.`] : []),
+    ...(refused.length ? [`[Postbox] Not a picture a model can take, so still only a file: ${refused.join(', ')}.`] : []),
+    ...(gone.length
+      ? [`[Postbox] These couldn’t be read from Postbox’s store: ${gone.join(', ')}. Ask the person to attach them again if you need them.`]
+      : []),
   ];
   return [lines, images.length ? { images } : {}];
 }

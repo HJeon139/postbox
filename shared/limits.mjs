@@ -202,6 +202,9 @@ export const REVIEW_IMAGES = Object.freeze({
  */
 export const REVIEW_PICTURES = Object.freeze({ count: 8, bytes: 2.5 * 1024 * 1024, side: 8000, base64Bytes: 5 * 1000 * 1000 });
 
+/** The pictures an agent made and opened that go on its reply (server/opened-pictures.mjs): how many, the last ones, and the largest. */
+export const OPENED_PICTURES = Object.freeze({ count: 4, bytes: 2.5 * 1024 * 1024 });
+
 /** A file an agent on this computer shows in a review (#2219), in bytes: the largest, and the most one answer to a range gives. */
 export const REVIEW_FILES = Object.freeze({ fileBytes: 100 * 1024 * 1024, rangeBytes: 2 * 1024 * 1024 });
 
@@ -253,42 +256,6 @@ export const LIVE_CAPS = Object.freeze({ steps: 200, toolCalls: 5, subagents: 12
  */
 export const LIVE_TEXT = Object.freeze({ windowMs: 50 });
 
-/**
- * Agent wakes in a row, without you, after which the chain stops: a loop guard against agents that never stop, high
- * enough that only a runaway reaches it (#1623). 3 until #320 raised it to 10, 50 since #492, and 1,000 since #1035,
- * after one held wake left every agent in a room waiting about 7.5 hours. At the cap the room shows one line and the
- * next wake doesn’t go (server/chain-stop.mjs); since #1623 no room sets its own, and nothing waits for the person.
- */
-export const DEFAULT_HOP_LIMIT = 1000;
-/**
- * The most POSTBOX_CHAIN_LIMIT can be (#1035): about a week of wakes at one a minute, so a
- * chain that never ends still stops (designs/intent.md, principle 6).
- */
-export const MAX_HOP_LIMIT = 10_000;
-/** A count as the person reads it: 1,000. @param {number} n */
-const count = (n) => n.toLocaleString('en-US');
-/**
- * The server’s chain limit, which POSTBOX_CHAIN_LIMIT sets, or DEFAULT_HOP_LIMIT when it isn’t set (#508, #1035). The
- * UAT runner sets it for the Postbox it starts, so a scenario’s `- chain-limit: 3` reaches the stop in a few wakes. A
- * value that isn’t a whole number from 1 to MAX_HOP_LIMIT is refused, so a mistyped one can’t run as the limit and a
- * shell can’t turn the loop guard off. Read once, when the module loads, so the check and the line the room shows get
- * the same number.
- * @param {string|undefined} value  the variable’s text
- */
-export function chainLimit(value) {
-  const text = String(value ?? '').trim();
-  if (!text) return DEFAULT_HOP_LIMIT;
-  if (!/^\d+$/.test(text) || Number(text) < 1 || Number(text) > MAX_HOP_LIMIT)
-    throw new Error(`POSTBOX_CHAIN_LIMIT takes a whole number from 1 to ${count(MAX_HOP_LIMIT)}, not “${text}”.`);
-  return Number(text);
-}
-// The browser loads this module too, where there is no process: there it reads the default.
-export const HOP_LIMIT = chainLimit(globalThis.process?.env?.POSTBOX_CHAIN_LIMIT);
-/** Wakes held on one waiting wake card, delivered or not as the person answers it (#439); past this, they’re refused. */
-export const HELD_WAKES = 20;
-/** Wakes one agent session may have pending with schedule_wake, not yet fired (#362); past this, it’s refused. */
-export const PENDING_WAKES = 20;
-
 /** How long a remote read waits for Postbox before it is answered from the host's snapshot (#582). Kiro gives up a call after 120 s, so the answer has to be there well before. */
 export const REMOTE_READ_TIMEOUT_MS = 100_000;
 
@@ -298,6 +265,26 @@ export const REMOTE_READ_TIMEOUT_MS = 100_000;
  * (stdout, and HTTP or the host’s link), so the prompt can come first by a moment.
  */
 export const PROMPT_CALL_WAIT_MS = 5_000;
+
+/**
+ * How long a reaction or a look through Postbox’s MCP server waits for the stream to report the call its harness named
+ * (#2780, server/mcp-call-by.mjs), to learn which agent in the turn made it. The call and its line come by different
+ * pipes, as a prompt’s do. Past it, the call is judged as one that named none.
+ */
+export const CALLER_WAIT_MS = 2_000;
+
+/**
+ * The longest tool_use id a call may name to be waited for (#2780): Claude Code’s are about 30 characters. The agent
+ * sends it, so a longer one names nothing, and Postbox keeps no wait for it.
+ */
+export const CALLER_ID_MAX = 200;
+
+/**
+ * How many calls of one turn may wait for their lines at once (#2780). A batch of JSON-RPC messages can make many calls
+ * at once, each of which would wait CALLER_WAIT_MS; past the bound, a call names nothing at once, as one that names none.
+ * The turn and its subagents make a few at a time.
+ */
+export const CALLER_WAITS_MAX = 16;
 
 /**
  * How long, at most, a host’s permission prompt waits for its turn’s stream to be read up to where the host has it, from

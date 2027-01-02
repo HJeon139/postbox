@@ -24,13 +24,21 @@ npm install -g ./postbox-<version>.tgz
 postbox
 ```
 
-A global install brings the optional packages too (Kokoro and `playwright-core`); add `--omit=optional` to a project install to leave them out. `postbox --help` lists its flags: `--port`, `--data`, `--fresh`, `--demo`, `--move-data`, `--hosted`, `-v` (`--version`) and `-h` (`--help`). The package holds only what runs (`bin/`, `app/`, `server/`, `shared/` and `agent-plugin/`, the skills Postbox gives its agents) and `CHANGELOG.md`, and its build line under **Personas** shows the commit it was packed from. Upgrading or uninstalling it leaves your conversations alone, since they’re in `~/.postbox`, not in the package.
+A global install brings the optional packages too (Kokoro and `playwright-core`); add `--omit=optional` to a project install to leave them out. `postbox --help` lists its flags: `--port`, `--data`, `--fresh`, `--demo`, `--finish`, `--within`, `--move-data`, `--hosted`, `-v` (`--version`) and `-h` (`--help`). The package holds only what runs (`bin/`, `app/`, `server/`, `shared/` and `agent-plugin/`, the skills Postbox gives its agents) and `CHANGELOG.md`, and its build line under **Personas** shows the commit it was packed from. Upgrading or uninstalling it leaves your conversations alone, since they’re in `~/.postbox`, not in the package.
 
 Open <http://127.0.0.1:4173/>. Postbox listens only on this machine. Your conversations are kept in `~/.postbox` as an event log, so they survive a restart and an upgrade. Set `POSTBOX_HOME` to keep them somewhere else, or pass `--data <folder>` for one run. Add `--fresh` to start over.
 
-**Agents waking agents.** After 1,000 agent wakes in a row without your message, the chain stops, as a guard against agents that loop: the next wake doesn’t go, and the room says so in one line, with nothing to answer. Your next message starts a new chain. `POSTBOX_CHAIN_LIMIT` sets the cap for the whole server, a whole number from 1 to 10,000 (#1035, #1623); there’s no setting per room.
+**Agents waking agents.** Nothing limits how often agents wake each other, so a team works on while you’re away. Stop ends an agent’s turn, and `/stop` in a message does too. `POSTBOX_CHAIN_LIMIT`, which set a cap until 31 December 2026, does nothing now ([#2903](https://github.com/HJeon139/postbox/issues/2903)).
 
 **A clone that ran an earlier version.** Earlier versions kept everything in the clone’s `data/` folder. A clone whose `data/` has conversations keeps using it, unless `POSTBOX_HOME` is set, and says so when it starts. To move it to `~/.postbox`, stop Postbox and run `npm start -- --move-data`: it moves the folder and leaves a link in its place, so paths your conversations recorded still work. An agent that works in its own workspace folder starts a new Claude Code session on its next turn, since its folder moved; its conversation in Postbox stays. Postbox never moves it without being asked.
+
+**Updating while agents work.** Ctrl-C stops every agent at once. To let them finish what they’re on first, run this in another terminal, with the same `--data` if you gave one:
+
+```bash
+postbox --finish
+```
+
+It starts no new turns, waits until those under way have ended, and stops Postbox. What you or the agents send meanwhile waits for the next start. After 30 minutes, or the minutes you give with `--within`, it stops Postbox anyway. Background jobs are stopped, and their agents are told after the start. Then start the new version on the same data folder. If that one doesn’t start, start the old one again, unless the new one had already changed the folder’s format: the old one then says so and refuses. From a clone, it’s `npm start -- --finish`. The running version has to know this command, so the first update to a version that has it still takes a Ctrl-C (#2898, [architecture/live-update.md](architecture/live-update.md)).
 
 One Postbox runs on a data folder at a time: a second one on the same folder refuses to start, and says which process has it.
 

@@ -52,7 +52,10 @@ test('only reviews by the repository’s owner, members and collaborators are ne
     news.map((n) => n.by ?? n.label),
     ['owner', 'member', 'collaborator', 'ready for integrator'],
   );
-  assert.match(ghNewsArgs({ repo: 'acme/web', number: 12, since })[3], /PullRequestReview \{ state submittedAt authorAssociation author \{ login \} \}/);
+  assert.match(
+    ghNewsArgs({ repo: 'acme/web', number: 12, since })[3],
+    /PullRequestReview \{ state submittedAt authorAssociation author \{ login \} body comments\(first: 1\) \{ totalCount \} \}/,
+  );
 });
 
 test('every double quote mark and control character in GitHub text becomes a space', () => {

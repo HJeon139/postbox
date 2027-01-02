@@ -209,3 +209,91 @@ test('an item drawn again while focused doesn’t pull focus onto the new node, 
   await expect(redrawn).toContainText('edited');
   await expect(redrawn).not.toBeFocused();
 });
+
+/** Reads how the focused article is labeled in the DOM, and whether every labelledby id resolves to a visible descendant. @param {import('@playwright/test').Page} page */
+const focusLabel = (page) =>
+  page.evaluate(() => {
+    const a = /** @type {HTMLElement | null} */ (document.activeElement);
+    if (!a) return null;
+    const raw = a.getAttribute('aria-labelledby');
+    const ids = raw ? raw.trim().split(/\s+/).filter(Boolean) : [];
+    const targets = ids.map((id) => document.getElementById(id));
+    return {
+      key: a.dataset.key ?? null,
+      id: a.id,
+      labelledby: raw,
+      label: a.getAttribute('aria-label'),
+      selfRef: Boolean(a.id && ids.includes(a.id)),
+      allVisibleDescendants:
+        ids.length > 0 && targets.every((t) => Boolean(t && t !== a && a.contains(t) && !t.hidden && t.getAttribute('aria-hidden') !== 'true')),
+    };
+  });
+
+test('a focused item’s label points to visible descendants, not itself, and cleans up on blur', async ({ page }) => {
+  const projectId = /** @type {any} */ (Object.values(app.store.state.projects)[0]).id;
+  const room = app.rt.createThread({ projectId, title: 'Places labels', personaIds: [] });
+  const user = app.rt.threads.addItem(room.id, { kind: 'user', text: 'Note: check the release log.' });
+  const comp = app.rt.threads.addItem(room.id, { kind: 'system', variant: 'compaction', handle: 'researcher', n: 1, summary: 'Secret hidden summary text.' });
+  const reply = app.rt.threads.addItem(room.id, { kind: 'agent', handle: 'researcher', text: 'I verified the build.', status: 'done' });
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  await expect(page.locator('#main > .item')).toHaveCount(3);
+
+  // A child that already has an id keeps it after focus leaves the item.
+  const replyEl = page.locator(`#main > .item[data-key="${reply.id}"]`);
+  await replyEl.locator(':scope > .md').evaluate((el) => {
+    el.id = 'keep-child-id';
+  });
+
+  await page.locator('#composer-input').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(replyEl).toBeFocused();
+  expect(await focusLabel(page)).toMatchObject({ key: reply.id, id: '', selfRef: false, allVisibleDescendants: true });
+  const replyTime = (await replyEl.locator('.ts').textContent()) ?? '';
+  await expect
+    .poll(() => focusedName(page))
+    .toBe(`researcher: Idle, 0% of context used researcher ${replyTime} I verified the build. Reactions Reply in thread Copy link`);
+
+  // Moving focus removes temporary child ids while keeping pre-existing ones, and skips hidden children.
+  await page.keyboard.press('Alt+ArrowUp');
+  const compEl = page.locator(`#main > .item[data-key="${comp.id}"]`);
+  await expect(compEl).toBeFocused();
+  await expect(replyEl).not.toHaveAttribute('aria-labelledby', /./);
+  await expect(replyEl.locator(':scope > [id^="item-"]')).toHaveCount(0);
+  await expect(replyEl.locator(':scope > .md')).toHaveAttribute('id', 'keep-child-id');
+  expect(await focusLabel(page)).toMatchObject({ key: comp.id, id: '', selfRef: false, allVisibleDescendants: true });
+  const compName = await focusedName(page);
+  expect(compName).toContain('Context compacted');
+  expect(compName).not.toContain('Secret hidden summary text.');
+
+  await page.keyboard.press('Alt+ArrowUp');
+  const userEl = page.locator(`#main > .item[data-key="${user.id}"]`);
+  await expect(userEl).toBeFocused();
+  await expect(compEl).not.toHaveAttribute('aria-labelledby', /./);
+  await expect(compEl.locator(':scope > [id^="item-"]')).toHaveCount(0);
+  expect(await focusLabel(page)).toMatchObject({ key: user.id, id: '', selfRef: false, allVisibleDescendants: true });
+  const userTime = (await userEl.locator('.ts').textContent()) ?? '';
+  await expect.poll(() => focusedName(page)).toBe(`${userTime} You Note: check the release log. Reactions Reply in thread Copy link`);
+});
+
+test('a focused system line with direct text nodes is named without self-reference and clears on blur', async ({ page }) => {
+  const projectId = /** @type {any} */ (Object.values(app.store.state.projects)[0]).id;
+  const room = app.rt.createThread({ projectId, title: 'Places direct text', personaIds: [] });
+  const user = app.rt.threads.addItem(room.id, { kind: 'user', text: 'Note: before wake.' });
+  const wake = app.rt.threads.addItem(room.id, { kind: 'system', variant: 'wake', from: 'you', to: 'researcher' });
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  await expect(page.locator('#main > .item')).toHaveCount(2);
+
+  await page.locator('#composer-input').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  const wakeEl = page.locator(`#main > .item[data-key="${wake.id}"]`);
+  await expect(wakeEl).toBeFocused();
+  expect(await focusLabel(page)).toMatchObject({ key: wake.id, id: '', selfRef: false, labelledby: null });
+  await expect.poll(() => focusedName(page)).toContain('You woke researcher');
+
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(page.locator(`#main > .item[data-key="${user.id}"]`)).toBeFocused();
+  await expect(wakeEl).not.toHaveAttribute('aria-label', /./);
+  await expect(wakeEl).not.toHaveAttribute('aria-labelledby', /./);
+});

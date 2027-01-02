@@ -3,7 +3,7 @@
 // stored when the message it comes from is final (designs/rooms-at-scale.md, “What an entry is”).
 
 import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
-import { heldBack } from './entry-held.mjs';
+import { heldBack, untilHeard } from './entry-held.mjs';
 import { afterLoss, atStart, REOPENED } from './entry-resend.mjs';
 import { SOURCES } from './entry-sources.mjs';
 import { dropSpent } from './entry-spent.mjs';
@@ -47,14 +47,13 @@ const asTaken = (store, e, turnId) => ({ ...e, state: 'taken', takenBy: turnId, 
 export class Delivery {
   /**
    * @param {{ store: import('./store.mjs').Store, bus: import('./bus.mjs').Bus, running: import('./running.mjs').Running,
-   *   chainHeld: (entry: Entry) => boolean, sizeOf: (entry: Entry) => number }} deps
-   *   chainHeld: whether the chain cap holds an entry back; sizeOf: the characters an entry takes of a turn’s budget
+   *   sizeOf: (entry: Entry) => number }} deps
+   *   sizeOf: the characters an entry takes of a turn’s budget
    */
-  constructor({ store, bus, running, chainHeld, sizeOf }) {
+  constructor({ store, bus, running, sizeOf }) {
     this.store = store;
     this.bus = bus;
     this.running = running;
-    this.chainHeld = chainHeld;
     this.sizeOf = sizeOf;
     /** @type {Map<string, Set<string>>} the person’s entries each failed agent holds for the person (failedWith) */
     this.heldByFailure = new Map();
@@ -70,6 +69,8 @@ export class Delivery {
     this.stopping = new Map();
     /** @type {Set<string>} replies no turn takes until Work has recorded the commit their line names (server/review-fix-line.mjs) */
     this.readingFix = new Set();
+    /** @type {Map<string, Promise<void>>} entries no turn takes until the event log holds them, with when it does (entry-held.mjs, untilHeard) */
+    this.unheard = new Map();
   }
 
   /**
@@ -114,10 +115,11 @@ export class Delivery {
       ...(about === undefined ? {} : { about }),
       ...asked,
     };
-    this.store.emit('entry.add', { sessionId, entry });
+    const added = this.store.emit('entry.add', { sessionId, entry });
     if (carry !== undefined) this.carried.set(entry.id, carry);
     if (after) this.after.hold(entry, after);
-    if (wake) this.wake(sessionId);
+    const unheard = untilHeard(this, entry, added, wake);
+    if (wake && !unheard) this.wake(sessionId);
     return entry;
   }
 
@@ -146,12 +148,12 @@ export class Delivery {
 
   /**
    * Whether the agent can start a turn from its entries now: free in Running, its session there and not failed, its run
-   * clock, with run clocks on, not holding it (paused, expired or ended), and with a waiting entry that isn’t a notice and
-   * isn’t held at the chain cap.
+   * clock, with run clocks on, not holding it (paused, expired or ended), and with a waiting entry that isn’t a notice.
+   * None can while Postbox finishes (#2898): the next start wakes them.
    * @param {string} sessionId
    */
   ready(sessionId) {
-    return !this.running.busy(sessionId) && this.wantsTurn(sessionId);
+    return !this.running.finishing && !this.running.busy(sessionId) && this.wantsTurn(sessionId);
   }
 
   /** Whether an entry waiting for the agent would start a turn if none ran. @param {string} sessionId */
@@ -162,9 +164,9 @@ export class Delivery {
     return this.waiting(sessionId).some((e) => this.canStart(e, se));
   }
 
-  /** Whether an entry can start a turn now (startsTurn, entry-starts.mjs): not one held back for what it carries (entry-held.mjs), the chain cap holds, or another’s turn still works on. @param {Entry} e @param {any} se  the agent’s session */
+  /** Whether an entry can start a turn now (startsTurn, entry-starts.mjs): not one held back for what it carries (entry-held.mjs), or that another’s turn still works on. @param {Entry} e @param {any} se  the agent’s session */
   canStart(e, se) {
-    return !heldBack(this, e) && !this.chainHeld(e) && !this.after.holds(e) && startsTurn(e, se, this.heldByFailure.get(e.sessionId));
+    return !heldBack(this, e) && !this.after.holds(e) && startsTurn(e, se, this.heldByFailure.get(e.sessionId));
   }
 
   /** A turn is over, however it ended: the agents whose entries waited for it (StartsAfter) may start. @param {{ id: string }} turn */
@@ -220,7 +222,7 @@ export class Delivery {
     const chosen = new Map([[lead, asTaken(this.store, lead, turnId)]]);
     let size = this.sizeOf(/** @type {Taken} */ (chosen.get(lead)));
     for (const e of waiting) {
-      if (e === lead || !(e.source === 'notice' || (e.threadId === lead.threadId && !this.chainHeld(e)))) continue;
+      if (e === lead || !(e.source === 'notice' || e.threadId === lead.threadId)) continue;
       // One for a turn of its own waits, with what came after it, so the order holds.
       if (alone(e)) break;
       const given = asTaken(this.store, e, turnId);

@@ -2,10 +2,9 @@
 // stop in memory, none starts, and what waited runs only once Retry has reopened writes.
 
 import { toolsDownLost } from './adapters/tools-down.mjs';
+import { startsOver } from './conversation-ids.mjs';
 import { stopIdleProcess } from './live-stop.mjs';
 import { settledNeed } from './restart-sweep.mjs';
-import { picturesBack, picturesForgotten, startsOver } from './review-picture-record.mjs';
-import { picturesSettled } from './review-picture-settle.mjs';
 import { rearmWakes } from './scheduled-wakes.mjs';
 import { recordStopped } from './stop-record.mjs';
 import { whenWritable } from './store-wait.mjs';
@@ -131,9 +130,10 @@ function dropOwned(rt) {
  */
 export function saveBackendState(rt, sessionId, patch, turn) {
   const waiting = rt.backendWait.get(sessionId);
-  // A backend that starts its conversation over has none of the review pictures its agent got (review-pictures.mjs).
+  // A backend that starts its conversation over has none of the review pictures its agent got: the signal forgets them
+  // (review-picture-lifecycle.mjs).
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
-  if (startsOver({ ...(se?.backendState ?? {}), ...(waiting ?? {}) }, patch)) gated(rt, () => picturesForgotten(rt, sessionId, turn));
+  if (startsOver({ ...(se?.backendState ?? {}), ...(waiting ?? {}) }, patch)) rt.bus.emit('conversation.restarted', { sessionId, turn });
   if (waiting) return void Object.assign(waiting, patch);
   if (rt.store.writable) return writeBackendState(rt, sessionId, patch);
   const merged = { ...patch };
@@ -180,7 +180,7 @@ export function takenBack(rt, sessionId, turn) {
   const told = turn.contextTaken ?? [];
   if (told.length) gated(rt, () => rt.sessions.update(sessionId, (s) => ({ context: [...told, ...(s.context ?? [])] })));
   for (const e of turn.lintTaken ?? []) e.sent = false;
-  gated(rt, () => picturesBack(rt, sessionId, turn));
+  rt.bus.emit('turn.unreached', { sessionId, turn });
 }
 
 /**
@@ -190,7 +190,7 @@ export function takenBack(rt, sessionId, turn) {
  */
 export function backOrSettled(rt, sessionId, turn) {
   if (neverReached(rt, turn)) takenBack(rt, sessionId, turn);
-  else gated(rt, () => picturesSettled(rt, sessionId, turn, { stopped: true }));
+  else rt.bus.emit('turn.reached', { sessionId, turn, stopped: true });
 }
 
 /** @param {Runtime} rt @param {string} sessionId @param {Record<string, any>} patch */

@@ -27,6 +27,7 @@ const PLACED = {
   'claude-once.mjs': 1, // ends a Haiku call through the claude CLI that took too long (a summary, the write check): no store
   'diagram-parse.mjs': 1, // ends a diagram parse that took too long, by ending its worker: no store (#731)
   'diagram-parse-worker.mjs': 2, // the timer functions the worker’s stand-in page hands Mermaid: another thread, no store (#731)
+  'disk-use.mjs': 1, // stops the worker measuring the data folder for Settings once its limit and grace have passed (#2230): it ends the worker, and writes nothing to the store
   'identity/stream-end.mjs': 3, // ends a hosted stream when its sign-in ends, by closing its connection: no store
   'identity/alb-key-fetch.mjs': 1, // the deadline on a hosted Postbox’s fetch of a sign-in key, which ends the fetch: no store
   'kept-jobs.mjs': 2, // pollKept: skips its tick while closed; endLeft: between its looks at a leaving agent’s processes, no store
@@ -52,6 +53,8 @@ const PLACED = {
   'arriving-uploads.mjs': 2, // a message’s wait for an upload that never began, which fails it: gated; and forgetting an ended upload’s outcome: memory only (#2064)
   'permission-cards.mjs': 1, // expireWait: gated
   'turn-run.mjs': 1, // a microtask: a host turn attached again while its run clock holds the agent is stopped as its adapter follows it; Stop is allowed while closed
+  'finish-command.mjs': 1, // postbox --finish looks whether the other process is gone: its own process, no store (#2898)
+  'finish-turns.mjs': 1, // looks whether the turns under way have ended, before Postbox closes: no store write (#2898)
   'http-server.mjs': 2, // a request body must keep moving from its arrival until it has all arrived (#2022), and as Postbox quits, an answer nobody reads is cut off (#2219): each closes connections, no store
   'request-body.mjs': 1, // a JSON body’s deadline (#2022): closes a slow request’s connection, no store
   'run-clock.mjs': 2, // a run clock’s expiry, and its timers’ type: stops the turn, which is allowed while closed; its record waits through whenWritable, and Retry re-arms it

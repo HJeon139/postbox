@@ -5,6 +5,7 @@ import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { plainTurn } from './plain-turn.mjs';
 import { reviewIn } from './review-item.mjs';
 
 export const BASE = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown' };
@@ -25,7 +26,7 @@ export function heldTurns(store, config = {}) {
       ctx.signal.addEventListener('abort', () => end(undefined), { once: true });
     });
     if (error) throw error;
-    if (message.kind !== 'event' && !ctx.signal.aborted) await ctx.text('On it.');
+    if (message.kind !== 'event' && !ctx.signal.aborted) await plainTurn(rt, se.id, message, 'On it.')(ctx);
   };
   const rt = new Runtime({
     store,

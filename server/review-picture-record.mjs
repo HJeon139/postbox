@@ -20,7 +20,8 @@ const KEPT = 50;
  */
 /**
  * What a read asked for: the names still owed, the turns started for this revision (wakes; with the inbox’s keys, each
- * turn’s key is its own, review-picture-asks.mjs), and when a read last asked (at). @typedef {{ names: string[], wakes: number, at: number }} Ask
+ * turn’s key is its own, review-picture-asks.mjs), when a read last asked (at), and those whose file was gone as a turn sent them,
+ * the last lost at the end (went). @typedef {{ names: string[], wakes: number, at: number, went?: string[] }} Ask
  */
 /** What a turn takes of an earlier revision of a review: as review-pictures.mjs’s Taken, marked past, with those the review no longer keeps (lost). @typedef {{ itemId: string, revision: number, carried: string[], omitted: { name: string, why: string }[], asked: true, past: true, lost?: string[] }} TakenPast */
 /** What a read asked for of an earlier revision, for the next turn (review-picture-past.mjs). @typedef {{ revision: number, names: string[], wakes: number, at: number }} PastAsk */
@@ -276,18 +277,6 @@ export function picturesBack(rt, sessionId, turn) {
     reviewPictures: mapHeld(now.reviewPictures, (h) => (h.turn === turn.id ? null : h), { drop: true }),
   }));
 }
-
-/** Where each backend keeps the id of its own conversation, in what its adapter saves (ctx.saveState). */
-const CONVERSATION_IDS = ['claudeSessionId', 'codexThreadId', 'kiroSessionId', 'agySessionId'];
-
-/**
- * Whether a save starts the backend’s conversation over: an id it had cleared or replaced, as a resume that failed, a
- * session too large to go on, or a fork point gone does (claude-code.mjs, kiro-cli.mjs, antigravity-cli.mjs). The first
- * id a conversation gets doesn’t: what the turn carried went into that conversation. A switch to another backend or
- * host is scopeOf’s (review-picture-had.mjs).
- * @param {Record<string, any>} before  what the adapter had saved @param {Record<string, any>} patch
- */
-export const startsOver = (before, patch) => CONVERSATION_IDS.some((k) => Object.hasOwn(patch, k) && before[k] && patch[k] !== before[k]);
 
 /**
  * Forgets which pictures a session’s agent got (#2581) once its backend starts its conversation over, since the new one

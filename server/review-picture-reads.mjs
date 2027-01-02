@@ -9,12 +9,13 @@ import { leftLines, picturesAgain, picturesAt, showAgain, UNKEPT } from './adapt
 import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
 import { carriable, comesAgain, fitWithin, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
-import { grantTo, mayOpen } from './review-picture-grants.mjs';
+import { grantTo, holdCopies, mayOpen } from './review-picture-grants.mjs';
 import { gotOf, picturesRead, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { askPast, atRevision } from './review-picture-past.mjs';
 import { deliveredOf, missingOf, readNoted, recordOf } from './review-picture-record.mjs';
 
 /** @typedef {import('./review-picture-files.mjs').Picture} Picture */
+/** @typedef {{ th: string, it: any, list: any[], asked: { saves: boolean }, checks: import('./review-picture-files.mjs').Checks, live: any, named?: boolean }} ReadAt */
 
 /**
  * read_message’s answer with the pictures of the review it read: the ones its reader hasn’t had first, as images to a
@@ -102,21 +103,27 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   const caps = rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities;
   const remote = Boolean(turn?.remote);
   const images = caps?.images === true && (!remote || o.hostImages === true);
-  const at = { th, it, list, asked, live: o.past ? item : null, named: Boolean(o.pictures) };
-  // On a host, a read gives no file: only images in its answer, where the agent’s backend sees them and Postbox there
-  // carries them; else its next turn does.
-  if (remote && !images) return note([await askedNote(rt, se, turn, at, hostWhy(caps))]);
-  const fitted = await fitWithin(rt.store, th, it, list, { count: REVIEW_PICTURES.count, bytes: REVIEW_PICTURES.bytes }, { files: !remote });
-  if (moved()) return with_(moved());
-  // A backend that opens a picture with its file tool (Kiro, Antigravity) may read only what its turn was let read at its
-  // start (grantsOf, withTurnPictures): the pictures of the reviews that ask it, or that a read asked for. Another
-  // review’s it can’t open in this turn, so they’re asked for, and its next turn lets it.
-  const opens = !images && caps?.promptImages !== 'paths';
-  // Any other backend is given a path at once, and its turn holds that copy as it holds those it named at its start,
-  // so opening it raises no permission card where its harness asks Postbox (permission-prompt.mjs, grantedRead). A
-  // read on a host fitted no file, so it has none to hold.
-  if (!opens && turn?.id) grantTo(turn, {}, copiesIn([...(images ? [] : fitted.given), ...fitted.left]), { rules: false });
-  return fittedRead(rt, se, turn, { at, fitted, images, opens, again, moved, with_, note });
+  const checks = holdCopies();
+  try {
+    const at = { th, it, list, asked, checks, live: o.past ? item : null, named: Boolean(o.pictures) };
+    // On a host, a read gives no file: only images in its answer, where the agent’s backend sees them and Postbox there
+    // carries them; else its next turn does.
+    if (remote && !images) return note([await askedNote(rt, se, turn, at, hostWhy(caps))]);
+    const fitted = await fitWithin(rt.store, th, it, list, { count: REVIEW_PICTURES.count, bytes: REVIEW_PICTURES.bytes }, { files: !remote, checks });
+    if (moved()) return with_(moved());
+    // A backend that opens a picture with its file tool (Kiro, Antigravity) may read only what its turn was let read at its
+    // start (grantsOf, withTurnPictures): the pictures of the reviews that ask it, or that a read asked for. Another
+    // review’s it can’t open in this turn, so they’re asked for, and its next turn lets it. One that goes as an image in
+    // the answer needs no file (fittedRead).
+    const opens = caps?.promptImages !== 'paths' && !(images && caps?.promptImages === 'parts');
+    // Any other backend is given a path at once, and its turn holds that copy as it holds those it named at its start,
+    // so opening it raises no permission card where its harness asks Postbox (permission-prompt.mjs, grantedRead). A
+    // read on a host fitted no file, so it has none to hold.
+    if (!opens && turn?.id) grantTo(turn, {}, copiesIn([...(images ? [] : fitted.given), ...fitted.left]), { rules: false });
+    return await fittedRead(rt, se, turn, { at, fitted, images, opens, again, moved, with_, note });
+  } finally {
+    checks.release();
+  }
 }
 
 /** The checked copies among what a read fitted: each with its path and the file it was checked as. @param {{ path?: string, copy?: any }[]} fitted */
@@ -126,14 +133,15 @@ const copiesIn = (fitted) => fitted.flatMap((p) => (p.path && p.copy ? [{ path: 
  * The rest of a read, once its pictures are fitted (readPictures): it gives those its agent may open, checked again,
  * asks for those it may not, and keeps on its turn what it gave and named (picturesRead).
  * @param {any} rt @param {any} se @param {any} turn
- * @param {{ at: { th: string, it: any, list: any[], asked: { saves: boolean }, live: any, named?: boolean }, fitted: { given: any[], left: any[] }, images: boolean, opens: boolean, again: string, moved: () => string, with_: (note: string, extra?: any) => any, note: (lines: string[], extra?: any) => any }} o
+ * @param {{ at: ReadAt, fitted: { given: any[], left: any[] }, images: boolean, opens: boolean, again: string, moved: () => string, with_: (note: string, extra?: any) => any, note: (lines: string[], extra?: any) => any }} o
  */
 async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, moved, with_, note }) {
   const { it } = at;
   const may = (/** @type {{ path?: string, copy?: any }} */ at) => !opens || mayOpen(turn, at);
-  const later = [...fitted.given.filter((p) => !may(p)), ...fitted.left.filter((l) => l.path && !may(l))];
-  if (later.length && !fitted.given.some((p) => may(p)) && !fitted.left.some((l) => l.path && may(l))) return note([await askedNote(rt, se, turn, at, CLOSED)]);
-  const { given, gone, parts } = await checked(fitted.given.filter(may), images);
+  const comes = (/** @type {{ path?: string, copy?: any }} */ p) => images || may(p);
+  const later = [...fitted.given.filter((p) => !comes(p)), ...fitted.left.filter((l) => l.path && !may(l))];
+  if (later.length && !fitted.given.some(comes) && !fitted.left.some((l) => l.path && may(l))) return note([await askedNote(rt, se, turn, at, CLOSED)]);
+  const { given, gone, parts } = await checked(fitted.given.filter(comes), images);
   const left = fitted.left.filter((l) => !l.path || may(l));
   const names = later.map((l) => l.name);
   const lines = [...givenLines(it.revision, given, images), ...(names.length ? await askedLines(rt, se, turn, at, names) : [])];
@@ -272,7 +280,7 @@ const hostWhy = (caps) =>
 /**
  * What a read with no route for its review’s pictures says, having asked for them (askPictures): they come with the
  * agent’s next turn. @param {any} rt @param {any} se @param {any} turn
- * @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any, named?: boolean }} at @param {string} why
+ * @param {ReadAt} at @param {string} why
  */
 async function askedNote(rt, se, turn, at, why) {
   return [`[Postbox] This read can’t carry the pictures of revision ${at.it.revision ?? 1} here: ${why}.`, ...(await askedLines(rt, se, turn, at))].join('\n');
@@ -283,20 +291,21 @@ async function askedNote(rt, se, turn, at, why) {
  * agent’s next turn, never for its author, and says which come and which can’t. One this turn carried but its
  * transport found gone (deliveredOf) didn’t come with it, as settlement counts it, and is asked for.
  * @param {any} rt @param {any} se @param {any} turn
- * @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any, named?: boolean }} at @param {string[]} [only]  live: the review as it is, for an earlier revision’s
+ * @param {ReadAt} at @param {string[]} [only]  live: the review as it is, for an earlier revision’s
  */
-async function askedLines(rt, se, turn, { th, it, list, asked, live }, only) {
+async function askedLines(rt, se, turn, at, only) {
+  const { th, it, list, asked, checks, live } = at;
   const revision = it.revision ?? 1;
   const names = only ?? list.map((p) => p.name);
   // Its author gave the review these files, so no turn of its own is started for them.
   if (it.sessionId === se.id) return [`This is your own review, so Postbox asks for none of its pictures: ${names.join(', ')}.`];
-  if (live) return earlierAsked(rt, se, turn, { th, it, list, asked, live }, names);
+  if (live) return earlierAsked(rt, se, turn, at, names);
   const r = recordOf(sessionOf(rt, se), it.id);
   const mine = r && r.revision === revision ? (r.held ?? []).filter((h) => turn?.id && h.turn === turn.id) : [];
   const delivered = mine.flatMap((h) => deliveredOf(h, it.id, missingOf(turn)));
   // Those no turn carries are named as a turn names them: past what a model takes, of another kind, or unreadable.
   const rest = list.filter((p) => names.includes(p.name));
-  const { left } = await fitWithin(rt.store, th, it, rest, { count: Number.MAX_SAFE_INTEGER, bytes: Number.MAX_SAFE_INTEGER });
+  const { left } = await fitWithin(rt.store, th, it, rest, { count: Number.MAX_SAFE_INTEGER, bytes: Number.MAX_SAFE_INTEGER }, { checks });
   const never = left.filter((l) => !comesAgain(l.why));
   const coming = rest.map((p) => p.name).filter((n) => !never.some((l) => l.name === n));
   const sentGone = mine.flatMap((h) => h.carried).filter((n) => names.includes(n) && !delivered.includes(n));
@@ -313,11 +322,11 @@ async function askedLines(rt, se, turn, { th, it, list, asked, live }, only) {
  * askedLines for an earlier revision’s pictures, asked for apart from the record’s own ask (askPast). One no turn can
  * give is named, not asked for, so no turn starts for nothing: on a host, one no message carries, which has no file
  * there; anywhere, one with no size recorded. Here the turn that carries the rest gives such a picture’s file.
- * @param {any} rt @param {any} se @param {any} turn @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any }} at @param {string[]} names
+ * @param {any} rt @param {any} se @param {any} turn @param {ReadAt} at @param {string[]} names
  */
-async function earlierAsked(rt, se, turn, { th, it, list, asked, live }, names) {
+async function earlierAsked(rt, se, turn, { th, it, list, asked, checks, live }, names) {
   const rest = list.filter((p) => names.includes(p.name));
-  const { left } = await fitWithin(rt.store, th, it, rest, { count: Number.MAX_SAFE_INTEGER, bytes: Number.MAX_SAFE_INTEGER });
+  const { left } = await fitWithin(rt.store, th, it, rest, { count: Number.MAX_SAFE_INTEGER, bytes: Number.MAX_SAFE_INTEGER }, { checks });
   const never = left.filter((l) => (turn?.remote ? !comesAgain(l.why) : l.why === 'undecodable'));
   const coming = names.filter((n) => !never.some((l) => l.name === n));
   return [

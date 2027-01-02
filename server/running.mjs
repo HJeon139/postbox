@@ -11,11 +11,12 @@ import { randomUUID } from 'node:crypto';
 /**
  * @typedef {{ token: string, backend: string, refused?: boolean, retiring: boolean, outlived: boolean, held: any[], gone: Promise<void>, exit: () => void,
  *   control: { stop?: (keep: any[]) => unknown, stopJob?: (job: any) => unknown, admit?: (session: any, message: any, ctx: any) => any, free?: () => void,
- *     holding?: () => { subagents: number, looping: boolean, owed?: number },
- *     grant?: (session: any, ...ctxs: any[]) => { now: string[], next: string[][] } }, atLimit?: { jobs: any[], held: any }, asker?: any }} Execution
+ *     holding?: () => { subagents: number, ids?: string[], looping: boolean, owed?: number, woke?: boolean },
+ *     grant?: (session: any, ...ctxs: any[]) => { now: string[], next: string[][] } }, atLimit?: { jobs: any[], held: any }, before?: any, asker?: any }} Execution
  *   a live process that can outlive its turn: its token; whether a turn has ended in it while it ran on (outlived); what
  *   waits for it to exit (held, as a turn’s pending); its exit (gone, settled by exit()); what reaches it with no turn;
- *   the jobs it ran when the limit ended it (atLimit), whose stop wakes the agent at the exit (live-wakes.mjs); and the
+ *   the jobs it ran when the limit ended it (atLimit), whose stop wakes the agent at the exit (live-wakes.mjs); what held it
+ *   open as its latest message went in (before); and the
  *   last turn that ran in it (asker), which a subagent’s permission prompt between turns is for (prompt-asker.mjs)
  */
 
@@ -46,6 +47,8 @@ export class Running {
       this.unblock = () => done(undefined);
     });
     this.shuttingDown = false;
+    /** Whether Postbox is finishing (finish): no agent starts a turn from its inbox */
+    this.finishing = false;
   }
 
   /** The session’s live turn, if one runs. @param {string} sessionId */
@@ -225,6 +228,11 @@ export class Running {
   /** The session’s turn on a host no longer waits: attached, given up, or its agent moved off that host. @param {string} sessionId */
   attached(sessionId) {
     this.awaiting.delete(sessionId);
+  }
+
+  /** Postbox stops once the turns under way have ended (server/finish-turns.mjs): what comes now waits for the next start. */
+  finish() {
+    this.finishing = true;
   }
 
   /** Postbox is shutting down (#126). */

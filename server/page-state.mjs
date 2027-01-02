@@ -4,7 +4,7 @@
 import { pageInbox } from '../shared/inbox-page.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, EFFORT_LEVELS, REAL_BACKEND_TOOLS } from './adapters/setup.mjs';
 import { liveSnapshots } from './live-buffer.mjs';
-import { publicHeaders, publicLive, publicState } from './public-state.mjs';
+import { publicHeaders, publicLive, publicState, publicStatus } from './public-state.mjs';
 import { PERMISSION_MODES } from './runtime.mjs';
 import { KNOWN_TOOLS } from './seed.mjs';
 
@@ -17,7 +17,7 @@ export function pageState({ store, rt, adapters, origin, demo, real, config, hea
   return {
     seq: store.state.seq,
     epoch: store.epoch, // the history the seq counts within; the stream request echoes it (server/live-streams.mjs)
-    store: store.status, // whether changes are being saved, and why not (ST-3): the page’s status line
+    store: publicStatus(store.status, rt.running.finishing),
     // The page loads items and work by range, so opening the page costs the conversations, not their history.
     state: { ...state, items: {}, work: {}, inbox: pageInbox(state.inbox) },
     workRooms: Object.keys(state.work ?? {}),

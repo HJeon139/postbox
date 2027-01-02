@@ -6,9 +6,8 @@ import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { entrySize } from '../server/turns.mjs';
 import { requestOf } from '../server/write-intent.mjs';
-import { HOP_LIMIT } from '../shared/limits.mjs';
 import * as arrange from './arrange.mjs';
-import { alphaSays, NOTE, room } from './mention-all-fixture.mjs';
+import { NOTE, room } from './mention-all-fixture.mjs';
 import { held, settle, sleep } from './side-threads-fixture.mjs';
 import { readOf } from './turn-parts.mjs';
 
@@ -69,28 +68,6 @@ test('an edit to @all and a name leaves no one out', async () => {
   f.rt.editQueued(f.t.id, f.entry(f.alpha).id, '@all read the plan, @alpha first');
   for (const se of [f.alpha, f.beta, f.gamma]) assert.equal(f.entry(se)?.itemId, f.item.id, se.handle);
   await f.release();
-});
-
-test('at the chain’s cap an @all keeps only the agents it reached, and its writer hears of the others', async () => {
-  const f = room();
-  f.adapter.next.push(async (/** @type {any} */ c) => {
-    arrange.setThread(f.rt, f.t.id, { hops: HOP_LIMIT - 1 });
-    c.text('@all next step');
-  });
-  f.rt.sendMessage(f.t.id, { text: '@alpha go' });
-  await settle(f.rt);
-  const said = f.items().find((/** @type {any} */ x) => x.text === '@all next step');
-  assert.deepEqual(said.to, ['beta']);
-  assert.ok(f.store.state.sessions[f.alpha.id].context.some((/** @type {string} */ x) => /Your mention of @gamma woke no one/.test(x)));
-});
-
-test('at the chain’s cap open_topic keeps only the agents its @all reached', async () => {
-  const f = room();
-  const root = await alphaSays(f, 'Here is the plan.');
-  arrange.setThread(f.rt, f.t.id, { hops: HOP_LIMIT - 1 });
-  const { threadId, itemId } = f.rt.toolsFor(f.alpha.id).open_topic({ itemId: root.id, message: '@all review this' });
-  assert.deepEqual(f.store.item(threadId, itemId).to, ['beta']);
-  await settle(f.rt);
 });
 
 test('a mention by name keeps no list on an agent’s message, and its turn counts as addressed to an agent', async () => {

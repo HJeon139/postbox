@@ -33,6 +33,10 @@ export const KINDS = {
     'admission: a live process keeps the session busy (2a); identity: between turns, what another turn took isn’t given yet',
   ],
   'entry-starts.mjs': [['holds:running.turnOf'], 'identity: the turn an entry waits for the end of'],
+  'finish-turns.mjs': [
+    ['underWay:for-of:running.executions', 'underWay:running.all'],
+    'process control: a finish waits for every local turn, and for a process that still owes a report; not for a job between turns',
+  ],
   'inbox-listeners.mjs': [['<top>:running.executionOf'], 'process control: a message that waits frees an agent from its subagents'],
   'job-records.mjs': [['<top>:rt.turns.has', 'setJobStep:rt.turns.get'], 'identity and the ring'],
   'kept-jobs.mjs': [['stopJob:rt.turns.get', 'stopJob:running.executionOf'], 'process control: a job’s own Stop reaches the process'],
@@ -58,7 +62,7 @@ export const KINDS = {
     ['<top>:rt.turns.has', '<top>:running.executionOf', 'watchIdleStop:rt.turns.has', 'watchIdleStop:running.executionOf'],
     'process control: the idle Stop and its watchdog',
   ],
-  'live-wakes.mjs': [['wakeAfterShutdown:running.executionOf'], 'process control: what held a process open, for the wake when Postbox ends it'],
+  'live-wakes.mjs': [['workAtShutdown:running.executionOf'], 'process control: what held a process open, for the wake when Postbox ends it'],
   'live-text.mjs': [['watchSettles:running.all'], 'identity: live reply text for active turns'],
   'mcp-caller.mjs': [['callerOf:rt.turns.get', 'callerOf:running.executionOf'], 'identity: whose call it is'],
   'mcp.mjs': [['offered:rt.turns.get', 'one:rt.turns.get'], 'identity'],
@@ -134,10 +138,7 @@ export const KINDS = {
     ['<top>:running.executions.keys', '<top>:running.executions.keys', '<top>:running.processExit', 'failed:[...rt.turns]'],
     'process control: the shutdown stops every turn, and every process that ran on past its last, and waits for them to exit',
   ],
-  'side-threads.mjs': [
-    ['<top>:rt.turns.get', '<top>:running.busy', 'agentWake:rt.turns.get', 'endChain:rt.turns.has', 'replyInOf:rt.turns.get'],
-    'identity and admission',
-  ],
+  'side-threads.mjs': [['<top>:rt.turns.get', '<top>:running.busy', 'agentWake:rt.turns.get', 'replyInOf:rt.turns.get'], 'identity and admission'],
   'store-outage.mjs': [
     [
       'dropOwned:rt.turns.values',

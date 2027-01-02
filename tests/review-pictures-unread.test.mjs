@@ -66,7 +66,7 @@ test('#2581 a copy that fails to write once: not had or received, and a read in 
   assert.match(first, /Couldn’t be read just now: chart\.png/);
   const held = Object.values(seen.record ?? {})[0]?.held?.[0];
   assert.deepEqual(held?.omitted ?? [], [], 'its turn holds it as neither delivered nor named');
-  assert.deepEqual(held?.later, ['chart.png'], 'but as one to come again');
+  assert.equal(held?.later, undefined, 'nor as left for room, which alone starts a turn for it (#2903)');
   assert.equal(imageParts(seen.read).length, 1, 'the read tries again and gives the picture');
   assert.doesNotMatch(seen.read.result.content[0].text, /already/);
   const entry = (f.item().reviews ?? []).filter((/** @type {any} */ r) => r.handle === 'beta').at(-1);

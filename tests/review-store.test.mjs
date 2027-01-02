@@ -264,7 +264,9 @@ test('#2217 a journal is the owner’s alone, and its name is on the disk before
   delete faults.write;
   opened.length = 0;
   await r.reviews.change(...AT, () => ({ lines: [starts('t1', 'One.')], sent: () => opened.push('the event') }));
-  assert.deepEqual(opened, [join(r.dir, 'reviews'), r.dir, dirname(path), 'the event']);
+  // The folders sync side by side, in no set order, and every one before the event.
+  assert.equal(opened.at(-1), 'the event');
+  assert.deepEqual(opened.slice(0, -1).sort(), [r.dir, join(r.dir, 'reviews'), dirname(path)].sort());
   opened.length = 0;
   await add(r.reviews, replies('t1', 'Two.'));
   assert.deepEqual(opened, [], 'only once');

@@ -148,6 +148,9 @@ export const SCAN_CONCURRENCY = 16;
  * - problems: problems found since the start, beside programs’ (lingering, rechecked at each hello; the log cap), for
  *   each welcome.
  * - removing: set once `remove` starts: nothing new starts after it.
+ * - copies: each temporary agent’s copy this daemon made and hasn’t closed, by its folder, as it made it: git is asked
+ *   which of a task’s paths it ignores only there, of the repository it came from (daemon-place.mjs, #2594). In memory
+ *   only: after a restart the ask is refused, and Postbox rewrites every path into the copy, as before.
  * - checks: the sign-in checks’ queue. checking: the signInCheck, model listing and sign-in status processes running,
  *   so close() can end them. signIns: each harness program’s sign-in status, asked or under way, and when (mono), so
  *   welcomes close together ask once (daemon-signins.mjs, #1608).
@@ -161,6 +164,7 @@ export const SCAN_CONCURRENCY = 16;
  *   closed: boolean, removing: boolean, sweepTimer: any, checks: Promise<void>, checking: Set<any>,
  *   signIns: Map<string, { at: number, answer: Promise<import('./harness-signin.mjs').SignIn> }>,
  *   placed: Map<string, Promise<Record<string, unknown>>>,
+ *   copies: Map<string, import('./child-place.mjs').Place>,
  *   cleanup: ReturnType<typeof import('./cleanup.mjs').createCleanup>, brk: Broker, shimSeam: ShimSeam | undefined,
  *   relays: Set<import('./relay.mjs').Relay>, relayed: Map<string, import('./relay.mjs').Relay> }} Daemon
  * lint-allow comment-length: the daemon’s state, whose notes keep its guards: stoppedFirst, a start after a stop

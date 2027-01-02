@@ -141,7 +141,7 @@ test('a wait the person has seen is theirs, and a newer one past the hour is sti
   assert.equal(r.item().answered, undefined, 'the card the person saw stays theirs');
 });
 
-test('after three decisions in a row without the person, the stand-in holds the room until they speak', async () => {
+test('the stand-in goes on deciding while the person is away, however many decisions in a row', async () => {
   const r = room({ answer: () => ({ decision: 'message', text: 'Go on.', why: 'Work is left.' }) });
   const ask = (/** @type {number} */ n) => {
     const q = arrange.post(r.rt, r.t.id, { kind: 'agent', sessionId: r.alpha.id, handle: 'alpha', text: `Question ${n}?`, asks: true });
@@ -149,15 +149,14 @@ test('after three decisions in a row without the person, the stand-in holds the 
     arrange.setSession(r.rt, r.alpha.id, { needs: { kind: 'mention', itemId: q.id, text: 'asks' }, state: 'needs' });
   };
   arrange.setItem(r.rt, r.t.id, r.card.id, { answered: true });
-  for (let n = 1; n <= 4; n++) {
+  for (let n = 1; n <= 6; n++) {
     ask(n);
     await look(r.rt, r.at + n * MIN + 2 * HOUR);
   }
   assert.deepEqual(
     r.records().map((/** @type {any} */ x) => x.outcome),
-    ['messaged', 'messaged', 'messaged', 'held'],
+    Array(6).fill('messaged'),
   );
-  assert.match(r.records()[3].why, /3 decisions in a row without the person/);
 });
 
 test('an answer the card refuses leaves nothing half sent: no notice, no answer, recorded as refused', async () => {

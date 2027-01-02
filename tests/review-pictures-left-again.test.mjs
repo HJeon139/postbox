@@ -22,7 +22,7 @@ test('#2731 a named read past what a read carries says which named read returns 
 test('#2731 a picture that couldn’t be read, for an agent whose reads can’t give it, is said to come with its next turn, once', () => {
   const batch = { as: 'files', readable: false, given: [], left: [{ name: 'a.png', itemId: 'it_1', why: 'unread' }], taken: [{ itemId: 'it_1', revision: 1 }] };
   const said = formatMessage({ kind: 'user', text: 'Go.', pictures: batch }, () => null);
-  assert.match(said, /Couldn’t be read just now: a\.png of it_1\. Your next turn’s message carries it\./);
+  assert.match(said, /Couldn’t be read just now: a\.png of it_1\. Your next turn’s message carries it, whatever starts it\./);
   assert.deepEqual(leftLines([{ name: 'a.png', why: 'unread' }], { per: 'a read', of: '', again: 'read_message { id: "it_1" }' }), [
     'Couldn’t be read just now: a.png. read_message { id: "it_1" } returns it, or your next turn’s message carries it.',
   ]);

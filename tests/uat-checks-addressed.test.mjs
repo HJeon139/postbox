@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { CHECKS } from '../tools/uat/room-checks.mjs';
 import { ADDRESSED_CHECKS } from '../tools/uat/room-checks-addressed.mjs';
 import { parseScenario } from '../tools/uat/scenario.mjs';
+import { plainTurn } from './plain-turn.mjs';
 import { settle, setup } from './side-threads-fixture.mjs';
 
 const check = ADDRESSED_CHECKS[0];
@@ -58,7 +59,8 @@ test('unaddressed-request-answered finds an answer to a request by @mention too'
 
 test('an agent handed the request by another’s @all answers that hand-off, so it’s no finding (#2261)', async () => {
   const f = setup();
-  f.adapter.unscripted = (/** @type {any} */ se) => async (/** @type {any} */ c) => c.text(se.handle === 'beta' ? 'None. ORIOLE' : 'Thanks.');
+  f.adapter.unscripted = (/** @type {any} */ se, /** @type {any} */ message) =>
+    plainTurn(f.rt, se.id, message, se.handle === 'beta' ? 'None. ORIOLE' : 'Thanks.');
   await send(f, '@alpha list three checks. End your reply with the code word ORIOLE.', '@all which checks do you run?');
   assert.ok(
     f.store.items(f.t.id).some((x) => x.text === 'None. ORIOLE'),

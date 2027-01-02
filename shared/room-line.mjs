@@ -41,14 +41,15 @@ function waits(room, timeOf) {
 }
 
 /**
- * An agent’s next scheduled wake still to come, or null. @param {Record<string, any> | undefined} schedules
+ * An agent’s next scheduled wake still to come, or null. A follow (server/pr-follow.mjs) isn’t one: it may never wake
+ * its agent, so a room with open work still reads as stalled. @param {Record<string, any> | undefined} schedules
  * @param {string} sessionId @returns {any}
  */
 export function wakeOf(schedules, sessionId) {
   /** @type {any} */
   let next = null;
   for (const sc of Object.values(schedules ?? {})) {
-    if (sc.sessionId !== sessionId || sc.running || sc.status === 'canceled') continue;
+    if (sc.sessionId !== sessionId || sc.running || sc.checks?.follow || sc.status === 'canceled') continue;
     if (!next || sc.at < next.at) next = sc;
   }
   return next;

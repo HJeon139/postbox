@@ -27,12 +27,19 @@ export function owesAnswer(turn, it, took) {
 }
 
 /**
- * The turn was held open for its answer to `id`, the person’s message: the words it writes next answer that one. A
- * subagent’s reaction (noteSubagentEnd counted it, and noteEnding hasn’t counted it off) holds nothing for its parent,
- * whose words come after its own. @param {any} turn @param {string} id
+ * Whether a reaction is a subagent’s: as its call said (mcp-call-by.mjs), else by the guess, while a subagent’s ending
+ * reaction the stream reported (noteSubagentEnd) isn’t counted off yet (noteEnding).
+ * @param {any} turn @param {import('./mcp-call-by.mjs').CallBy} [by]
  */
-export function answerHeld(turn, id) {
-  if (!turn.subagentEnds) (turn.answersHeld ??= []).push(id);
+export const subagentsReaction = (turn, by = null) => (by ? by === 'subagent' : Boolean(turn?.subagentEnds));
+
+/**
+ * The turn was held open for its answer to `id`, the person’s message: the words it writes next answer that one. A
+ * subagent’s reaction (subagentsReaction) holds nothing for its parent, whose words come after its own.
+ * @param {any} turn @param {string} id @param {import('./mcp-call-by.mjs').CallBy} [by]
+ */
+export function answerHeld(turn, id, by = null) {
+  if (!subagentsReaction(turn, by)) (turn.answersHeld ??= []).push(id);
 }
 
 /** The turn wrote words: they tell of its work, and may answer the person (owesAnswer). @param {any} turn */
@@ -55,7 +62,8 @@ export function actedThroughPostbox(turn, progress) {
 
 /**
  * The turn looked through one of Postbox’s tools (tool-gate.mjs, LOOKS): the words before it were written before it
- * knew. @param {any} turn
+ * knew. A subagent’s look isn’t its parent’s, but only a call that says whose it is tells them apart (noteAnswer).
+ * @param {any} turn
  */
 export function readThroughPostbox(turn) {
   turn.toldSinceLook = false;
@@ -70,13 +78,22 @@ export function toldOfWork(turn) {
 /**
  * One of Postbox’s tools answered: a reaction the agent ends its turn on ends it, and any other call goes on with it.
  * @param {any} turn  the turn the call came from, or null @param {string} name @param {any} r  the tool’s result
+ * @param {{ by?: import('./mcp-call-by.mjs').CallBy, end?: boolean }} [call]  who made it, if it said (mcp-call-by.mjs),
+ * and whether it asked to end
  */
-export function noteEnding(turn, name, r) {
+export function noteEnding(turn, name, r, { by = null, end = false } = {}) {
   if (!turn) return;
   const ends = name === 'react' && r?.ends === true;
-  // A subagent’s reaction isn’t its parent’s end: the parent still has its report to write. One the tool held open
-  // (`held`, reactions.mjs) is counted off too, or the parent’s own ending reaction later would be taken for it.
-  if ((ends || (name === 'react' && r?.held === true)) && turn.subagentEnds) turn.subagentEnds--;
+  // A call known as a subagent’s is none of its parent’s: its ending reaction, made, held or failed, is counted off as
+  // the stream counted it, and the parent ends or goes on as it did.
+  if (by === 'subagent') {
+    if (name === 'react' && end && turn.subagentEnds) turn.subagentEnds--;
+    return;
+  }
+  // Else a subagent’s reaction is guessed by the count: it isn’t its parent’s end, since the parent still has its report
+  // to write. One the tool held open (`held`, reactions.mjs) is counted off too, or the parent’s own ending reaction
+  // later would be taken for it. A failed one can’t be told from the parent’s, so it isn’t (#2780).
+  if (by !== 'own' && (ends || (name === 'react' && r?.held === true)) && turn.subagentEnds) turn.subagentEnds--;
   else turn.endedOnReaction = ends;
 }
 
@@ -95,8 +112,9 @@ export function stepGoesOn(turn, { who, kind, postbox }) {
 }
 
 /**
- * A tool call the harness reported: a subagent’s ending reaction is told apart here, since a call to Postbox’s server
- * doesn’t say who in the turn made it. @param {any} turn @param {{ name?: any, who?: any, input?: any }} call
+ * A tool call the harness reported: a subagent’s ending reaction is counted here, for the calls to Postbox’s server
+ * that don’t say who in the turn made them (mcp-call-by.mjs). @param {any} turn
+ * @param {{ name?: any, who?: any, input?: any }} call
  */
 export function noteSubagentEnd(turn, { name, who, input }) {
   if (!who || input?.end !== true || postboxTool(name) !== 'react') return;

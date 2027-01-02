@@ -39,6 +39,10 @@ const resultText = (content) =>
           .join(' ')
       : '';
 
+/** The pictures of a tool result, as base64: what Read gives of an image file. */
+const picturesIn = (content) =>
+  Array.isArray(content) ? content.filter((c) => c?.type === 'image' && c.source?.type === 'base64').map((c) => String(c.source.data)) : [];
+
 /**
  * Feeds one stream to a turn context: reads Claude Code’s events into the harness-event contract
  * (server/harness-events.mjs), which builds the reply, the steps, the ledger’s calls and the ring from them.
@@ -296,6 +300,7 @@ function userEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @typ
       text,
       result,
       vcsCwd: st.vcsCwd,
+      pictures: picturesIn(b.content),
       background: backgroundOf(text, e.tool_use_result, result?.backgroundTaskId),
       parent,
     });

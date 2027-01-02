@@ -29,7 +29,7 @@ export async function personAsks(text, play, f = setup()) {
   const answers = [];
   let thrown = null;
   f.adapter.next.push(async (c) => {
-    const tools = { ...c.tools, react: (args) => answers.push(c.tools.react(args).message) };
+    const tools = { ...c.tools, react: (args, ...more) => answers.push(c.tools.react(args, ...more).message) };
     await Promise.resolve(play({ ...c, tools, rt: f.rt, threadId: f.t.id }, lastFromPerson(f).id)).catch((e) => {
       thrown = e;
     });
@@ -59,8 +59,8 @@ export async function personAsksTwice(first, second, play) {
     .map((i) => i.id);
   const answers = [];
   f.adapter.next.push(async (c) => {
-    const tools = { ...c.tools, react: (args) => answers.push(c.tools.react(args).message) };
-    await play({ ...c, tools }, ids);
+    const tools = { ...c.tools, react: (args, ...more) => answers.push(c.tools.react(args, ...more).message) };
+    await play({ ...c, tools, rt: f.rt, threadId: f.t.id }, ids);
   });
   busy.release();
   await settle(f.rt);

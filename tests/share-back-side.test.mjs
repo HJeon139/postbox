@@ -23,7 +23,7 @@ test('#225: Summarize back in a side thread: the agent that started it writes it
   assert.ok(store.state.threads[side.id].summaryPending, 'pending while the turn runs');
   assert.throws(() => rt.summarizeBack(side.id), { status: 409 });
   await settle(rt);
-  // alpha writes it, in the side thread; its mention of @beta wakes no one, and the wake limit doesn’t move.
+  // alpha writes it, in the side thread; its mention of @beta wakes no one.
   const calls = adapter.calls.slice(before);
   assert.deepEqual(
     calls.map((c) => [c.sessionId, c.thread]),

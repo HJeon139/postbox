@@ -78,7 +78,15 @@ export class HeldLog extends Fifo {
   }
 
   shift() {
-    const job = super.shift();
+    return this.#untouch(super.shift());
+  }
+
+  pop() {
+    return this.#untouch(super.pop());
+  }
+
+  /** @param {any} job */
+  #untouch(job) {
     for (const name of job?.touches ?? []) {
       const n = (this.touched.get(name) ?? 0) - 1;
       if (n > 0) this.touched.set(name, n);
@@ -246,13 +254,52 @@ function collectionView(store, coll) {
 }
 
 /**
- * One entry of a list as memory will hold it once what is held is released, in O(1) (#712b): an item of a thread, or a
- * work entry of a conversation (#2083). It reads the view's own entries, which the index keeps exact as held events
- * apply, rather than its frozen copy, which is new after each held event and costs the whole list to make.
- * @param {import('./store.mjs').Store} store @param {PendingList} list @param {string} key @param {string} id
+ * One entry of a list as memory will hold it once what is held is released (#712b): an item of a thread, or a work
+ * entry of a conversation (#2083). It reads the published list through its index, or the copy a held event made of the
+ * entry, so a read costs the held events, never the list’s length: every answer to a review is held for its sync and
+ * reads its item (#2602). Once a whole-list read has made the list’s view, it reads the view’s own entries. @param {import('./store.mjs').Store} store @param {PendingList} list @param {string} key @param {string} id
  */
 function pendingEntry(store, list, key, id) {
-  return itemOf(listView(store, list, key)?.entries ?? store.state[list]?.[key] ?? [], id);
+  const published = store.state[list]?.[key] ?? [];
+  if (!heldOn(store, `${list}:${key}`)) return itemOf(published, id);
+  // A reader of the whole list made its view: read that, so the two reads give one object.
+  const whole = store.views.get(`${list}:${key}`);
+  if (whole?.version === store.version && whole.state === store.state) return itemOf(listView(store, list, key)?.entries ?? published, id);
+  const { own } = entryView(store, list, key);
+  return own.has(id) ? own.get(id) : itemOf(published, id);
+}
+
+/**
+ * A list’s held entries, by id, with every held event applied: each event is applied to a short list of the entries it
+ * names, copied from the published ones, as the reducer would apply it to the whole list, and its entries are kept in
+ * the order it leaves them, the first of each id only, as itemOf finds it. @param {import('./store.mjs').Store} store
+ * @param {PendingList} list @param {string} key @returns {{ own: Map<string, Entry> }}
+ */
+function entryView(store, list, key) {
+  const name = `entries:${list}:${key}`;
+  let v = store.views.get(name);
+  if (!v || v.version !== store.version || v.state !== store.state) {
+    v = { version: store.version, state: store.state, seen: 0, own: new Map() };
+    store.views.set(name, v);
+  }
+  const { events, key: by, added } = LISTS[list];
+  const published = store.state[list]?.[key] ?? [];
+  for (; v.seen < store.heldLog.length; v.seen++) {
+    const { held, json } = store.heldLog.at(v.seen);
+    if (!(/** @type {readonly string[]} */ (events).includes(held.type)) || held.data?.[by] !== key) continue;
+    const { type, data } = JSON.parse(json); // what release() will apply, not the caller’s object, which may have changed
+    const named = type.endsWith('.add') ? added(data) : (data.id ?? data.entry?.id);
+    const was = v.own.get(named) ?? itemOf(published, named);
+    // The published entry is never touched: the event applies to a copy, which the view keeps.
+    const entries = was === undefined ? [] : [v.own.has(named) ? was : structuredClone(was)];
+    try {
+      apply({ [list]: { [key]: entries } }, type, data);
+    } catch {
+      continue; // the release holds it as rejected (#609), and the reducer’s throw changed nothing: skipped
+    }
+    for (const e of entries.toReversed()) if (e?.id !== undefined) v.own.set(e.id, e);
+  }
+  return v;
 }
 
 /**
@@ -285,7 +332,8 @@ function listView(store, list, key) {
     v = { version: store.version, state: store.state, seen: 0, entries: [...(store.state[list]?.[key] ?? [])], own: new Set(), copy: null, copiedAt: -1 };
     store.views.set(name, v);
   }
-  // Held jobs leave heldLog only by release, which records, so a view whose version holds has seen a prefix of it.
+  // A held job leaves heldLog by release, which records, or unapplied, dropped for its sync or with a run that threw,
+  // which clears the views (store-synced.mjs): so a view whose version holds has seen a prefix of it.
   applyHeld(store, v, list, key); // an event the reducer rejects is skipped, as the release holds it (#609)
   return v;
 }

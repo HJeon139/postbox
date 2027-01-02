@@ -14,27 +14,73 @@ export function asArticle(node) {
   if (!node.hasAttribute('role')) node.setAttribute('role', 'article');
 }
 
+/** Visible text of an article that holds direct text nodes, skipping hidden and aria-hidden children. @param {Node} node @returns {string} */
+function visibleText(node) {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  if (!(node instanceof Element) || /** @type {HTMLElement} */ (node).hidden || node.getAttribute('aria-hidden') === 'true') return '';
+  return [...node.childNodes].map(visibleText).join('');
+}
+
 /**
- * An article is named only by its author, so an item that has focus is labeled by itself: focused, it draws, and a
- * reader hears its words, as it did before it was an article. Only while it has focus: an article labeled by its own
- * skipped contents makes Chromium lay them out, which doubled the layouts while a room of 1,000 items mounted (#1048).
- * A node drawn again has no id until it’s focused, so holdFocus (rerender-state.mjs) never moves focus onto it, as
- * it never did for items.
+ * Labels a focused article from its visible parts without pointing `aria-labelledby` at the article itself, which
+ * Firefox gives no accessible name (#1048). Items with direct text nodes (system lines, fallback lines) use
+ * `aria-label`; all others reference each visible child element, keeping any pre-existing child id.
+ * @param {HTMLElement} n
+ * @returns {{ attr: 'aria-labelledby' | 'aria-label', added: HTMLElement[] } | null}
+ */
+function labelArticle(n) {
+  const directText = [...n.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && c.textContent?.trim());
+  if (directText) {
+    const text = visibleText(n).replace(/\s+/g, ' ').trim();
+    if (!text) return null;
+    n.setAttribute('aria-label', text);
+    return { attr: 'aria-label', added: [] };
+  }
+  const key = n.dataset.key ?? 'item';
+  /** @type {string[]} */
+  const ids = [];
+  /** @type {HTMLElement[]} */
+  const added = [];
+  let idx = 0;
+  for (const child of n.children) {
+    if (!(child instanceof HTMLElement) || child.hidden || child.getAttribute('aria-hidden') === 'true') continue;
+    if (!child.id) {
+      let id = `item-${key}-p${idx++}`;
+      while (document.getElementById(id)) id = `item-${key}-p${idx++}`;
+      child.id = id;
+      added.push(child);
+    }
+    ids.push(child.id);
+  }
+  if (!ids.length) return null;
+  n.setAttribute('aria-labelledby', ids.join(' '));
+  return { attr: 'aria-labelledby', added };
+}
+
+/**
+ * An article is named only by its author, so an item that has focus is labeled by its visible parts: focused, it draws,
+ * and a reader hears its words, as it did before it was an article. Only while it has focus: an article labeled by its
+ * own skipped contents makes Chromium lay them out, which doubled the layouts while a room of 1,000 items mounted
+ * (#1048). The article itself gets no id, so holdFocus (rerender-state.mjs) never moves focus onto a redrawn node.
  * @param {HTMLElement} el  the transcript
  */
 export function nameOnFocus(el) {
+  /** @type {WeakMap<HTMLElement, { attr: 'aria-labelledby' | 'aria-label', added: HTMLElement[] }>} */
+  const labeled = new WeakMap();
   const item = (/** @type {EventTarget | null} */ t) => (t instanceof HTMLElement && t.parentElement === el && t.getAttribute('role') === 'article' ? t : null);
   el.addEventListener('focusin', (e) => {
     const n = item(e.target);
-    if (!n) return;
-    n.id = `item-${n.dataset.key}`;
-    n.setAttribute('aria-labelledby', n.id);
+    if (!n || labeled.has(n) || n.hasAttribute('aria-labelledby') || n.hasAttribute('aria-label')) return;
+    const rec = labelArticle(n);
+    if (rec) labeled.set(n, rec);
   });
   el.addEventListener('focusout', (e) => {
     const n = item(e.target);
-    if (!n?.id.startsWith('item-')) return;
-    n.removeAttribute('aria-labelledby');
-    n.removeAttribute('id');
+    const rec = n ? labeled.get(n) : undefined;
+    if (!n || !rec) return;
+    labeled.delete(n);
+    n.removeAttribute(rec.attr);
+    for (const child of rec.added) child.removeAttribute('id');
   });
 }
 

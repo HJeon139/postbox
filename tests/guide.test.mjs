@@ -129,7 +129,7 @@ test('the room tells an agent who else is in the conversation and what each does
   assert.match(g, /Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context\./);
   assert.match(g, /A message the person sent to another agent is that agent’s, unless it asks for you too\./);
   assert.match(g, /To hand work on, @mention the agent with what it needs to start/);
-  // A closing line that @-named the agent it reacted to woke it, turn after turn, up to the chain’s cap (#1974).
+  // A closing line that @-named the agent it reacted to woke it, turn after turn (#1974).
   assert.match(g, /else write its name without @: “I reacted to critic’s message”, not “@critic’s”\./);
   // Agents elsewhere in Postbox are listed apart, without the ones already here.
   assert.match(g, /Not in this conversation, so they can be brought in: @indexer\./);
@@ -286,7 +286,7 @@ test('#1712 the guide keeps an agent’s notes for itself out of a folder’s AG
   assert.match(guideText(), /^- Writing @handle wakes that agent; to name one, omit @\.$/m, 'the line it sits beside stays');
 });
 
-// #2519: a label such as “Step 2” is defined in the turn that coins it, since the check after the turn costs a turn of its own.
+// #2519: a label such as “Step 2” is defined in the turn that coins it, or the agent’s next turn is asked to define it.
 test('#102 the guide says to define anything a reader can’t decode on sight, such as a citation or Step 2, in the turn it’s first used', () => {
   assert.match(guideText(), /^- define_term what a reader can’t decode on sight \(R:31, Step 2, an abbreviation\) in the turn you first use it\.$/m);
 });

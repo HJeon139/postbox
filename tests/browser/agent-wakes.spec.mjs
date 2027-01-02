@@ -1,10 +1,8 @@
-// The wake chain’s loop guard (#1623; designs/intent.md, principle 6): at the cap of agent wakes in a row without you,
-// the next one doesn’t go, and the room shows one line, with no card and nothing to answer. A wake-limit card from
-// before shows what became of it, with no buttons, and an old wake line no longer counts toward a limit. The add card
-// (#228) still asks, and still sends the wakes held on it when you answer (#439). The composer counts no wakes.
+// Agents that wake each other (#2903; designs/intent.md, principle 6): nothing limits them, so a room that stopped at the
+// old cap goes on, and the composer counts no wakes. A wake-limit card from before #1623 shows what became of it, with no
+// buttons. The add card (#228) still asks, and still sends the wakes held on it when you answer (#439).
 
 import { expect, test } from '@playwright/test';
-import { HOP_LIMIT } from '../../shared/limits.mjs';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
@@ -17,19 +15,17 @@ let oldRoom;
 /** @type {any} */
 let addRoom;
 
-const LINE = 'Agents stopped waking each other after 1,000 wakes in a row. Your next message lets them start again.';
-
 test.beforeAll(async () => {
-  app = await startPostbox('chain-stop');
+  app = await startPostbox('agent-wakes');
   const { rt, store } = app;
   store.emit('project', { id: 'pr_wakes', name: 'Wakes', folder: app.root });
   const mock = (handle) => rt.createPersona({ handle, backend: 'mock', permissionMode: 'auto', tools: [] });
   const personas = ['waker', 'woken'].map(mock);
   const other = mock('other');
   const room = (title) => rt.createThread({ projectId: 'pr_wakes', title, personaIds: personas.map((p) => p.id) });
-  // A chain at the cap, its count set directly rather than 1,000 wakes: the next two wakes don’t go.
+  // A room that stopped at the old cap, with the count it kept: the next two wakes go.
   stopped = room('Stopped');
-  arrange.setThread(rt, stopped.id, { hops: HOP_LIMIT });
+  arrange.setThread(rt, stopped.id, { hops: 1000 });
   const waker = arrange.agentIn(rt, stopped.id, 'waker');
   const woken = arrange.agentIn(rt, stopped.id, 'woken');
   arrange.wake(rt, waker.id, 'woken', 'check 1,001');
@@ -59,19 +55,15 @@ test.afterAll(async () => {
 });
 failOnPageErrors(test);
 
-test('#1623 at the cap the room shows one line, with no card, no button and nothing waiting on you', async ({ page }) => {
-  expect(HOP_LIMIT, 'the cap the line names').toBe(1000);
+test('#2903 a room that stopped at the old cap goes on, with no line, no card and nothing waiting on you', async ({ page }) => {
   await page.goto(`${app.origin}/#/t/${stopped.id}`);
   await synced(page, app);
   const transcript = page.locator('.transcript');
-  await expect(transcript.locator('.sys-line').filter({ hasText: LINE })).toHaveCount(1);
-  await expect(transcript.locator('.block').filter({ hasText: 'wake' })).toHaveCount(0);
-  await expect(transcript.getByRole('button', { name: /wake/i })).toHaveCount(0);
-  await expect(transcript).not.toContainText('check 1,001');
-  // Nothing needs you here: no glyph on the card that isn’t there, nor on the room’s row (another room’s add card has one).
+  await expect(transcript).toContainText('check 1,001');
+  await expect(transcript).toContainText('and back');
+  await expect(transcript).not.toContainText('stopped waking');
+  await expect(transcript.locator('.block')).toHaveCount(0);
   await expect(transcript.locator('.g-needs')).toHaveCount(0);
-  await expect(page.locator(`.rail a.row[data-thread="${stopped.id}"] .g-needs`)).toHaveCount(0);
-  await expect(page.locator(`.rail a.row[data-thread="${addRoom.id}"]`)).toBeVisible();
 });
 
 test('#1623 the composer names no count of agent wakes, however long the chain', async ({ page }) => {

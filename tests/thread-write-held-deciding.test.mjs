@@ -1,6 +1,6 @@
 // #796: more of the reads that decide a thread write, each read pending (store.pending.thread, or a sweep over every
 // pending thread), each pinned by what a published read gets wrong behind a held commit: the queue a purge posts from,
-// the queue a turn’s end batches from, a chain’s count, and the header of a topic just opened
+// the queue a turn’s end batches from, and the header of a topic just opened
 // (designs/508/601-held-view.md, “The data, and who reads it”).
 
 import assert from 'node:assert/strict';
@@ -70,17 +70,6 @@ test('your message queued behind a held commit joins, in one batch, the message 
   await release();
   await settle(f.rt);
   assert.deepEqual(textsTo(f, 'beta').slice(1), [['Waited in the turn.', '@beta Queued behind it.']]);
-  await f.store.close();
-});
-
-test('a chain of wakes that ends behind a held commit starts its count again', async () => {
-  const f = await heldRoom();
-  const release = await f.hold();
-  assert.equal(f.rt.agentWake(f.alpha.id, 'beta', 'Check the totals.').ok, true);
-  assert.equal(f.store.pending.thread(f.t.id).hops, 1);
-  await settle(f.rt);
-  await release();
-  assert.equal(f.store.state.threads[f.t.id].hops, 0);
   await f.store.close();
 });
 

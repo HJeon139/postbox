@@ -19,7 +19,7 @@ export function offersBring(rt, turn) {
  * bring_to_conversation { text } (#128, #382): an agent in a side or topic thread posts in the conversation, the
  * thread’s outcome or what the person asked for, marked as posted by that agent from that thread. It’s the agent’s own
  * message, so it wakes the agents it @-mentions there, as open_topic’s first message does (“A @mention always wakes”,
- * #1591); one that names no one wakes no one, starts no turn and isn’t counted toward the chain’s cap.
+ * #1591); one that names no one wakes no one, and starts no turn.
  * @param {any} rt @param {string} sessionId @param {any} turn  the turn calling it @param {{ text?: unknown }} [args]
  */
 export function bringToConversation(rt, sessionId, turn, { text } = {}) {

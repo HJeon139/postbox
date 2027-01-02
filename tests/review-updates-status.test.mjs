@@ -2,7 +2,6 @@
 // “Every state against every action”, and rows 6.9, 6.10 and 6.22 (#2217), on the real Runtime.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HOP_LIMIT } from '../shared/limits.mjs';
 import { PERSON } from '../shared/review-comments.mjs';
 import { standing, waitsOn } from '../shared/review-states.mjs';
 import * as arrange from './arrange.mjs';
@@ -78,8 +77,6 @@ async function working(threads) {
       const r = await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', revision: 2, ...args });
       assert.equal(r.ok, true, r.message);
     },
-    /** The wake chain at its cap, so nothing critic says wakes the author. */
-    capped: () => s.rt.threads.patch(s.t.id, { hops: HOP_LIMIT }),
     async done() {
       hold = false;
       for (const end of gates.splice(0)) end();
@@ -138,10 +135,9 @@ test('6.9 a reopening its reviewer settled since is past, so it holds nothing th
   await s.done();
 });
 
-test('6.9 what the person set is past once a reviewer’s reply changed it, though the chain’s cap kept the author from hearing it', async () => {
+test('6.9 what the person set is past once a reviewer’s reply changed it, though the author hasn’t heard it', async () => {
   const s = await working([on('a')]);
   await s.sets('resolved');
-  s.capped();
   await s.critic({ comments: [{ threadId: 'a', text: 'Not yet.' }] });
   await s.short([
     { id: 'a', status: 'resolved' },

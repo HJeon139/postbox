@@ -9,10 +9,11 @@ import { emptyReply, endedQuietly, endedWithoutReply, tellSenders } from './empt
 import { failureClass } from './harness-failure.mjs';
 import { liveEnd, storedStep } from './live-buffer.mjs';
 import { modelStopMessage } from './model-stop-message.mjs';
+import { showOpened } from './opened-pictures.mjs';
+import { keepTold } from './pictures-told.mjs';
 import { keepCut } from './quota-again.mjs';
 import { tellOut } from './quota-teammates.mjs';
-import { picturesSettled } from './review-picture-settle.mjs';
-import { gated, neverReached, takenBack } from './store-outage.mjs';
+import { neverReached, takenBack } from './store-outage.mjs';
 import { heldBy } from './turn-held.mjs';
 import { askedOf, replyMarks } from './turn-marks.mjs';
 import { outOfQuota, quotaBack } from './turn-quota.mjs';
@@ -49,15 +50,18 @@ export function endTurn(rt, turn, err) {
   // The backend failed it before it reached the agent (store-outage.mjs, neverReached), decided from the backend’s own
   // error: one that ended with no reply ran, and its agent had what it took (#1171, #1904).
   const neverRan = Boolean(err) && neverReached(rt, turn, err);
-  // It reached its agent: the review pictures it carried are no longer pending, unless its host turn may still be
-  // attached, whose attached turn settles them (review-picture-settle.mjs, picturesSettled, #2581).
-  if (!neverRan) gated(rt, () => picturesSettled(rt, se.id, turn));
+  // It reached its agent: what it carried, such as a review’s pictures, settles, unless its host turn may still be
+  // attached, whose attached turn settles them (review-picture-lifecycle.mjs, picturesSettled, #2581).
+  if (!neverRan) rt.bus.emit('turn.reached', { sessionId: se.id, turn });
   // A turn that ends with no reply is never posted as an empty message (#485, empty-reply.mjs): it fails, saying so.
   if (!err && endedWithoutReply(turn, items)) err = emptyReply(rt, se, turn);
   // One only agents’ mentions woke that did nothing ends quietly, and its senders hear so at their next turn (#2531).
   else if (!err && endedQuietly(turn)) tellSenders(rt, se, turn);
   // How it ended, for the entries its replies’ mentions make as they settle (mention-entries.mjs).
   turn.endErr = err;
+  // On its reply before the reply’s mentions wake anyone, who get them with it.
+  showOpened(rt, turn);
+  keepTold(rt, turn, err);
   settleReplies(rt, turn, err);
   rt.bus.emit('turn.replied', { turn, se, items, err });
   if (err && err.name !== 'AbortError') {

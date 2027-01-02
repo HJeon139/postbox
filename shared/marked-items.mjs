@@ -9,6 +9,12 @@ import { dropSorted, placeSorted, seek } from './sorted-positions.mjs';
 /** @typedef {{ test: (it: any) => boolean, keys: readonly string[] }} Mark */
 
 /**
+ * Whether an item is the person’s own word: a message they didn’t take back, or an answer that isn’t the stand-in’s
+ * (server/stand-in-waits.mjs, #2911). @param {any} it
+ */
+export const isPersons = (it) => !it?.removed && (it?.kind === 'user' || (it?.kind === 'voice' && !it.standIn));
+
+/**
  * Whether an item is a reply its replay replaced (server/remote/turns-resume.mjs): the page draws nothing for it
  * (app/js/speaker-line.mjs, drawsNothing), so it never waits for the person and no need may name it (#2294). @param {any} it
  */
@@ -38,7 +44,12 @@ const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
   cards: { test: waits, keys: ['status', 'answered', 'block', 'question', 'dismissed', 'asks', 'asksSeen', ...REVIEW_KEYS] },
   // The person’s own messages, for server/standing-ask.mjs.
-  said: { test: (/** @type {any} */ it) => it?.kind === 'user' && Boolean(it.text?.trim()) && !it.text.startsWith('/'), keys: ['text'] },
+  said: {
+    test: (/** @type {any} */ it) => it?.kind === 'user' && !it.removed && Boolean(it.text?.trim()) && !it.text.startsWith('/'),
+    keys: ['text', 'removed'],
+  },
+  // The person’s own words (messages not taken back, and answers that aren’t the stand-in’s), for the stand-in (#2911).
+  persons: { test: isPersons, keys: ['removed', 'standIn'] },
   // A turn’s end marks these stalled (stallSteps).
   running: {
     test: (/** @type {any} */ it) =>
@@ -115,6 +126,15 @@ export function markedItemsOf(list, name) {
 export function firstMarked(list, name, pick) {
   for (const p of markedIndexOf(list, name).at) if (pick(list[p])) return list[p];
   return undefined;
+}
+
+/**
+ * The last of the list’s items that pass the named test, or undefined: O(1) once indexed, and amortized O(1) for each
+ * item appended. @param {readonly any[]} list @param {MarkName} name
+ */
+export function lastMarked(list, name) {
+  const { at } = markedIndexOf(list, name);
+  return at.length ? list[at[at.length - 1]] : undefined;
 }
 
 /**

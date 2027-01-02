@@ -3,7 +3,7 @@
 // agent’s next turn where its own answer can’t carry one.
 
 import { picturesAt } from './adapters/turn-pictures.mjs';
-import { ASKS, FOLLOW_UPS, keyAfter, turnLives } from './review-picture-asks.mjs';
+import { ASKS, keyAfter, turnLives } from './review-picture-asks.mjs';
 import { comesAgain, fitWithin, picturesOf } from './review-picture-files.mjs';
 import { scopeOf, sessionOf } from './review-picture-had.mjs';
 import { recordOf, recordPatch, withinPastAsks, withoutGonePast } from './review-picture-record.mjs';
@@ -11,8 +11,6 @@ import { reviewAt } from './review-required.mjs';
 
 /** @typedef {import('./review-picture-record.mjs').PictureRecord} PictureRecord */
 /** @typedef {import('./review-picture-record.mjs').TakenPast} TakenPast */
-
-const HOUR = 60 * 60 * 1000;
 
 /**
  * The review as revision `n` showed it: the item with that revision’s files, of those it still keeps (its files and
@@ -35,8 +33,8 @@ export function atRevision(item, n) {
 const pastKey = (itemId, revision) => `review-pictures-earlier ${itemId} ${revision} `;
 
 /**
- * Queues the agent’s next turn for the earlier revision’s pictures a read asked for, unless one already waits, within
- * FOLLOW_UPS, as a turn for the current revision’s is (review-picture-asks.mjs, followUp). Whether or not one starts,
+ * Queues the agent’s next turn for the earlier revision’s pictures a read asked for, unless one already waits,
+ * as a turn for the current revision’s is (review-picture-asks.mjs, followUp). Whether or not one starts,
  * the ask stands, and the agent’s next turn carries them. @param {any} rt @param {string} sessionId @param {string} itemId
  * @returns {boolean}  whether a turn waits for them
  */
@@ -46,10 +44,7 @@ function followPast(rt, sessionId, itemId) {
   if (!se?.threadId || !past?.names.length) return false;
   const prefix = pastKey(itemId, past.revision);
   if (rt.delivery.waiting(sessionId).some((/** @type {any} */ e) => e.retryId?.startsWith(prefix))) return true;
-  const now = Date.now();
-  const lately = (se.pictureWakes ?? []).filter((/** @type {number} */ t) => now - t < HOUR);
   const { started, retryId } = keyAfter(rt, sessionId, prefix, past.wakes ?? 0);
-  if (started >= FOLLOW_UPS.perRevision || lately.length >= FOLLOW_UPS.perHour) return false;
   const text = `Postbox started this turn for the pictures of revision ${past.revision} of review ${itemId} that your read_message asked for, and none of them came with it. ${picturesAt(itemId, past.revision, past.names)} asks again.`;
   const entry = rt.delivery.send({
     sessionId,
@@ -60,12 +55,13 @@ function followPast(rt, sessionId, itemId) {
     retryId,
   });
   if (entry?.state !== 'waiting' || entry.retryId !== retryId) return false;
-  rt.sessions.update(sessionId, (/** @type {any} */ s) => ({
-    ...recordPatch(s, itemId, recordOf(s, itemId)?.revision ?? 1, recordOf(s, itemId)?.scope ?? '', (r) =>
-      r.past ? { ...r, past: { ...r.past, wakes: started + 1 } } : r,
-    ),
-    pictureWakes: [...(s.pictureWakes ?? []).filter((/** @type {number} */ t) => now - t < HOUR), now].slice(-FOLLOW_UPS.perHour),
-  }));
+  rt.sessions.update(
+    sessionId,
+    (/** @type {any} */ s) =>
+      recordPatch(s, itemId, recordOf(s, itemId)?.revision ?? 1, recordOf(s, itemId)?.scope ?? '', (r) =>
+        r.past ? { ...r, past: { ...r.past, wakes: started + 1 } } : r,
+      ) ?? {},
+  );
   return true;
 }
 

@@ -9,7 +9,7 @@ import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { enters, mayUse, putBack, refusedAtWrite, stopUntilWritten, writeInto } from './live-admit.mjs';
 import { afterTurnIn, liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
-import { withAttachedPictures } from './message-pictures.mjs';
+import { withAttachedPictures, withOpenedPictures } from './message-pictures.mjs';
 import { joinProcess } from './prompt-asker.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { picturesDue, withTurnPictures } from './review-pictures.mjs';
@@ -17,10 +17,8 @@ import { isRereview, withItsThreads } from './review-rereview.mjs';
 import { clockTurn } from './run-clock.mjs';
 import { holdForClock, refuseWhileHeld } from './run-clock-held.mjs';
 import { prepareScheduledRetry } from './scheduled-wakes.mjs';
-import { endChain } from './side-threads.mjs';
 import { newId } from './store.mjs';
 import { heldTurn, saveBackendState } from './store-outage.mjs';
-import { whenWritable } from './store-wait.mjs';
 import { notUrgent } from './subagent-end.mjs';
 import { withToolsChanged } from './tools-changed.mjs';
 import { arrival } from './turn-batch.mjs';
@@ -184,9 +182,10 @@ function turnMessage(rt, se, message, where, slash) {
   // way (tools-changed.mjs).
   const reload = rt.placement.registeredAdapter(rt.persona(se.personaId))?.toolsReload;
   if (!slash) message = withToolsChanged(se, message, reload, (patch) => saveBackendState(rt, sessionId, patch));
-  // Problems the checks found in its last reply, still waiting to go as a lint turn, come with this turn instead, as
-  // message.lint: fixes it owes, placed with the request rather than in the background.
-  if (message.kind !== 'lint' && !slash) message = rt.checks.foldLint(sessionId, message);
+  // Problems the checks found in its last replies that no lint turn has taken yet come with this turn instead, as
+  // message.lint: fixes it owes, placed with the request rather than in the background. Undefined terms alone wait for
+  // a turn in their own thread, whose glossary define_term writes (#2519).
+  if (message.kind !== 'lint' && !slash) message = rt.checks.foldLint(sessionId, where, message);
   // What else waits for it, last (#2417).
   const queue = slash ? '' : waitingText(rt, rt.store.pending.session(sessionId) ?? se);
   if (queue) message = { ...message, context: [...(message.context ?? []), queue] };
@@ -269,6 +268,8 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     const attached = withAttachedPictures(rt, turn, message, ctx.pathOf, { adapter, hostId });
     if (attached !== message) message = await attached;
     if (picturesDue(rt, se, turn, message, hostId)) message = await withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live: Boolean(into) });
+    const opened = withOpenedPictures(rt, turn, message, ctx.pathOf, { adapter, hostId });
+    if (opened !== message) message = await opened;
     const sent = hostId ? await rt.remote.prepare(turn, ctx, message) : message;
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).
@@ -296,9 +297,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (process) afterTurnIn(rt, se.id, process);
   };
   run.then(() => ended(null), ended);
-  // The chain’s count resets once the chain ends (#541). While the store can’t be written, that write waits behind the
-  // exit’s own (turnExited), which also waits, so it runs after the session has left exiting and sees the chain ended.
-  void turn.exited.then(() => turnExited(rt, turn)).then(() => whenWritable(rt, () => endChain(rt, turn.threadId)));
+  void turn.exited.then(() => turnExited(rt, turn));
 }
 
 /**

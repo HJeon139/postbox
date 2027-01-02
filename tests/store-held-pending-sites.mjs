@@ -15,7 +15,6 @@ export const PENDING = {
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
   'blocks.mjs': ['refusal', 'refuseStale', 'reviewSend', 'act', 'told'],
-  'chain-stop.mjs': ['countWake'], // the chain’s count, maybe raised behind a held commit, that a review’s wake adds to (#2216)
   // Each decides a write, so a card or a need held behind a commit counts.
   'card-needs.mjs': [
     'threadsOf', // the agent’s side and topic threads, whose cards decide its need, a topic opened behind a held commit too (#623)
@@ -59,6 +58,7 @@ export const PENDING = {
   'block-changes.mjs': ['shownBy', 'chainTo', 'starterOf', 'starterOf'],
   // (and askedAgain, the review as the update leaves it, for its answer); the starter a temporary agent's update is made as (#2417)
   'block-update.mjs': ['answerDelivered', 'updateBlock'],
+  'block-unread.mjs': ['unreadAnswer'], // the answer update_block’s refusal gives once it’s heard, as the next change reads it (#2602)
   'block-written.mjs': ['askedAgain'],
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
   'delivery.mjs': ['send', 'sessionIds', 'inbox', 'wantsTurn', 'take', 'stopped'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class), as whether one is on a review does at a Stop (#2215)
@@ -88,10 +88,15 @@ export const PENDING = {
   // recording its tools, settling or canceling it, and the per-agent limit each decide a write (#623); a Retry's wake
   // line, whose recovery note may be held with its cancel; and the wakes a deleted session leaves, any of them maybe
   // scheduled behind a held commit (#1670).
-  'schedule-tools.mjs': ['cancelWake', 'scheduleWakeTool'],
+  'schedule-tools.mjs': ['cancelWake'],
   // A checks wake's schedule (#2520), before gh is run and again after, since a cancel or its limit firing meanwhile
   // decides whether it's written and fired; and to read again after a read gh couldn't answer, with the latest schedule.
-  'checks-wake.mjs': ['pollChecks', 'pollChecks', 'pollChecks'],
+  // So too before a follow whose agent is out of quota keeps what its next wait starts from (#2900): read as published,
+  // a follow that wait has just replaced, its cancel held, would leave that record again for the wait after.
+  'checks-wake.mjs': ['pollChecks', 'pollChecks', 'pollChecks', 'pollChecks', 'pollChecks'],
+  // A pull request watched after a wake's turn (#2900): the agent's own wait on it, maybe scheduled behind a held commit,
+  // and whether its session is still there, decide whether a follow is scheduled or canceled.
+  'pr-follow.mjs': ['waitsOn', 'followFor'],
   // A stalled room's wake (#1746): its threads, agents, schedules and open blocks, read as a write held behind a commit
   // leaves them, since they decide whether an agent is woken.
   'stall-wakes.mjs': ['checkStalls', 'wakeFor', 'wakeFor', 'wakeFor'],
@@ -185,9 +190,8 @@ export const PENDING = {
   'projects.mjs': ['setPushUrl'],
   // The turn’s last reply, which goes back to whom woke it (#1518), maybe settled behind a held commit; and the replies
   // that woke it, whose reactions decide whether it goes back at all (#1553), a reaction maybe behind a held commit too.
-  // And the agent’s reply before it in the thread, whose mark says its turn only wrote (#1591), maybe behind one as well.
   // markReacted: the turn’s replies, which it marks with whom it only reacted to (#1974), maybe settled behind one too.
-  'reply-back.mjs': ['planBack', 'wroteOnlyTo', 'reactedTo', 'markReacted'],
+  'reply-back.mjs': ['planBack', 'reactedTo', 'markReacted'],
   // pendingIn: a thread's sessions, for a read that decides whether to make one; ensure: the agent it joins, which the
   // same request may have just made; update and remove: the session they write; needAt: the need's item's time, maybe
   // added behind a held commit (#1155); forgetReported: an agent’s sessions whose last report a backend switch drops
@@ -241,6 +245,8 @@ export const PENDING = {
   'turn-end-work.mjs': ['workLine'], // the turn’s own reply or block, to carry its line, maybe held behind a commit
   // a turn’s end: its session and its own items, maybe held behind a commit (#796, #623); settleReplies: the turn’s own
   // items, through the turn index (#2113), whose status and checkpoint it writes
+  'opened-pictures.mjs': ['showOpened'], // the turn’s last reply with words, which its pictures go on
+  'pictures-told.mjs': ['stateOf'], // what the harness’s session was told, maybe held behind a commit, to decide and write it
   'turn-finish.mjs': ['endTurn', 'endTurn', 'settleReplies'],
   // the thread a turn’s reply count goes to, maybe held behind a commit (#796); the need’s card, whose turn says whether
   // it rang before (#1868); the turn’s own asking blocks, through the turn index (#2113), which decide the need it writes

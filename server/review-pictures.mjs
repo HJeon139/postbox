@@ -8,7 +8,7 @@ import { pathsAtHandoff, pictureParts } from './adapters/turn-pictures.mjs';
 import { askAgain, followKey } from './review-picture-asks.mjs';
 import { earlierOf } from './review-picture-earlier.mjs';
 import { carriable, comesAgain, copiesOf, fitWithin, picturesOf } from './review-picture-files.mjs';
-import { grantTo, mayOpen } from './review-picture-grants.mjs';
+import { grantTo, holdCopies, keepUntilExit, mayOpen } from './review-picture-grants.mjs';
 import { gotOf, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { fitPast, pastDue } from './review-picture-past.mjs';
 import { openAsk, recordOf, recordPatch } from './review-picture-record.mjs';
@@ -214,16 +214,20 @@ async function fitOne(rt, se, out, { where, it: live }, room, { remote, checks }
   // had: a reader that names a picture no longer has it, even one unchanged since an earlier revision.
   const again = AGAIN.get(out)?.get(it.id);
   const mine = again && (again.it.revision ?? 1) === it.revision ? again.names : [];
-  const owed = [...new Set([...(openAsk(sessionOf(rt, se), it.id)?.names ?? []), ...mine])];
+  const ask = openAsk(sessionOf(rt, se), it.id);
+  // One lost as a turn was sent goes after the rest, the last lost at the end, so it can’t keep them waiting.
+  const last = (/** @type {string} */ n) => ask?.went?.indexOf(n) ?? -1;
+  const owed = [...new Set([...(ask?.names ?? []), ...mine])].sort((a, b) => last(a) - last(b));
   const all = picturesOf(rt.assets, where, it).filter((p) => !got.has(p.name) || owed.includes(p.name));
-  const list = [...all.filter((p) => owed.includes(p.name)), ...all.filter((p) => !owed.includes(p.name))];
+  const list = [...owed.flatMap((n) => all.filter((p) => p.name === n)), ...all.filter((p) => !owed.includes(p.name))];
   // Here, a picture no turn carries gets a file the agent may open; on a host there’s none.
   const { given, left } = list.length ? await fitWithin(rt.store, where, it, list, room, { files: !remote, checks }) : { given: [], left: [] };
   out.given.push(...given);
   out.left.push(...left);
   // What it has of the review after this turn: the pictures given, and those named with all there is of them; one left
   // out for room comes with its next turn. One with none is noted too, so it isn’t looked at again until its next revision.
-  const later = left.filter((l) => comesAgain(l.why)).map((l) => l.name);
+  // Only what a fuller turn had no room for: one that couldn’t be read would start turn after turn with nothing in it.
+  const later = left.filter((l) => l.why === 'room').map((l) => l.name);
   // Those unchanged since an earlier revision aren’t sent again: the turn names them as given then, but for those owed.
   const earlier = earlierOf(recordOf(sessionOf(rt, se), it.id), it, scopeOf(rt, se)).filter((e) => !owed.includes(e.name));
   out.taken.push({
@@ -308,31 +312,40 @@ function notePictures(rt, se, turn, pics) {
 export async function withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live = false }) {
   // Each copy is checked once for this start, whether a grant or the fitting asks first; its bytes are checked again
   // where they’re read (verifiedBytes, verifiedSync).
-  /** @type {import('./review-picture-files.mjs').Checks} */
-  const checks = new Map();
-  const rules = !live;
-  if (!hostId) grantTo(turn, ctx, await copiesOf(rt.store, grantsOf(rt, se, adapter), checks), { rules });
-  turn.abort?.signal.throwIfAborted();
-  const as = /** @type {PicturesAs} */ (adapter?.capabilities?.promptImages ?? 'files');
-  const pictures = await turnPictures(rt, se, turn, message, { pathOf: ctx.pathOf ?? (() => null), remote: Boolean(hostId), as, checks });
-  if (!pictures) return message;
-  // Before the batch is noted, which keeps apart the pictures it names with a file this turn lets its agent open.
-  if (!hostId)
-    grantTo(
-      turn,
-      ctx,
-      [...(as === 'parts' ? [] : pictures.given), ...pictures.left].flatMap((p) => (p.path && p.copy ? [{ path: p.path, copy: p.copy }] : [])),
-      { rules },
-    );
-  notePictures(rt, se, turn, pictures);
-  const out = { ...message, pictures };
-  // Claude’s parts are made now, before any prompt is written, here or on a host (where prepare records what they left
-  // out before the host turn), so the prompt says what they left out (turn-pictures.mjs, picturesNote). Here, the other
-  // pictures’ paths are resolved now, once, so the text and the inputs agree (pathsAtHandoff); a host turn’s are read
-  // once, in carryAttachments.
-  pictureParts(out);
-  if (!hostId) ctx.pathOf = pathsAtHandoff(out, ctx.pathOf ?? (() => null));
-  return out;
+  const { hold, release } = holdCopies();
+  const checks = { hold, cache: new Map() };
+  try {
+    const rules = !live;
+    if (!hostId) grantTo(turn, ctx, await copiesOf(rt.store, grantsOf(rt, se, adapter), checks), { rules });
+    turn.abort?.signal.throwIfAborted();
+    const as = /** @type {PicturesAs} */ (adapter?.capabilities?.promptImages ?? 'files');
+    const pictures = await turnPictures(rt, se, turn, message, { pathOf: ctx.pathOf ?? (() => null), remote: Boolean(hostId), as, checks });
+    if (!pictures) return message;
+    // Before the batch is noted, which keeps apart the pictures it names with a file this turn lets its agent open.
+    if (!hostId)
+      grantTo(
+        turn,
+        ctx,
+        [...(as === 'parts' ? [] : pictures.given), ...pictures.left].flatMap((p) => (p.path && p.copy ? [{ path: p.path, copy: p.copy }] : [])),
+        { rules },
+      );
+    notePictures(rt, se, turn, pictures);
+    const out = { ...message, pictures };
+    // Claude’s parts are made now, before any prompt is written, here or on a host (where prepare records what they left
+    // out before the host turn), so the prompt says what they left out (turn-pictures.mjs, picturesNote). Here, the other
+    // pictures’ paths are resolved now, once, so the text and the inputs agree (pathsAtHandoff); a host turn’s are read
+    // once, in carryAttachments.
+    pictureParts(out);
+    if (!hostId) ctx.pathOf = pathsAtHandoff(out, ctx.pathOf ?? (() => null));
+    else if (as !== 'parts' && turn.exited)
+      keepUntilExit(
+        pictures.given.map((p) => p.path),
+        turn.exited,
+      );
+    return out;
+  } finally {
+    release();
+  }
 }
 
 /**

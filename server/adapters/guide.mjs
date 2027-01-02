@@ -14,6 +14,7 @@ import { givenOf, moreOf, partsLine, picturesLine, spent, turnBudget, valuesOf }
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { handOffFor, longCommand } from './guide-hand-off.mjs';
+import { lookLine } from './guide-look.mjs';
 import { readyReviewFor } from './guide-ready-review.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
 import { turnEnds } from './guide-turn-ends.mjs';
@@ -54,10 +55,10 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
  * asked: what the person has said here (standing-ask.mjs), last, beside the request;
- * room: the other agents here, with roles (Runtime.roomOf); handles: every agent in Postbox.
+ * room: the other agents here, with roles; handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean, browser?: string }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
  *           each harness’s quota (../child-headroom.mjs); places: free places
  */
@@ -76,6 +77,7 @@ export function turnFacts({
   running = '',
   places = '',
   picks = false,
+  browser = '',
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
@@ -92,6 +94,7 @@ export function turnFacts({
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
+    commits ? lookLine(browser) : '',
     handOffFor(persona, { command: longCommand(jobsWake, !off.includes('shell')), headroom, places, picks }),
     running,
     offText(off),
@@ -164,7 +167,7 @@ export function roomText(room, { all = true, jobsWake = false } = {}) {
 
 ${who}
 
-Each agent here has a part. Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context. A message the person sent to another agent is that agent’s, unless it asks for you too. Of a request, take the part that’s yours and leave another agent’s part to it, so no task is done twice. To hand work on, @mention the agent with what it needs to start: the files and lines, the checks you ran and what they showed, and what’s still open. @mention one only when it must act next (a hand-off, a question; not a review block’s required reviewers, whom the block asks); else write its name without @: “I reacted to critic’s message”, not “@critic’s”. Naming an agent with @ wakes it for a full turn, even when it’s busy on something else, so a status line about one that’s working writes its name without @: “#12 waits on far-claude’s report”, not “@far-claude’s”. A reply to agents that @-mentioned you, if it @-mentions no one, goes back to them, and each answer continues the chain. Once a reply has come back to you, one reply that only writes still goes back, and your second in a row to the same agent doesn’t wake it: @-mention the agent if it must act on those words or answer them. When you have nothing to add, end your turn with react { id, emoji, end: true } on the last message: what you write after it isn’t posted, and no line is needed to say you aren’t replying. After a reaction to a reply that came back to you, your reply from that turn doesn’t go back to its sender. An @-mention always wakes the agent it names, whatever came before. An @-mention in a quote, in code or in a line you copied wakes no one.${all ? EVERYONE : ''} Before redoing something, read what the others already did here.
+Each agent here has a part. Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context. A message the person sent to another agent is that agent’s, unless it asks for you too. Of a request, take the part that’s yours and leave another agent’s part to it, so no task is done twice. To hand work on, @mention the agent with what it needs to start: the files and lines, the checks you ran and what they showed, and what’s still open. @mention one only when it must act next (a hand-off, a question; not a review block’s required reviewers, whom the block asks); else write its name without @: “I reacted to critic’s message”, not “@critic’s”. Naming an agent with @ wakes it for a full turn, even when it’s busy on something else, so a status line about one that’s working writes its name without @: “#12 waits on far-claude’s report”, not “@far-claude’s”. A reply to agents that @-mentioned you, if it @-mentions no one, goes back to them, and each answer continues the chain. When you have nothing to add, end your turn with react { id, emoji, end: true } on the last message: what you write after it isn’t posted, and no line is needed to say you aren’t replying. After a reaction to a reply that came back to you, your reply from that turn doesn’t go back to its sender. An @-mention always wakes the agent it names, whatever came before. An @-mention in a quote, in code or in a line you copied wakes no one.${all ? EVERYONE : ''} Before redoing something, read what the others already did here.
 
 ${carryOn(jobsWake)}`;
 }
@@ -206,7 +209,7 @@ Your own model calls work, so don’t ask the person to change their setup or cr
  */
 const LONG_COMMANDS = `## Long commands
 
-Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end. Once they’ve passed, call schedule_wake with checks to wait for its review: a review or a label change wakes you.
+Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, call schedule_wake with checks, not a command that watches them: you’re woken once, when they end. Postbox goes on watching it after that turn, and wakes you at a review or a label change, with no further call.
 
 Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work, and @mention any agent waiting for the result: that reply goes back to no one by itself. Never report a result you haven’t read.`;
 

@@ -143,19 +143,6 @@ test('a turn that ends in a topic opened behind a held commit settles the topicâ
   await f.store.close();
 });
 
-test('#623: when the turns in a topic opened behind a held commit end, the chainâ€™s count starts again', async () => {
-  const f = await heldRoom();
-  f.rt.threads.patch(f.t.id, { hops: 3 });
-  const release = await f.hold();
-  const topic = topicOn(f);
-  f.rt.agentWake(f.beta.id, 'alpha', 'Which column?', { replyIn: topic });
-  for (let i = 0; i < 200 && (!f.adapter.calls.length || f.rt.turns.size); i++) await sleep(5);
-  await release();
-  for (let i = 0; i < 200 && f.rt.turns.size; i++) await sleep(5);
-  assert.equal(f.store.state.threads[f.t.id].hops, 0);
-  await f.store.close();
-});
-
 test('a sweep over every pending thread sees each held write of a thread, read after read', async () => {
   const f = await heldRoom();
   const b = await busyBeta(f);

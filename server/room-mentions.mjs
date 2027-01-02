@@ -33,7 +33,7 @@ export function mentionedIn(rt, threadId, text, isCopy = null) {
 /**
  * Wakes the agents an agent’s message names, and keeps on the message that @all named them and whom it reached. The
  * mark goes first, since an idle agent’s turn is built inside its wake and reads it (toEveryAgent); whom it reached
- * goes after, since the chain’s cap can stop the wakes partway.
+ * goes after, since a wake may not go (an agent that can’t be reached).
  * @param {any} rt @param {{ threadId: string, itemId: string, all: boolean }} message
  * @param {string[]} handles @param {(handle: string) => boolean} wake  wakes one, and says whether the message reached it
  */

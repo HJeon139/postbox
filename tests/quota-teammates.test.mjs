@@ -3,6 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { scheduleWakeTool } from '../server/schedule-tools.mjs';
+import { fireScheduledWake } from '../server/scheduled-wakes.mjs';
 import * as arrange from './arrange.mjs';
 import { HOUR, linesOf, outWithPart, reached, refused, room } from './quota-teammates-fixture.mjs';
 import { settle } from './side-threads-fixture.mjs';
@@ -124,6 +126,43 @@ test('#2653 an agent the refusal marks out with nothing under way gets no line',
     false,
     'its other conversation, where nothing was asked of it, isn’t',
   );
+});
+
+/** beta waits on a pull request’s checks with schedule_wake. @param {ReturnType<typeof room>} f @param {string} pr */
+function waitsOn(t, f, pr) {
+  t.after(() => {
+    for (const sc of Object.values(f.store.state.schedules)) f.rt.cancelSchedule(sc.id);
+  });
+  assert.equal(scheduleWakeTool(f.rt, f.beta.id, { checks: pr }, () => true).ok, true);
+  return Object.values(f.store.state.schedules).at(-1);
+}
+
+test('#2937 the line names the pull requests the agent was watching: a wait, a watch after one, and one whose wake was refused', async (t) => {
+  const f = room();
+  const watched = waitsOn(t, f, 'acme/web#7');
+  f.store.emit('schedule', { ...watched, checks: { ...watched.checks, follow: Date.now() } });
+  waitsOn(t, f, 'acme/web#8');
+  const fired = waitsOn(t, f, 'acme/web#9');
+  f.rt.schedule(f.beta.id, { inMs: HOUR, note: 'Look again.' });
+  f.rt.schedule(f.gamma.id, { inMs: HOUR, checks: { repo: 'acme/web', number: 10 } });
+  f.mine.next.push(refused(Date.now() + HOUR));
+  fireScheduledWake(f.rt, fired.id);
+  await settle(f.rt);
+  const [line] = linesOf(f, 'quota-out');
+  const named = line.text.split('\n').find((l) => l.startsWith('- pull requests it was watching: '));
+  assert.deepEqual(named?.split(': ')[1].split(', ').sort(), ['acme/web#7', 'acme/web#8', 'acme/web#9'], 'each once, and not gamma’s');
+});
+
+test('#2937 a watched pull request alone gets an agent the refusal marks out no line, so it starts no turn', async (t) => {
+  const f = room();
+  waitsOn(t, f, 'acme/web#7');
+  const own = f.rt.createThread({ projectId: 'p1', title: 'U', personaIds: [f.beta.personaId, f.gamma.personaId] });
+  const other = arrange.sessionsIn(f.rt, own.id).find((se) => se.handle === 'beta');
+  f.mine.next.push(refused(Date.now() + HOUR));
+  f.rt.delivery.send({ sessionId: other.id, threadId: own.id, source: 'check', text: 'CI finished.' });
+  await settle(f.rt);
+  assert.ok(f.store.state.sessions[f.beta.id].quota, 'beta is marked out in the first room too');
+  assert.deepEqual(linesOf(f, 'quota-out'), []);
 });
 
 test('#2653 a reset nobody dated says so, and names no time', async () => {

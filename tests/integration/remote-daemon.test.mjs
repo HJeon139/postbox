@@ -271,11 +271,11 @@ test('serve: one paused while it removes a dead daemon’s daemon.pid keeps daem
 
 test('#510 serve: a rejection nothing handled is logged with its stack, and the daemon keeps serving', { skip: NO_UNIX }, async () => {
   const h = makeServeHost();
-  // tests/process/reject-on-signal.mjs makes a timer callback reject on SIGUSR2, as in the Postbox server’s own test.
+  // tests/process/reject-on-signal.mjs makes a timer callback reject on SIGWINCH, as in the Postbox server’s own test.
   const s = serve(h, ['--import', fileURLToPath(new URL('../process/reject-on-signal.mjs', import.meta.url))]);
   try {
     await until(() => answers(h.p.socket), 'the daemon to serve', SERVE_MS);
-    s.child.kill('SIGUSR2');
+    s.child.kill('SIGWINCH');
     await until(() => s.err.includes('the #510 test’s rejection'), 'the rejection in its log', 5000);
     assert.match(s.err, /reject-on-signal\.mjs:\d+/, 'with its stack');
     assert.equal(s.child.exitCode, null, s.err);

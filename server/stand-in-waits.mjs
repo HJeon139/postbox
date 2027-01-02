@@ -1,14 +1,11 @@
 // What a room waits on the person for, read from the leaves the store already keeps (designs/architecture/stand-in.md,
-// “When a room is stuck on the person”): each agent’s need, the room’s newest item, and the person’s newest word, found
-// at most STAND_IN_LOOKBACK items back. So a look is O(agents) plus a constant, never the room’s history.
+// “When a room is stuck on the person”): each agent’s need, the room’s newest item, and the person’s newest word from
+// each thread’s index (shared/marked-items.mjs). So a look is O(agents) plus a constant, never the room’s history.
 
 import { agentState } from '../shared/agent-state.mjs';
-import { markedItemsOf } from '../shared/marked-items.mjs';
+import { lastMarked, markedItemsOf } from '../shared/marked-items.mjs';
 import { waitsOnPerson } from '../shared/review-states.mjs';
 import { roomLine, wakeOf } from '../shared/room-line.mjs';
-
-/** How far back from a thread’s end the person’s newest word is looked for. */
-export const STAND_IN_LOOKBACK = 500;
 
 /** The card types the stand-in may answer: never a confirm, which stands before something destructive or costly. */
 export const CARDS = new Set(['choice', 'form']);
@@ -20,15 +17,9 @@ export const CARDS = new Set(['choice', 'form']);
  *   (stand-in-prompt.mjs)
  */
 
-/** Whether an item is the person’s own word: a message they didn’t take back, or an answer that isn’t the stand-in’s. @param {any} it */
-export const isPersons = (it) => !it?.removed && (it?.kind === 'user' || (it?.kind === 'voice' && !it.standIn));
-
-/** When the person last wrote or answered in a thread, at most STAND_IN_LOOKBACK items back, or 0. @param {any[]} items @returns {Word} */
+/** When the person last wrote or answered in a thread, from its index of their words, or 0. @param {readonly any[]} items @returns {Word} */
 export function newestWord(items) {
-  for (let i = items.length - 1, n = 0; i >= 0 && n < STAND_IN_LOOKBACK; i--, n++) {
-    if (isPersons(items[i])) return { at: items[i].at ?? 0 };
-  }
-  return { at: 0 };
+  return { at: lastMarked(items, 'persons')?.at ?? 0 };
 }
 
 /** When the person last wrote or answered across a conversation and its threads. @param {{ items: any[] }[]} lists @returns {Word} */

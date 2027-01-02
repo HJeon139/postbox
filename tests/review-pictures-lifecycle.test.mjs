@@ -14,6 +14,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { pictureParts } from '../server/adapters/turn-pictures.mjs';
 import { onTool } from '../server/remote/turns-tools.mjs';
+import { tidyTyped } from '../server/review-picture-grants.mjs';
 import * as arrange from './arrange.mjs';
 import { room, sized } from './review-pictures-room.mjs';
 
@@ -176,17 +177,18 @@ test('a picture whose file went as Claude Code’s parts were made is named as n
 test('a review updated while a read reads a picture’s bytes gives its text and says to read again, not an error', async () => {
   const f = await room({ 'a.png': sized(1000, 1), 'b.png': sized(1000, 2) }, undefined, { perReview: 1, author: 'gamma' });
   const path = f.asked().message.pictures.given[0].path;
-  const { open: oldOpen, readFile: oldRead } = fs.promises;
-  /** @type {() => void} */
-  let ready = () => {};
-  /** @type {() => void} */
-  let release = () => {};
-  const reached = new Promise((r) => (ready = () => r(undefined)));
-  const barrier = new Promise((r) => (release = () => r(undefined)));
+  const { open: oldOpen, readFile: oldRead, rm: oldRm } = fs.promises;
+  const reached = Promise.withResolvers();
+  const barrier = Promise.withResolvers();
+  const removed = Promise.withResolvers();
   let opens = 0;
-  const hold = async () => {
-    ready();
-    await barrier;
+  const hold = () => {
+    reached.resolve();
+    return barrier.promise;
+  };
+  fs.promises.rm = async (file, options) => {
+    await oldRm(file, options);
+    if (file === path) removed.resolve();
   };
   // Held as the read takes the picture’s bytes: its second open of the copy (one checks it as fitWithin finds it), or a
   // whole-file read, as an earlier read took them.
@@ -203,25 +205,28 @@ test('a review updated while a read reads a picture’s bytes gives its text and
     }
   );
   syncBuiltinESMExports();
-  /** @type {any} */
-  let read;
   try {
     // alpha reads it, which no turn of its carried: a read gives no picture its reader has.
-    read = f.during('alpha', (c) => f.mcp(c, f.sa, 'read_message', { id: 'viz' })).catch((e) => e);
-    await reached;
-    assert.equal((await f.edit('Revision two ![B](figs/b.png)', ['b.png'])).result.isError, false);
-    for (let tries = 0; tries < 100 && fs.existsSync(path); tries++) await sleep(5);
-    assert.equal(fs.existsSync(path), false, 'the old copy went with its revision');
+    const read = f.during('alpha', (c) => f.mcp(c, f.sa, 'read_message', { id: 'viz' }));
+    try {
+      await Promise.race([reached.promise, read.then(() => assert.fail('the read ended before taking the picture’s bytes'))]);
+      assert.equal((await f.edit('Revision two ![B](figs/b.png)', ['b.png'])).result.isError, false);
+      await tidyTyped(f.rt.store, f.t.id, f.item().id);
+      assert.ok(fs.existsSync(path), 'the read still holds the old copy');
+    } finally {
+      barrier.resolve();
+    }
+    const out = await read;
+    assert.equal(out.result.isError, false, out.result.content[0].text);
+    assert.match(out.result.content[0].text, /changed to revision 2 while this read ran/);
+    assert.equal(out.result.content.filter((/** @type {any} */ p) => p.type === 'image').length, 0);
+    await removed.promise;
+    assert.equal(fs.existsSync(path), false, 'the old copy went after the read released it');
   } finally {
-    release();
     fs.promises.open = oldOpen;
     fs.promises.readFile = oldRead;
+    fs.promises.rm = oldRm;
     syncBuiltinESMExports();
+    await f.idle();
   }
-  const out = await read;
-  assert.ok(!(out instanceof Error), String(out?.stack));
-  assert.equal(out.result.isError, false, out.result.content[0].text);
-  assert.match(out.result.content[0].text, /changed to revision 2 while this read ran/);
-  assert.equal(out.result.content.filter((/** @type {any} */ p) => p.type === 'image').length, 0);
-  await f.idle();
 });

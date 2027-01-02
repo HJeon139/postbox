@@ -170,14 +170,22 @@ export async function commentOn(page, block, word, text) {
 }
 
 /**
- * Opens a review’s threads, each one line until then (#2217): every closed one drawn now, or only those id names.
+ * Opens a review’s threads, each one line until then (#2217): every closed one drawn now, or only those id names. It
+ * returns once they show as open, and never closes one. Playwright finds the block, then presses in a second step: one
+ * drawn again in between has left the page, where a press would still flip what the page remembers as open (#2912).
  * @param {import('@playwright/test').Locator} block @param {string[]} [ids]
  */
 export async function openThreads(block, ids) {
-  await block.evaluate((b, only) => {
-    for (const line of b.querySelectorAll('.rv-one[aria-expanded="false"]'))
-      if (!only || only.includes(/** @type {HTMLElement} */ (line.closest('[data-thread]')).dataset.thread ?? '')) /** @type {HTMLElement} */ (line).click();
-    // As no press had been: focus isn’t what these are opened for.
-    /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
-  }, ids);
+  const open = () =>
+    block.evaluate((b, only) => {
+      if (!b.isConnected) return false;
+      const lines = () =>
+        only ? only.map((id) => b.querySelector(`[data-thread="${CSS.escape(id)}"] .rv-one`)) : [...b.querySelectorAll('[data-thread] .rv-one')];
+      const isOpen = (/** @type {Element | null} */ line) => line?.getAttribute('aria-expanded') === 'true';
+      for (const line of lines()) if (!isOpen(line)) /** @type {HTMLElement | null} */ (line)?.click();
+      // As no press had been: focus isn’t what these are opened for.
+      /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
+      return lines().every(isOpen);
+    }, ids);
+  await expect.poll(open, { message: `the review’s threads to open${ids ? `: ${ids.join(', ')}` : ''}` }).toBe(true);
 }

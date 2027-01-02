@@ -1,6 +1,6 @@
 // The turn a read’s ask starts (#2581, followUp and askSettled): a hosted read whose agent can’t take a review’s
 // pictures in its answer asks for them, and the next turn carries them. A later reread gets its own turn; a batch goes
-// on while it makes headway, within FOLLOW_UPS; an ask settles against its revision; a Stop during the read asks for
+// on while it makes headway, with no limit; an ask settles against its revision; a Stop during the read asks for
 // nothing; a session that can’t start a turn yet keeps the ask. The reader, alpha, isn’t asked to review, and forgets
 // the pictures before a reread (forgotten), as a read of pictures it has asks for none.
 
@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { missed } from '../server/adapters/turn-pictures.mjs';
 import { recordPatch } from '../server/review-picture-record.mjs';
-import { ask, checks, FOLLOW_UPS, forgotten, hostRead, names, open, promised, reads, replies, roomOf, turnsUpTo } from './review-pictures-asks-room.mjs';
+import { ask, checks, forgotten, hostRead, names, open, promised, reads, replies, roomOf, turnsUpTo } from './review-pictures-asks-room.mjs';
 import { sized } from './review-pictures-room.mjs';
 
 test('a busy reader’s two reads share one turn, and a reread after its settled record was evicted gets its own, under a key of its own', async () => {
@@ -202,20 +202,90 @@ test('a read whose turn is stopped while it checks the pictures gives its text a
   }
 });
 
-test(`rereads start at most FOLLOW_UPS.perRevision (${FOLLOW_UPS.perRevision}) turns for a revision, and past it the ask waits for the next turn`, async () => {
+test('#2903 every reread of pictures a reader lost starts a turn with them, however many there were', async () => {
   const f = await roomOf(undefined);
-  for (let i = 0; i < FOLLOW_UPS.perRevision; i++) {
+  for (let i = 0; i < 14; i++) {
     forgotten(f);
-    assert.deepEqual((await reads(f)).turns, [[], ['chart.png']]);
+    assert.deepEqual((await reads(f)).turns, [[], ['chart.png']], `reread ${i + 1}`);
   }
-  forgotten(f);
-  const past = await reads(f, 1, 0);
-  assert.match(past.texts[0], new RegExp(`Postbox starts no turn for these, as it started ${FOLLOW_UPS.perRevision} for revision 1 of this review already`));
-  assert.deepEqual(past.turns, [[]]);
-  assert.deepEqual(open(f), ['chart.png']);
-  const next = await f.during('alpha', async (/** @type {any} */ c) => {
-    c.text('Next.');
-    return names(f.turnsOf('alpha').at(-1));
+  assert.deepEqual(open(f), []);
+});
+
+test('#2903 pictures that can’t be read start no turn after turn: the room goes quiet, and the ask stands', async () => {
+  const f = await roomOf(undefined);
+  const before = f.turnsOf('alpha').length;
+  await f.during('alpha', async (/** @type {any} */ c) => {
+    for (const d of fs.readdirSync(f.root, { recursive: true, withFileTypes: true }))
+      if (d.isFile() && d.parentPath.includes('/data/reviews/')) fs.rmSync(`${d.parentPath}/${d.name}`);
+    await hostRead(f);
+    replies(f, 20);
+    c.text('Read.');
   });
-  assert.deepEqual(next, ['chart.png']);
+  await turnsUpTo(f, before + 20);
+  assert.deepEqual(f.turnsOf('alpha').slice(before).map(names), [[], []], 'the turn that read, and one that tried again');
+  assert.deepEqual(open(f), ['chart.png'], 'its next turn, whatever starts it, tries again');
+});
+
+/**
+ * What each turn carried once alpha read these reviews and its next turns lost some pictures as they were sent: all, or
+ * those named. @param {any} f @param {string[]} ids @param {string[]} [lost] @param {number} [turns]  played at most
+ */
+async function losing(f, ids, lost, turns = 20) {
+  const before = f.turnsOf('alpha').length;
+  await f.during('alpha', async (/** @type {any} */ c) => {
+    for (const id of ids) await hostRead(f, f.sa, { id });
+    for (let i = 0; i < turns; i++)
+      f.adapter.queue('alpha', async (/** @type {any} */ next) => {
+        const batch = f.turnsOf('alpha').at(-1).message.pictures;
+        for (const g of batch?.given ?? []) if (!lost || lost.includes(g.name)) missed(batch, g);
+        next.text('Looked.');
+      });
+    c.text('Read.');
+  });
+  await turnsUpTo(f, before + turns + 1);
+  return f.turnsOf('alpha').slice(before).map(names);
+}
+const BIG = { 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) }; // one turn has room for one of them
+
+test('#2903 pictures lost each time they’re sent start no more turns once none is lost for the first time, in one review or two', async () => {
+  const one = await roomOf(BIG);
+  assert.deepEqual(await losing(one, ['viz']), [[], ['a.png'], ['b.png'], ['a.png']]);
+  assert.deepEqual(open(one), ['a.png', 'b.png'], 'the ask stands');
+  const two = await roomOf(BIG, { perReview: 1 });
+  assert.deepEqual(await losing(two, ['viz', 'viz-2']), [[], ['a.png'], ['b.png'], ['a.png']]);
+});
+
+test('#2903 a picture lost each time it’s sent keeps no other waiting', async () => {
+  const f = await roomOf(BIG);
+  assert.deepEqual(await losing(f, ['viz'], ['a.png']), [[], ['a.png'], ['b.png'], ['a.png']]);
+  assert.deepEqual(open(f), ['a.png'], 'only the one that was lost is owed');
+});
+
+test('#2903 a picture that was lost and can be read again isn’t kept waiting by one that can’t', async () => {
+  const f = await roomOf(BIG);
+  assert.deepEqual(await losing(f, ['viz'], undefined, 3), [[], ['a.png'], ['b.png'], ['a.png']]);
+  assert.deepEqual((await losing(f, [], ['a.png'], 1))[0], ['b.png'], 'b.png was lost longer ago than a.png');
+  assert.deepEqual(open(f), ['a.png']);
+});
+
+test('#2903 a turn that lost only pictures no read asked for starts no other', async () => {
+  const f = await roomOf(BIG, { perReview: 1 });
+  const before = f.turnsOf('alpha').length;
+  await f.during('alpha', async (/** @type {any} */ c) => {
+    await hostRead(f);
+    c.text('Read.');
+    f.adapter.queue('alpha', async (/** @type {any} */ next) => {
+      const batch = f.turnsOf('alpha').at(-1).message.pictures;
+      const se = f.rt.store.pending.session(f.sa.id);
+      // As if the picture it lost weren’t the one the ask owes, which had no room.
+      const [id, r] = Object.entries(se.reviewPictures).find(([, x]) => x.ask?.names.length);
+      const held = r.held.map((/** @type {any} */ h) => ({ ...h, carried: ['x.png'], later: r.ask.names }));
+      f.rt.sessions.update(f.sa.id, () => ({ reviewPictures: { ...se.reviewPictures, [id]: { ...r, held } } }));
+      missed(batch, { ...batch.given[0], name: 'x.png' });
+      next.text('Looked.');
+    });
+    replies(f, 5);
+  });
+  await turnsUpTo(f, before + 6);
+  assert.equal(f.turnsOf('alpha').length - before, 2);
 });

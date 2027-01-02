@@ -69,6 +69,7 @@ export function createDaemon(opts) {
     checking: new Set(),
     signIns: new Map(),
     placed: new Map(),
+    copies: new Map(),
     cleanup: /** @type {any} */ (null),
     brk: /** @type {any} */ (null),
     shimSeam: undefined,

@@ -86,7 +86,7 @@ test('#516 S3b: an agent on a host writes and reads an asset through Postbox, wi
   assert.match((await answer('read_asset', { id })).text, /by @coder[\s\S]*from the host/);
   const path = await answer('write_asset', { name: 'other.md', path: 'notes.md' });
   assert.equal(path.ok, false);
-  assert.match(path.text, /On a remote host, write_asset takes text/);
+  assert.match(path.text, /On a remote host, write_asset takes text, not path/);
   r.d.end(turn);
   await settled(r);
 });

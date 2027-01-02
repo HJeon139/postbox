@@ -2,6 +2,183 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.91.1 (2027-01-02)
+
+### Fixes
+
+- **children:** name the kept paths in a child's note, not its starter's folder
+- **children:** wait 5 seconds at most for a host to say which paths git ignores
+- **children:** tell a child its task's kept paths are for reading
+- **children:** decide each ignored path alone when git refuses the whole ask
+- **children:** decide a bold or anchored path in a task without its closing marks
+- **children:** end a task's path where another joined to it by a mark starts
+- **children:** send a task's ignored path that isn't there yet to the copy
+- **children:** read a task's long run of closing marks once
+- **children:** rewrite a task's path the copy has, whatever git ignores
+- **hosts:** keep an older daemon's refusal of one place ask to that ask
+- **hosts:** ask git only in a copy the daemon made, of the repository it came from
+- **children:** judge a task's path as written, and find none without a folder
+- **children:** read each path in a child's task whole, once
+- **children:** keep a task's path to a file git ignores as its starter's
+
+## 5.91.0 (2027-01-02)
+
+### Features
+
+- **settings:** say how much disk postbox uses and how much is free
+
+### Fixes
+
+- **agents:** keep the person's messages in order after a compaction
+- **settings:** place the disk walk’s timer and route in their inventories
+- **settings:** stop the disk measure's worker when postbox closes
+- **settings:** measure a data folder that is a link where it leads
+- **agents:** give the person's messages whole again after a compaction
+- **agents:** don't give agents a message the person removed
+
+## 5.90.1 (2027-01-01)
+
+### Fixes
+
+- **review:** count every lost picture, and try the last lost one last
+- **review:** judge over the whole turn whether lost pictures start another
+- **review:** don’t say no turn is coming for an unread picture
+- **review:** stop after a picture is lost twice as its turn is sent
+- **review:** start no further turn for pictures that can’t be read
+- **agents:** remove every limit on agents that wake each other
+- **stand-in:** go on deciding for as long as the person is away
+- **review:** start a turn for every picture a read asked for
+
+## 5.90.0 (2027-01-01)
+
+### Features
+
+- **quota:** name the pull requests an agent out of quota was watching
+
+## 5.89.9 (2027-01-01)
+
+### Fixes
+
+- **pr-follow:** say a watch its agent's own wait replaced wasn't canceled
+
+## 5.89.8 (2027-01-01)
+
+### Fixes
+
+- **checks-wake:** watch on while the agent is out of quota, rather than queue news
+- **claude-once:** take the answer once it's printed, not when the CLI exits
+- **checks-wake:** hold a review that asks nothing of its agent now
+- **checks-wake:** hold checks that pass again on reviewed work
+- **checks-wake:** keep watching a pull request after its wake’s turn
+
+## 5.89.7 (2027-01-01)
+
+### Fixes
+
+- **reviews:** keep picture copies while reads and turns use them
+
+## 5.89.6 (2027-01-01)
+
+### Fixes
+
+- **assets:** tell an agent on a host how to show its picture
+
+## 5.89.5 (2027-01-01)
+
+### Fixes
+
+- **view:** label focused articles from visible children so Firefox names them
+
+## 5.89.4 (2027-01-01)
+
+### Fixes
+
+- **store:** read one held entry without copying and indexing its whole list
+- **review:** serve a review's page and read_message only what the event log has heard
+- **review:** answer a change that writes nothing once what it was decided on is heard
+- **review:** give an answer waiting for the log's sync once it's heard, not as a part
+- **review:** hold a review's change decided on an unheard answer with it
+- **review:** start no turn from the person's answer before the event log holds it
+- **store:** refuse whole a run held for its sync that throws after it emits
+- **review:** show the person's answer as done only once the event log holds it
+- **review:** sync a new journal's folders beside its file, not after it
+
+## 5.89.3 (2027-01-01)
+
+### Fixes
+
+- **agents:** show update wait for job and failed rows and check after reconnect
+- **agents:** explain why queued messages wait during an update
+
+## 5.89.2 (2027-01-01)
+
+### Fixes
+
+- **hosts:** recognize globbed apparmor profile attachments
+- **hosts:** let helpers start with existing apparmor profiles
+- **hosts:** name the shell for the apparmor instructions
+- **children:** name the destination when its sandbox check cannot connect
+- **hosts:** show local apparmor advice for restricted user namespaces
+- **children:** refuse helpers whose host blocks their sandbox
+- **host:** report linux sandbox restrictions during discovery
+
+## 5.89.1 (2027-01-01)
+
+### Fixes
+
+- **guide:** render repo turn facts in prompt scan and clarify review steering
+
+## 5.89.0 (2027-01-01)
+
+### Features
+
+- **cli:** let the turns under way end before Postbox stops, with postbox --finish
+
+### Fixes
+
+- **turns:** wake an agent after a shutdown for background work its message says nothing of
+
+## 5.88.4 (2027-01-01)
+
+### Fixes
+
+- **demo:** the mock researcher defines “observation budget” in the turn that coins it
+- **checks:** tell no late check of a retired fork's turn
+- **checks:** fold held undefined terms only into a turn in their own thread
+- **checks:** fold a lint turn of only undefined terms into the agent’s next turn
+
+## 5.88.3 (2027-01-01)
+
+### Fixes
+
+- **busy-nudge:** tell busy agents the waiting message arrives in full by itself
+- **view-app:** say when a repeated call's picture is missing
+- **attachments:** give each picture of a message a name of its own
+- **mcp:** tell a late call's ended turn by its closed mark
+- **remote:** note a host call refused late as the agent going on
+- **mcp:** refuse a call whose turn ended before it ran
+- **mcp:** bound and cancel a call's wait to learn which agent made it
+- **reactions:** trust a call's tool_use id only for the open call it names
+- **reactions:** tell a subagent's call from its parent's by its tool_use id
+- **mcp:** note a tool call refused late as the agent going on
+- **view-app:** send an app's picture to an agent on a host
+- **attachments:** give agents the pictures a person attaches, not only their paths
+
+## 5.88.2 (2027-01-01)
+
+### Fixes
+
+- **agy:** tell auto agents in a worktree to run git again rather than read .git
+- **agents:** name a child's refused step and the failures after it, whatever its last step
+- **agy:** go on once after a refused call that later calls followed
+- **stand-in:** find the person’s words in long rooms via an index
+
+## 5.88.1 (2027-01-01)
+
+### Fixes
+
+- **claude:** keep a report owed for a background agent stopped with TaskStop
+
 ## 5.88.0 (2026-12-31)
 
 ### Features
