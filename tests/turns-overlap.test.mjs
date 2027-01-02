@@ -182,6 +182,10 @@ async function oneFolderTakesTurns(ctxs) {
   const cli = heldCli();
   const adapter = BACKENDS['antigravity-cli'](r, cli);
   const [first, second] = ctxs(r);
+  /** @type {string[]} */
+  const steps = [];
+  const waiting = 'Waiting for another Antigravity turn in this folder';
+  second.status = (/** @type {any} */ s) => steps.push(s.currentStep);
   const a = adapter.deliver({}, { kind: 'user', text: 'Go.' }, first).catch(() => {});
   await until(
     () => cli.started.length === 1,
@@ -193,6 +197,7 @@ async function oneFolderTakesTurns(ctxs) {
   try {
     assert.equal(pluginUrl(folder), first.mcpUrl, 'the first agy’s plugin still names its own conversation');
     assert.equal(cli.started.length, 1, 'the second turn’s agy waits for the first’s');
+    assert.deepEqual(steps, [waiting], 'and its turn says so');
     cli.end();
     await until(
       () => cli.started.length === 2,
