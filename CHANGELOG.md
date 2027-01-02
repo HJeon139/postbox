@@ -2,6 +2,24 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.98.0 (2027-01-02)
+
+### Features
+
+- **guide:** ask agents to link the evidence for a claim a decision rests on
+- **rail:** draw a temporary agent’s Stop as the square
+- **rail:** fold Direct messages under its heading
+- **rail:** mark a conversation that needs you with the glyph
+- **rail:** put the other projects that need you on one line
+- **rail:** show a clock on an agent waiting for its own job
+
+### Fixes
+
+- **guide:** write out evidence with no https address, and keep write_asset in the guide
+- **rail:** show work in a side thread by its arrow
+- **ui:** keep the page where it is when a dialog closes
+- **rail:** keep the version in view while the sidebar scrolls
+
 ## 5.97.0 (2027-01-02)
 
 ### Features
