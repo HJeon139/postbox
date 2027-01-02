@@ -9,6 +9,7 @@ import { checkDestination, checkHostPath, checkHostSettings } from '../../shared
 import { httpError } from '../helpers.mjs';
 import { newId } from '../store.mjs';
 import { takenBesides } from './host-machine.mjs';
+import { loggedFailure } from './start-failure.mjs';
 
 /**
  * How long removing a host waits for the turns it stopped there to end before it drops the link (#120): the daemon’s
@@ -69,9 +70,9 @@ export function updateHost(hosts, id, { name, short, settings } = {}) {
   const enforced = HOST_ENFORCED.some((k) => JSON.stringify(h.settings?.[k]) !== JSON.stringify(next.settings?.[k]));
   // Renamed: the manager drops the old link now, if nothing needs it, and the next use dials the new destination.
   if (dest !== h.name)
-    hosts.manager?.refresh(id).catch((/** @type {any} */ e) => console.error(`Postbox couldn’t close its link to ${h.name}: ${e?.message ?? e}`));
+    hosts.manager?.refresh(id).catch((/** @type {any} */ e) => console.error(`Postbox couldn’t close its link to ${h.name}: ${loggedFailure(e, h.name)}`));
   else if (enforced && hosts.manager?.status(id)?.state === 'connected')
-    hosts.manager.refresh(id).catch((/** @type {any} */ e) => console.error(`Postbox couldn’t send ${dest} its new settings: ${e?.message ?? e}`));
+    hosts.manager.refresh(id).catch((/** @type {any} */ e) => console.error(`Postbox couldn’t send ${dest} its new settings: ${loggedFailure(e, dest)}`));
   return numbered(next, ev);
 }
 

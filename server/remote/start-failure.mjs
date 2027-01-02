@@ -107,3 +107,9 @@ const AT_START = Object.freeze({ so: 'this turn didn’t start', andThen: 'press
  * session’s need) is decided as before. @param {any} e @param {string} name  the host’s
  */
 export const startFailure = (e, name) => inPostboxWords(e, name, AT_START);
+
+/**
+ * A host’s failure for a log line: its kind and host, never ssh’s words; anything else by its own message.
+ * @param {any} e @param {string} name  the host’s
+ */
+export const loggedFailure = (e, name) => (e instanceof SshFailure ? `the connection to ${name} failed (${e.kind})` : String(e?.message ?? e));

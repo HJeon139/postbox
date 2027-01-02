@@ -13,7 +13,7 @@ import { askPlace } from '../server/remote/hosts-places.mjs';
 import { classifyExit, SshFailure } from '../server/remote/ssh-failures.mjs';
 import { receiveFile } from '../server/remote/transfers.mjs';
 import { trying } from './model-try-fixture.mjs';
-import { HOST, rig, running, settled } from './remote-turns-helpers.mjs';
+import { HOST, rig, running, settled, until } from './remote-turns-helpers.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** A path of this computer, as ssh’s stderr can quote one. */
@@ -212,5 +212,28 @@ test('#732: a file from a host that can’t be reached fails in Postbox’s word
     assert.match(e.message, /^Nothing moved for \d+ min: /);
     assert.ok(e.message.includes(HOST), e.message);
     assert.doesNotMatch(e.message, HERE_PATH);
+  }
+});
+
+test('#732: a host renamed or given new settings whose link can’t be refreshed logs its kind and name, not ssh’s words', async (t) => {
+  for (const failure of FAILURES()) {
+    const { rt, hosts, host } = rig();
+    t.after(() => rt.remote.close());
+    /** @type {string[]} */
+    const logged = [];
+    const log = t.mock.method(console, 'error', (/** @type {any[]} */ ...a) => logged.push(a.join(' ')));
+    hosts.refresh = async () => {
+      throw failure;
+    };
+    await hosts.ensureWelcome(); // connected, so new settings it enforces go now
+    rt.updateHost(host.id, { settings: { ...host.settings, idleTimeout: 2 * 60 * 60_000 } });
+    rt.updateHost(host.id, { name: 'gpu-box.example.com' });
+    await until(() => logged.length === 2, 'the log lines');
+    log.mock.restore();
+    for (const line of logged) {
+      assert.ok(line.includes(HOST), line);
+      assert.ok(line.includes(failure.kind), line);
+      assert.doesNotMatch(line, HERE_PATH);
+    }
   }
 });
