@@ -25,19 +25,19 @@ const review = (id) => ({ id, type: 'review', version: 1, title: `${id}.md`, fal
 const keys = (/** @type {import('@playwright/test').Page} */ page) =>
   page.locator('#main > [data-key]').evaluateAll((all) => all.map((n) => /** @type {HTMLElement} */ (n).dataset.key));
 
-for (const [what, fill] of /** @type {[string, (r: any) => void][]} */ ([
+for (const [what, fill] of /** @type {[string, (r: any) => unknown][]} */ ([
   // Long reviews, more of them than the page draws at once.
   [
     'not on the page',
-    (r) => {
-      for (let i = 0; i < 60; i++) expect(r.tools('author').show_block({ block: review(`more-${i}`) }).ok).toBe(true);
+    async (r) => {
+      for (let i = 0; i < 60; i++) expect((await r.tools('author').show_block({ block: review(`more-${i}`) })).ok).toBe(true);
     },
   ],
   ['not loaded', (r) => seedBigRoom(room.app.store, r.thread.id, { count: 700 })],
 ]))
   test(`with the newest messages ${what}, the line that says the review moved takes its place, and nothing else is drawn`, async ({ page }) => {
     const r = await room.open(page, `The end ${what}`, {});
-    fill(r);
+    await fill(r);
     await page.goto('about:blank');
     await page.goto(`${room.app.origin}/#/t/${r.thread.id}`);
     await synced(page, room.app);
@@ -104,7 +104,7 @@ test('at the end of what’s loaded, with the rest still on its way, a review th
 
 test('full screen, closed after the review moved and then opened and closed again, draws the conversation again only once', async ({ page }) => {
   const r = await room.open(page, 'Closed twice', {});
-  expect(r.tools('author').show_block({ block: review('after') }).ok).toBe(true);
+  expect((await r.tools('author').show_block({ block: review('after') })).ok).toBe(true);
   await synced(page, room.app);
   await r.block.getByRole('button', { name: 'Full screen', exact: true }).click();
   await expect(page.getByRole('dialog', { name: /plan\.md/ })).toBeVisible();

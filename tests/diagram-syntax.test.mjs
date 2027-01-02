@@ -36,6 +36,18 @@ test('#731 a reply with a diagram Mermaid can’t parse gets its agent Mermaid�
   assert.equal(late.sent, false, 'the page’s report of the same diagram');
 });
 
+test('#2975 a diagram with front matter above it gets the line of its source Mermaid means, not Mermaid’s own count', async () => {
+  const { rt, t, adapter } = setup();
+  adapter.next.push(async (c) => c.text(fence(`---\ntitle: Plan\n---\n${BROKEN}`)));
+  rt.sendMessage(t.id, { text: 'draw the plan' });
+  await settle(rt);
+  const [lint] = await lints(adapter);
+  assert.ok(lint, 'a lint turn came');
+  const [problem] = lint.problems;
+  assert.match(problem.message, /Mermaid said \(line 6\): “Parse error on line \d+:/, problem.message);
+  assert.match(problem.message, /Mermaid doesn’t count the front matter, directives or comments in its line numbers\./);
+});
+
 test('#731 a diagram the estimate flags as too small gets its syntax error in the same lint turn', async () => {
   const { rt, t, adapter } = setup();
   // As Postbox waits for late reports before a lint turn goes (lint-delivery.mjs, LINT_SETTLE_MS), so the parse joins it.

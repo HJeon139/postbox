@@ -4,6 +4,7 @@
 
 import { isChild } from './child-asks.mjs';
 import { batchEnd } from './child-batch.mjs';
+import { brokenDiagrams } from './child-diagrams.mjs';
 import { mentionsGone, tellGone } from './child-gone.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { answered, stillOwed } from './child-handed.mjs';
@@ -173,25 +174,26 @@ async function close(rt, se, persona, how, why) {
     const own = await dropRecords(rt, persona, recordsOf(rt, rt.store.pending.session(se.id), persona));
     const files = keptText(left?.kept, child.back) + (await leaveStartFolder(child.startIn)) + own;
     const work = workText(left, ...readFrom(rt, child)) + files;
+    const { said, saidId } = lastWords(rt, se, child);
+    const drawn = await brokenDiagrams(rt, said); // it can’t be told of them now, so its starter is (#2975)
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
     const stopped = stoppedWith(rt, se.id, child.by);
     const { how: ending, source } = endOf(how, stopped, child, left, isChild(rt, child.by)); // one that finished is read at its next turn, as a batch’s is (settleBatch)
     how = ending;
-    const { said, saidId } = lastWords(rt, se, child);
     turnAway(rt, se, child);
     const state = ['quiet', 'ended', 'left', 'withStarter'].includes(how) ? 'stopped' : how;
     const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
     // One that waited for a place and never started says so (child-queue.mjs).
     const head = `${HOW[/** @type {Exclude<How, 'quiet'>} */ (how)]?.(se.handle, why) ?? ''}${child.queued ? never(atOnceFor(rt, persona)) : ''}`;
-    const rest = `${said ? '' : refusedStep(rt, se)}${work}${stillOwed(rt, child)}`;
+    const rest = `${said ? '' : refusedStep(rt, se)}${drawn}${work}${stillOwed(rt, child)}`;
     const result = () => `${head}${words}${rest}`;
     // One of several its parent started together is told of with the rest, once the last has ended (child-batch.mjs).
     const told =
       batchEnd(rt, child, { how, why, state, head, said, saidId, rest, stopped }) ||
       how === 'quiet' ||
       !rt.store.pending.session(child.by) ||
-      answered(rt, se, child, { how, said, branch: left?.branch, files: left?.why ? work : files });
+      answered(rt, se, child, { how, said, branch: left?.branch, files: drawn + (left?.why ? work : files) });
     if (!told) rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source, text: result(), from: se.handle, retryId: `child:${se.id}` });
     // Its parent was stopped, and it with it: nothing wakes its parent, whose next turn says so, or it would wait for it.
     if (how === 'quiet' && !child.resulted && rt.store.pending.session(child.by) && !rt.delivery.leaving.has(child.by))

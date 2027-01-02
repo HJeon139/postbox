@@ -208,7 +208,7 @@ export async function openScrolled(page, room, title, where, view, { drawn = fal
   const r = await room.open(page, title, { revisions: 3, topic: where === 'in a topic thread' });
   if (followed) {
     const block = { id: `after-${r.blockId}`, type: 'review', version: 1, title: 'after.md', fallback: 'Another', format: 'markdown', content: draftAt(1) };
-    const said = r.tools('author').show_block({ block });
+    const said = await r.tools('author').show_block({ block });
     expect(said.ok, said.message).toBe(true);
     await synced(page, room.app);
     await settled(page);

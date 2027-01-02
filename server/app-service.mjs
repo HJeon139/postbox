@@ -5,9 +5,10 @@ import { retireApp } from './app-retire.mjs';
 import { reviseReviews, threadsOfReviews, wouldRevise } from './app-review.mjs';
 import { appCheck, appCodeOf, appEvent, appFile, appOf, appQuery, appState, registerApp, showApp, updateApp } from './apps.mjs';
 import { NEEDS_TURN } from './background-period.mjs';
-import { showBlock } from './block-show.mjs';
+import { diagramsFirst } from './block-diagrams.mjs';
+import { showBlock, takenToShow } from './block-show.mjs';
 import { unreadAnswer } from './block-unread.mjs';
-import { answerDelivered, updateBlock } from './block-update.mjs';
+import { answerDelivered, invalidUpdate, updateBlock } from './block-update.mjs';
 import { stoppedSince } from './review-change.mjs';
 import { reviewBlock } from './review-comments.mjs';
 import { personAnswer } from './review-person.mjs';
@@ -21,7 +22,7 @@ export class Apps {
    * @param {{ store: import('./store.mjs').Store, bus: import('./bus.mjs').Bus, threads: import('./threads.mjs').Threads,
    *           sessions: { get: (id: string) => any, pendingIn: (threadId: string) => any[] }, personas: { forSession: (se: any) => any },
    *           assets: { blobs: any, search: (room: string, args: any) => Promise<any>, listText: (room: string) => Promise<any> },
-   *           running: { all: () => any[], turnOf: (sessionId: string) => any },
+   *           running: { all: () => any[], turnOf: (sessionId: string) => any, closing: boolean },
    *           checks: { lint: (sessionId: string, turnId: string|null|undefined, problems: any[]) => unknown },
    *           delivery: { send: (entry: any) => unknown, waiting: (sessionId: string) => any[], takenBy: (sessionId: string, turnId: string) => any[],
    *             deliveredNow: (entries: any[]) => unknown },
@@ -132,12 +133,22 @@ export class Apps {
    * @param {{ files?: AppFile[], held?: boolean }} [given]
    */
   showBlock(sessionId, at, args, given) {
-    return showBlock(this, sessionId, at, args, given);
+    const sendable = () => takenToShow(this, at, args?.block).ok;
+    return diagramsFirst('show_block', args?.block, { ...this.#drawn(at), sendable }, () => showBlock(this, sessionId, at, args, given));
   }
 
   /** update_block: a new revision, an outcome or a withdrawal. @param {string} sessionId @param {{ block: any }} args @param {TurnAt} at @param {any} [given] */
   updateBlock(sessionId, args, at, given) {
-    return updateBlock(this, sessionId, args, at, given);
+    const sendable = () => !invalidUpdate(this, args?.block, given);
+    return diagramsFirst('update_block', args?.block, { ...this.#drawn(at), sendable }, () => updateBlock(this, sessionId, args, at, given));
+  }
+
+  /**
+   * What a block’s diagram check reads (block-diagrams.mjs, #2975): whether Postbox is closing, and, once it has parsed,
+   * whether the call’s turn was stopped, or its background period ended. @param {TurnAt & { period?: any }} at
+   */
+  #drawn(at) {
+    return { closing: () => Boolean(this.running.closing), late: () => stoppedSince(at.turn, at.period) };
   }
 
   /** An answer is read once its event starts a turn (#123). @param {string} threadId @param {any} message */

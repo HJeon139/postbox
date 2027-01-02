@@ -5,8 +5,8 @@
 
 import { createHash } from 'node:crypto';
 import { COLUMN_PX, MIN_TEXT_PX, mermaidBlocks } from '../shared/diagram-lint.mjs';
-import { cutText } from '../shared/text-parts.mjs';
 import { syntaxError } from './diagram-parse.mjs';
+import { lineIn, mermaidSaid } from './diagram-said.mjs';
 import { clipText } from './helpers.mjs';
 import { holdLint, lint } from './lint-delivery.mjs';
 
@@ -38,7 +38,7 @@ export function diagramCheck(checks, threadId, itemId, { src, textPx, width, err
   if (!block) return { ok: true, sent: false };
   const scope = scopeOf(block);
   const problem = failed
-    ? failedProblem(error, scope)
+    ? failedProblem(error, block)
     : {
         code: 'text-too-small',
         message: `In the person’s browser, its text is drawn at ${Math.round(textPx * 10) / 10} px at a width of ${Math.round(width)} px, too small to read. Draw it top to bottom, split it, or shorten its labels.`,
@@ -59,21 +59,18 @@ function scopeOf(block) {
   return { kind: 'diagram', index: block.index, excerpt };
 }
 
-/** Mermaid couldn’t parse or draw the diagram. @param {{ message: string, line?: number | null }} error @param {any} scope */
-function failedProblem(error, scope) {
-  // Mermaid’s message, without its caret line: “Parse error on line 2: … Expecting 'SEMI', got 'ARROW'”.
-  const said = cutText(
-    error.message
-      .split('\n')
-      .filter((l) => l.trim() && !/^[-\s]*\^$/.test(l))
-      .join(' '),
-    400,
-  );
-  const line = Number.isInteger(error.line) && Number(error.line) > 0 ? ` (line ${Math.min(Number(error.line), 9999)})` : '';
+/**
+ * Mermaid couldn’t parse or draw the diagram, whose source is `src`. @param {{ message: string, line?: number | null }} error
+ * @param {{ index: number, src: string }} block
+ */
+function failedProblem(error, block) {
+  const said = mermaidSaid(error);
+  const { n, note } = lineIn(block.src, error);
+  const line = n ? ` (line ${n})` : '';
   return {
     code: 'diagram-error',
-    message: `Mermaid couldn’t draw it, so the person sees an error and its source instead. Mermaid said${line}: “${said}”. Fix the syntax.`,
-    scope,
+    message: `Mermaid couldn’t draw it, so the person sees an error and its source instead. Mermaid said${line}: “${said}”.${note} Fix the syntax.`,
+    scope: scopeOf(block),
   };
 }
 
@@ -107,7 +104,7 @@ export async function syntaxCheck(checks, turn, before) {
       // Postbox may have started closing, or stopped saving, while the parser ran: nothing new is sent or kept then, and
       // the page still reports the diagram when it’s drawn.
       if (!error || checks.running.closing || !checks.store.writable) continue;
-      if (lint(checks, turn.sessionId, turn.id, [failedProblem(error, scopeOf(block))])) rememberDiagrams(checks, turn.sessionId, [block.src]);
+      if (lint(checks, turn.sessionId, turn.id, [failedProblem(error, block)])) rememberDiagrams(checks, turn.sessionId, [block.src]);
     }
   } finally {
     release();

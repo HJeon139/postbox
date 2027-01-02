@@ -29,25 +29,12 @@ import { wokeOf } from './turn-marks.mjs';
  *   data files Postbox read for show_app (#54), or a review’s files with the copies made of them (#780) and those it skipped (#2219); held is set once an item takes them (keptIfShown)
  */
 export function showBlock(apps, sessionId, { turn, period = null, se, threadId, endSegment, tools }, { block }, given = {}) {
-  // An outcome reports what came of an answer (#94). On a new block it would show under whatever the person
-  // answers, even Cancel, so it’s refused here and only taken by update_block once the block is answered.
-  if (block && typeof block === 'object' && Object.hasOwn(block, 'outcome'))
-    return { ok: false, message: OUTCOME_LATER(String(block.id ?? 'this block'), 'The block wasn’t shown.') };
-  // An app’s intent is never why it’s refused (#995): trimmed and cut as show_app does.
-  // A new review’s comments are its agent’s (#1143, #1208): only the person’s answer writes one in their name, and
-  // review_block one in another agent’s.
-  const other = block?.type === 'review' ? otherAuthor(block, se().handle) : null;
-  if (other !== null) return { ok: false, message: otherAuthorText(other, se().handle) };
-  const saidIntent = block?.type === 'app' ? block.intent : undefined;
-  block = withAppIntent(block);
-  const { block: sent, names } = takeRequired(block);
-  const v = validateSent(withoutRecords(sent), { imageOrigins: apps.config.imageOrigins });
+  const taken = takenToShow(apps, { turn, se }, block);
+  if (!taken.ok) return taken.refused;
+  const { saidIntent, names, v } = taken;
+  block = taken.block;
   const list = v.ok && v.block.type === 'review' ? newReviewers(apps, se(), names, turn) : null;
   if (list && 'message' in list) return { ok: false, message: `${list.message} The block wasn’t shown.`, ...(list.wakes ? { wakes: true } : {}) };
-  // An agent’s invalid block is refused outright (#1319): an item would stay as a broken card, and agents retry at
-  // once, often under a new id, so each try left another. Only a block this Postbox can’t read but a newer host’s
-  // catalog took, of a type or version it doesn’t know, still shows its fallback.
-  if (!v.ok && !(turn?.remote && NEWER.has(v.reason))) return { ok: false, message: notShown(v.errors, block) };
   if (v.ok && v.block.type === 'review') v.block = noneOutdated(v.block);
   // App ids are global. Yours already: it’s a new version. Another agent’s: yours gets a fresh id, and
   // theirs (its versions and saved state) is left alone.
@@ -135,6 +122,34 @@ function blockItem(sessionId, se, turn, block, v) {
   return v.ok
     ? { ...by, valid: true, block: v.block, answered: false, ...wokeOf(turn) }
     : { ...by, valid: false, raw: block, errors: v.errors, reason: v.reason, fallback: v.fallback };
+}
+
+/**
+ * What show_block takes of a block as sent, before it looks at the room: the block with an app’s intent trimmed, the
+ * intent as said, who it names to approve it and the catalog’s answer, or why it’s refused. block-diagrams.mjs parses
+ * a block’s diagrams only once it’s taken, so an invalid one gets one refusal, not a second once its diagram is fixed.
+ * @param {import('./app-service.mjs').Apps} apps @param {{ turn: any, se: () => any }} at @param {any} block
+ * @returns {{ ok: false, refused: { ok: false, message: string } } | { ok: true, block: any, saidIntent: unknown, names: any, v: any }}
+ */
+export function takenToShow(apps, { turn, se }, block) {
+  // An outcome reports what came of an answer (#94). On a new block it would show under whatever the person
+  // answers, even Cancel, so it’s refused here and only taken by update_block once the block is answered.
+  if (block && typeof block === 'object' && Object.hasOwn(block, 'outcome'))
+    return { ok: false, refused: { ok: false, message: OUTCOME_LATER(String(block.id ?? 'this block'), 'The block wasn’t shown.') } };
+  // A new review’s comments are its agent’s (#1143, #1208): only the person’s answer writes one in their name, and
+  // review_block one in another agent’s.
+  const other = block?.type === 'review' ? otherAuthor(block, se().handle) : null;
+  if (other !== null) return { ok: false, refused: { ok: false, message: otherAuthorText(other, se().handle) } };
+  // An app’s intent is never why it’s refused (#995): trimmed and cut as show_app does.
+  const saidIntent = block?.type === 'app' ? block.intent : undefined;
+  const shown = withAppIntent(block);
+  const { block: sent, names } = takeRequired(shown);
+  const v = validateSent(withoutRecords(sent), { imageOrigins: apps.config.imageOrigins });
+  // An agent’s invalid block is refused outright (#1319): an item would stay as a broken card, and agents retry at
+  // once, often under a new id, so each try left another. Only a block this Postbox can’t read but a newer host’s
+  // catalog took, of a type or version it doesn’t know, still shows its fallback.
+  if (!v.ok && !(turn?.remote && NEWER.has(v.reason))) return { ok: false, refused: { ok: false, message: notShown(v.errors, shown) } };
+  return { ok: true, block: shown, saidIntent, names, v };
 }
 
 /** Why show_block refused a review with a comment in another name. @param {string} other @param {string} handle */
