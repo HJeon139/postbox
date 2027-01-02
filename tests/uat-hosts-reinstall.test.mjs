@@ -1,4 +1,4 @@
-// #464-b3’s UAT trigger, host-reinstalled (tools/uat/triggers-host.mjs): on a host this run installed, after the
+// #464-b3’s UAT trigger, host-reinstalled (tools/uat/triggers-install.mjs): on a host this run installed, after the
 // tester removed Postbox’s folder there (fault remove-postbox), Postbox installed it again by itself with a new
 // token, once, and a turn then finished there. Built on tests/uat-hosts-facts.mjs’s run.
 

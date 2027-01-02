@@ -2,11 +2,13 @@
 // (thread.mjs) and a side thread’s line (side-line.mjs) both draw them from here, so the choice of buttons is made in
 // one place. A dismissed reply keeps its error readable in a quieter row, with no role="alert", so a screen reader
 // isn’t told about it again on every redraw; so does one its backend refused for quota (#442), and one its provider
-// failed for a while (#1713).
+// failed for a while (#1713). Install this Postbox and reconnect comes first where installFor offers it (#732).
 
-import { api } from './client.mjs';
+import { INSTALL_AND_RECONNECT, offersInstall } from '/shared/install-offer.mjs';
+import { api, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
 import { heldLine } from './held-line.mjs';
+import { confirmInstall } from './hosts-confirm.mjs';
 import { holdStill, slot } from './press-still.mjs';
 import { toast } from './ui.mjs';
 
@@ -65,14 +67,17 @@ export function dismissButton(threadId, itemId, { name, focusAfter }) {
  */
 export function failedCallout(threadId, it, errorText) {
   const held = heldLine(it);
+  const failedInstall = it.remote?.install?.error ? installFailedLine(it.remote.install) : null;
   // A turn Claude Code started itself, for its background work, was asked nothing: Retry has nothing to send (#2188).
   const cli = it.asked?.cli === true;
   const text = [
     ...(held ? [held] : []),
     ...errorText,
+    ...(failedInstall ? [failedInstall] : []),
     ...(cli ? [h('span.dim', ' Claude Code started this turn itself, so there’s nothing to send again.')] : []),
   ];
-  const actions = cli ? cliActions(threadId, it) : failedActions(threadId, it.id, { dismissed: it.dismissed === true });
+  const install = installFor(threadId, it);
+  const actions = cli ? cliActions(threadId, it) : [...(install ? [install] : []), ...failedActions(threadId, it.id, { dismissed: it.dismissed === true })];
   if (it.dismissed)
     return h('div.callout.quiet', h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text, h('span.dim', ' Dismissed.')), ...actions);
   // Out of quota, no alert: the person can’t act on it before the reset, though Retry tries again (#442). Nor for a
@@ -83,6 +88,22 @@ export function failedCallout(threadId, it, errorText) {
     return h('div.callout.quiet', h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text), ...actions);
   return h('div.callout', { role: 'alert' }, h('span.g.g-failed', { 'aria-hidden': 'true' }), h('div.grow', ...text), ...actions);
 }
+
+/**
+ * Install this Postbox and reconnect, on a reply that offers it (shared/install-offer.mjs) whose host is still here: it
+ * opens the install confirm, which installs and then sends the reply’s messages again. Decided by the failure’s kind
+ * the runtime recorded, never by the reply’s words. Null otherwise.
+ * @param {string} threadId @param {any} it
+ */
+function installFor(threadId, it) {
+  if (!offersInstall(it)) return null;
+  const host = S().hosts?.[it.remote.hostId];
+  if (!host) return null;
+  return h('button.btn.sm.send', { type: 'button', onclick: () => confirmInstall(host, { threadId, itemId: it.id }) }, INSTALL_AND_RECONNECT);
+}
+
+/** Why the install from the reply failed, in Postbox’s words for its kind, with its next step. @param {{ error: string, next?: string | null }} install */
+const installFailedLine = (install) => h('span', ` The install didn’t finish: ${install.error}${install.next ? ` ${install.next}` : ''}`);
 
 /**
  * A failed turn Claude Code started itself: Dismiss alone until it’s dismissed, and once it’s gone the keyboard goes to

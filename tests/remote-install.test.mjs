@@ -178,6 +178,12 @@ test('describeInstall names every path it writes on both machines, and the comma
   for (const s of ['~/.postbox-remote/0.10.0/', '~/.postbox-remote/token', '/Users/user/postbox/data/remote-tokens/ho_abc12345', 'SHA-256', 'Node 22'])
     assert.ok(d.text.includes(s), s);
   assert.match(d.text, /^Install Postbox’s host program on host\.example\.com\?/);
+  assert.ok(
+    d.text.endsWith(
+      '\nA turn already running on host.example.com under another Postbox version keeps running there: this version’s daemon relays its tool calls and questions to its conversation, or the turn says why it can’t. Nothing runs as root, and nothing outside ~/.postbox-remote changes on host.example.com.',
+    ),
+    `it says what becomes of a turn already there, then what it never touches: ${d.text}`,
+  );
   const files = bundle({ version: VERSION }).files.length;
   assert.ok(d.text.includes(`Copy ${files} files`), 'the count matches what ships');
   const withNode = describeInstall(withSettings({ nodePath: '/opt/node/bin/node' }), { version: VERSION, dataDir: '/data' });

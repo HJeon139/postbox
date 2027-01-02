@@ -292,7 +292,7 @@ const EXIT = ['wikisearch', 'announcement', 'papersurvey', 'longresearch'];
 const LONGER = {
   codex: 4,
   delivery: 9,
-  remotehosts: 8,
+  remotehosts: 9,
   bigroom: 5,
   'assets-room': 11,
   'assets-host': 4,

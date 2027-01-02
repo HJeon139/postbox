@@ -84,12 +84,13 @@ export async function addHost(kit, destination) {
 }
 
 /**
- * Turns a host’s consent to install this Postbox’s version by itself on (#464), through the page’s own request with
- * its token, as the toggle in the host editor will (#464-b2b). Resolves whether Postbox kept it. @param {any} kit @param {string} id
+ * Turns a host’s consent to install this Postbox’s version by itself on, or off for a phase that installs from a failed
+ * reply (#464, #732), through the page’s own request with its token, as the toggle in the host editor does. Resolves
+ * whether Postbox kept it. @param {any} kit @param {string} id @param {boolean} [on]
  */
-export const keepUpdated = (kit, id) =>
+export const keepUpdated = (kit, id, on = true) =>
   kit.ev(
-    `fetch(${js(`/api/hosts/${encodeURIComponent(id)}/keep-updated`)}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: true }) }).then(async (r) => r.ok && (await r.json()).keepUpdated === true, () => false)`,
+    `fetch(${js(`/api/hosts/${encodeURIComponent(id)}/keep-updated`)}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: ${on} }) }).then(async (r) => r.ok && (await r.json()).keepUpdated === ${on}, () => false)`,
   );
 
 /**

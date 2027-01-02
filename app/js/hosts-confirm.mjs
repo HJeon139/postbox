@@ -24,8 +24,12 @@ const installFailed = (e) =>
     ),
   );
 
-/** The install confirm’s Install, which installs and says how it went. @param {any} host @param {HTMLElement} result @param {() => void} close */
-function installGo(host, result, close) {
+/**
+ * The install confirm’s Install, which installs and says how it went. From a reply that failed because this Postbox
+ * isn’t on the host (#732), it asks the reply’s own route, which installs the same way and then retries the reply.
+ * @param {any} host @param {HTMLElement} result @param {() => void} close @param {Reply | null} reply
+ */
+function installGo(host, result, close, reply) {
   const go = h(
     'button.btn.send',
     {
@@ -35,12 +39,12 @@ function installGo(host, result, close) {
         if (!hold(host.id, go, 'Installing…')) return;
         fill(result);
         try {
-          const r = await api(`/api/hosts/${host.id}/install`, {});
+          const r = await api(reply ? `/api/threads/${reply.threadId}/items/${reply.itemId}/install` : `/api/hosts/${host.id}/install`, {});
           ended(host.id);
           doneWith(go, close);
           toast({
             title: r.installed === false ? `This Postbox was already on ${host.name}` : `Installed Postbox on ${host.name}`,
-            text: 'Postbox connects when an agent’s turn there needs it.',
+            text: afterInstall(reply, r),
           });
         } catch (e) {
           ended(host.id);
@@ -57,8 +61,26 @@ function installGo(host, result, close) {
   return waitForStep(host.id, go);
 }
 
-/** Installing writes on both computers, so it says what it writes, in describeInstall’s words, then installs. @param {any} host */
-export const confirmInstall = async (host) => {
+/**
+ * What the toast says after an install: from a reply, that it was sent again, or why not (its Retry got there first);
+ * the install worked either way. @param {Reply | null} reply @param {any} r  the route’s answer
+ */
+const afterInstall = (reply, r) => {
+  const connects = 'Postbox connects when an agent’s turn there needs it.';
+  if (!reply) return connects;
+  return r.retried === false
+    ? `${r.notRetried ?? 'The reply wasn’t sent again from here.'} ${connects}`
+    : 'Postbox reconnected and sent the failed turn’s messages again.';
+};
+
+/** @typedef {{ threadId: string, itemId: string }} Reply  a failed reply that offers Install this Postbox and reconnect */
+
+/**
+ * Installing writes on both computers, so it says what it writes, in describeInstall’s words, then installs. reply:
+ * the failed reply it was opened from, which is sent again once it’s installed.
+ * @param {any} host @param {Reply | null} [reply]
+ */
+export const confirmInstall = async (host, reply = null) => {
   let about;
   try {
     about = await api(`/api/hosts/${host.id}/install`, undefined, 'GET');
@@ -67,7 +89,7 @@ export const confirmInstall = async (host) => {
     return;
   }
   const result = h('div.ho-install-result', { role: 'alert' });
-  const go = installGo(host, result, () => dlg.close());
+  const go = installGo(host, result, () => dlg.close(), reply);
   const dlg = openDialog({
     title: `Install Postbox on ${host.name}?`,
     role: 'alertdialog',

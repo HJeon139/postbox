@@ -13,9 +13,10 @@ import { stageOlder, tagRepo } from './hosts-stage.mjs';
 
 /**
  * @typedef {{ label: string, destination: string, settings: Record<string, any>, id: string|null, home: string|null,
- *   made: { parent: boolean } | null, stage?: { tag: string, version: string }, keepUpdated?: boolean }} RunHost  made:
+ *   made: { parent: boolean } | null, stage?: { tag: string, version: string }, keepUpdated?: boolean, consentOff?: boolean }} RunHost  made:
  *   the run made its folder there (and ~/postbox-uat too, if parent); stage: the older Postbox staged there
- *   (tools/uat/hosts-stage.mjs); keepUpdated: its consent turned on after the install (consentOn)
+ *   (tools/uat/hosts-stage.mjs); keepUpdated: its consent turned on after the install (consentOn); consentOff: a staged
+ *   host’s consent turned off instead, for the phase that installs from a failed reply (#732)
  * @typedef {{ hosts: RunHost[], placement: Record<string, string>, launcher: string|null, root: string, stamp: string,
  *   log: (line: string) => void, record: any, postbox: any, kit: any, api: (p: string) => Promise<any>, samples: Map<string, any>,
  *   trees: Map<string, Map<string, import('./hosts-ssh.mjs').HostProc>>, cleaning?: Promise<void>, ending?: Promise<void>,
@@ -167,7 +168,7 @@ const SETUP = { addHost, editHost, install, makeRunFolder, stage: stageOlder, ke
  * Stages an older Postbox on a host in place of the run’s Install (#464), with the token in the run’s data folder,
  * then turns the host’s consent to install this Postbox’s version by itself on, through the page’s own request: its
  * first turn still finds only the older version and fails as not installed (host-staged-older), and Postbox installs
- * its own then (host-auto-installed). Says so as the setup’s record: the versions, when, and the consent, never a path
+ * its own then (host-auto-installed). consentOff turns it off instead (turn-install-resumed). Says so as the setup’s record: the versions, when, and the consent, never a path
  * or the destination. @param {HostRun} hr @param {RunHost} h @param {typeof SETUP} ui
  */
 async function stageOn(hr, h, ui) {
@@ -180,11 +181,12 @@ async function stageOn(hr, h, ui) {
   await ui.stage({ root: hr.root, tag, version, data: hr.record.laptopData, label: h.label, host });
   const stagedAt = Date.now();
   hr.log(`${h.label}: staged Postbox ${version} (${tag}) in place of the run’s Install, so its first turn finds that older version.`);
-  if (!(await ui.keepUpdated(hr.kit, host.id)))
-    throw new Error(`${h.label}’s consent to install Postbox by itself wasn’t kept: the page’s request to turn it on failed. See run.log.`);
+  const on = !h.consentOff;
+  if (!(await ui.keepUpdated(hr.kit, host.id, on)))
+    throw new Error(`${h.label}’s consent to install Postbox by itself wasn’t kept: the page’s request to turn it ${on ? 'on' : 'off'} failed. See run.log.`);
   const runVersion = ui.version(hr.root);
-  hr.log(`${h.label}: its consent to install Postbox ${runVersion} by itself is on.`);
-  return { staged: version, stagedAt, runVersion, consent: true };
+  hr.log(`${h.label}: its consent to install Postbox ${runVersion} by itself is ${on ? 'on' : 'off'}.`);
+  return { staged: version, stagedAt, runVersion, consent: on };
 }
 
 /**

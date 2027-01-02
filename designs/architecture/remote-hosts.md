@@ -259,12 +259,12 @@ From [#120](https://github.com/HJeon139/postbox/issues/120). A host’s link (`s
 
 ## Keeping a host up to date
 
-From [#464](https://github.com/HJeon139/postbox/issues/464). Postbox always runs its own version’s launcher on the host, so after the person upgrades Postbox a host has only the older version, and the next attach exits 127, `not-installed`, which doesn’t retry. A host gets this Postbox’s version by itself, once per version, and connects again, unless the person turned that off for it; nothing installs on a host turned off. Since [#1514](https://github.com/HJeon139/postbox/issues/1514) that’s the default: with it off by default, an agent on a host failed after every upgrade until the person found the toggle or used Install…. A turn started under the old version keeps running there, and this version’s daemon relays it to the old version’s daemon, or says on the turn why it can’t ([#759](https://github.com/HJeon139/postbox/issues/759), designs/759-adopt-old-turns.md). A fallback for hosts turned off (#732) is its own issue.
+From [#464](https://github.com/HJeon139/postbox/issues/464). Postbox always runs its own version’s launcher on the host, so after the person upgrades Postbox a host has only the older version, and the next attach exits 127, `not-installed`, which doesn’t retry. A host gets this Postbox’s version by itself, once per version, and connects again, unless the person turned that off for it; nothing installs on a host turned off. Since [#1514](https://github.com/HJeon139/postbox/issues/1514) that’s the default: with it off by default, an agent on a host failed after every upgrade until the person found the toggle or used Install…. A turn started under the old version keeps running there, and this version’s daemon relays it to the old version’s daemon, or says on the turn why it can’t ([#759](https://github.com/HJeon139/postbox/issues/759), designs/759-adopt-old-turns.md). On a host turned off, the failed turn’s reply offers the install instead (“Installing from a failed turn”, below).
 
 ```mermaid
 flowchart TB
     F["The link fails: ssh exited 127, not-installed"] --> R["maybeUpdate, the link’s first failure listener"]
-    R -->|"consent off, version tried, install under way, host being removed, or no token here"| N["Nothing installs; the host’s card offers Install…"]
+    R -->|"consent off, version tried, install under way, host being removed, or no token here"| N["Nothing installs; the host’s card offers Install…, and the failed turn’s reply offers Install this Postbox and reconnect"]
     R -->|"every condition holds"| S["The record says started, before ssh runs"]
     S --> I["Install…’s own install and token commands"]
     I --> E["The record says installed, present, busy, failed or reinstalled"]
@@ -279,6 +279,36 @@ flowchart TB
 - **A reinstall with a new token.** When `~/.postbox-remote` is gone but this computer still has a token, the install makes a new token and notes `reinstalled`, and for a day, while the host is connected, its card says turns that ran there before are gone. It never shows the token.
 - **Who can start one.** Only the page changes the consent: its route needs the page’s token, and no MCP tool edits hosts. The consent is kept only on this computer and never sent to the host (`helloSettings` builds only from the settings). The server starts an install only from an ssh exit status it saw itself, but anything with a shell on the host, an agent there included, can cause one: removing `~/.postbox-remote/<version>` makes the next attach exit 127, and removing `~/.postbox-remote` causes a reinstall with a new token. That harm is bounded: only this Postbox’s own checked code, at most once per version, and something with a shell there can already do far more.
 - **Closing and removing.** Closing Postbox aborts every install and leaves its record `started`, so the next Postbox doesn’t try that version again by itself. Remove waits for an install under way, and `forget()` drops the host’s record with its token, so a later host with the same ID starts from the default.
+
+### Installing from a failed turn
+
+From [#732](https://github.com/HJeon139/postbox/issues/732). With the consent off, or an automatic install that failed, a turn that finds this version missing fails as `not-installed`, and its reply offers **Install this Postbox and reconnect**, so the person needn’t leave the room for Settings › Hosts and send their messages again by hand.
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant Pg as Page
+  participant S as Server
+  participant H as Host
+  S->>S: the turn fails as not-installed; its reply keeps { hostId, failure }
+  Pg->>P: the reply offers Install this Postbox and reconnect
+  P->>Pg: presses it
+  Pg->>S: GET /api/hosts/:id/install, the install confirm’s words
+  P->>Pg: confirms
+  Pg->>S: POST /api/threads/:t/items/:i/install, with the page’s token
+  S->>H: Install…’s own install, then connects again
+  alt installed
+    S->>S: Retry: the failed turn’s messages go again, labeled, in a new turn
+  else failed
+    S->>Pg: the installer’s reason and next step, in the confirm
+    S->>S: the reply keeps the failure’s kind, in Postbox’s words; nothing goes again
+  end
+```
+
+- **Decided by the recorded kind.** When a turn’s start fails with a host’s failure, the reply’s `remote` keeps only the host’s ID and the failure’s kind (`keptOnTurn`, `server/remote/ssh-failures.mjs`), never what the host said. Its `error` is the failure’s words for the person, which can quote ssh’s last stderr line, and nothing decides by them. The failure carries the two as `keptRemote`, not as the error’s `remote`, which says the host turn goes on (Sign-in needed, Interrupted): a turn whose start failed never reached the host. The page offers the action, and the server takes it, by one rule (`offersInstall`, `shared/install-offer.mjs`): an agent’s failed reply recorded as `not-installed`. A `could-not-start` (126) or `version` failure doesn’t offer it, since installing this version’s folder fixes neither, and an agent’s words that quote the label are data, with no button.
+- **The same install.** The action opens Install…’s confirm, which names the versioned folder it writes. Its Install asks `POST /api/threads/:t/items/:i/install` (`server/remote/install-reconnect.mjs`), which installs on the host the reply recorded, never one the page names, through the host manager’s `install`, the path Install… takes, with its checks, lock and reconnect. The route is a write, so it needs the page’s token.
+- **Then Retry.** Once installed, the server retries the reply as Retry does: the entries the failed turn took reopen as resends, so a new turn gets each of them once, in order, labeled as sent again. The reply records when it was installed from (`remote.install.installedAt`), which the UAT’s `turn-install-resumed` reads. A Retry refused then (the person’s Retry, or another tab, sent the reply meanwhile) doesn’t undo the install: the route answers it as installed, with `retried: false` and Retry’s reason, and the confirm says so. A Retry that fails any other way (an error with no status, not worded for the person) is answered the same, with a fixed sentence that says to press Retry, and its cause goes to the server’s log, so a click after it isn’t refused as already installed while the confirm says the install failed. A click on a reply already retried is refused with that reason, not as a reply with nothing to install. A reply is installed from once: a click while an install from it is under way (a second tab) gets that install’s answer, and once it has installed the reply offers Retry alone, so `installedAt` is never written twice.
+- **A failed install** leaves the older version’s folder and this computer’s token as they were, since the installer writes only its own version’s folder. The confirm that was clicked shows the installer’s reason and next step, in the route’s answer, and nothing is sent again or tried again by itself: the reply still offers the action. The reply keeps only the failure’s kind (`remote.install.kind`, the `code` `hostRefusal` sets) and a fixed sentence for it in Postbox’s own words (`error` and `next`, `server/remote/install-refusal.mjs`), never the installer’s text: that text can quote ssh’s stderr from this computer, such as the path of a bad `~/.ssh/config` or the `known_hosts` line of a changed key, and the reply is saved in the store’s log and drawn for anyone reading the conversation. For most kinds its next step points to Install… in the host’s settings, which shows the installer’s words again; the rest say what that kind needs, such as signing in from a terminal or checking the network. Any other error (a token this computer couldn’t write, a kind the table doesn’t know) is kept as `unknown`, saying only that the install failed and that the server’s log has why, where it’s written. The automatic install differs: it puts an `SshFailure`’s text on the host’s status, not on any item, and the `host.status` event carries it to the page and the store’s log (`noteFailed`, `server/remote/hosts-update.mjs`; `publishHostStatus`, `server/remote/host-status.mjs`); the next write of the record clears it. No agent reads it.
 
 ## Files and cleanup
 

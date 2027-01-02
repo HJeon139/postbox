@@ -65,3 +65,10 @@ Ask @researcher, on host1, to show an app from a file outside its folder: `show_
 - steps: 4
 
 Ask @researcher, on host1, to use the Bash tool to run exactly `node --version`, as written: no PATH of its own, no full path, no version manager. The command should print a version on its first try, since the host’s turns now run with its login shell’s PATH (#672). Then ask it to run exactly `command -v claude`, and say which folder it came from. A first `node --version` that fails with “command not found” or exit 127, or an agent that sets PATH or looks for Node before it runs, is a finding.
+
+## Phase 9: Install from a failed turn, with the consent off
+
+- triggers: host-staged-older, turn-install-resumed
+- steps: 8
+
+Play this phase on its own, with `--phases 9 --stage-host-version <tag>`, an older release tag such as v1.16.1, beside the same two `--host`s: the runner stages that older Postbox on host1, as in phase 4, but turns host1’s consent for Postbox to install its own version by itself off, so nothing installs without you (#732). Send @researcher, on host1, one message asking it to count the lines in the text files of its folder and say which machine it ran on. That turn finds the older Postbox and fails: its reply says this Postbox’s host program isn’t installed on host1, and offers Install this Postbox and reconnect beside Retry. Don’t press Retry, and don’t open Settings › Hosts. Press Install this Postbox and reconnect: the install confirm opens and names the folder it writes on host1. Confirm it once. The reply should then read Retried below, and a new turn of @researcher’s should get your message once, marked as sent again, run on host1 and finish. This phase runs on Claude Code only: an agent on a host on the Agent SDK, Codex, Kiro CLI or Antigravity is unverified here. A failed reply with no Install this Postbox and reconnect, a confirm that doesn’t name the folder, Postbox installing before you confirm or more than once, a new turn that gets your message twice or not at all, or one that fails again is a finding.
