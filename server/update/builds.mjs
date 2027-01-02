@@ -3,7 +3,7 @@
 // which code runs, so it’s refused when it’s a link, or when another account owns it or can write to it.
 
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { buildInfo } from '../build-info.mjs';
@@ -32,6 +32,12 @@ export function isBuild(builds, folder) {
   return Boolean(statOf(folder)?.isDirectory()) && ['package.json', join('bin', 'postbox.mjs')].every((file) => existsSync(join(folder, file)));
 }
 
+/** Marks the build that runs as used now, so it isn’t cleared as an old one. The installed copy isn’t a build. @param {string} builds @param {string} root */
+export function markUsed(builds, root) {
+  const folder = join(builds, basename(root));
+  if (isBuild(builds, folder) && realpathSync(folder) === realpathSync(root)) utimesSync(folder, new Date(), new Date());
+}
+
 /**
  * The installed copy, as a record names it: its real path, its version and its commit.
  * @typedef {{ root: string, version: string, commit: string | null }} Installed
@@ -44,7 +50,7 @@ export const installedCopy = (root) => ({ root: realpathSync(root), ...buildInfo
 export const recordOf = (builds, { root }) => join(builds, `${createHash('sha256').update(root).digest('hex').slice(0, 16)}.json`);
 
 /** Whether a clone’s files are the ones its commit has. An installed package isn’t a clone. @param {string} root */
-async function unchanged(root) {
+export async function unchanged(root) {
   if (!existsSync(join(root, '.git'))) return true;
   const { code, stdout } = await runGit(root, ['status', '--porcelain', '--untracked-files=no']);
   return code === 0 && stdout === '';

@@ -56,6 +56,7 @@ const PLACED = {
   'turn-run.mjs': 1, // a microtask: a host turn attached again while its run clock holds the agent is stopped as its adapter follows it; Stop is allowed while closed
   'finish-command.mjs': 1, // postbox --finish looks whether the other process is gone: its own process, no store (#2898)
   'update/channel.mjs': 1, // one turn of the loop to hear that the starter is gone, before the store is opened (#2964)
+  'update/download.mjs': 1, // the time limit of a file asked of GitHub (#2964): a connection, no store
   'update/starter.mjs': 2, // how long a new build has to get ready, and the wait for the last starter to be gone: its own process, no store (#2964)
   'finish-turns.mjs': 1, // looks whether the turns under way have ended, before Postbox closes: no store write (#2898)
   'http-server.mjs': 2, // a request body must keep moving from its arrival until it has all arrived (#2022), and as Postbox quits, an answer nobody reads is cut off (#2219): each closes connections, no store
