@@ -1,7 +1,7 @@
 // What the person has said, kept in front of every agent in every turn (designs/architecture/walk-away-uat.md, “What
 // agents are told”). The person’s messages that started the turn aren’t given twice.
 
-import { markedItemsOf } from '../shared/marked-items.mjs';
+import { markedBelow, markedItemsOf } from '../shared/marked-items.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
 import { KEPT_CHARS, KEPT_HEADING, keptFor, keptText } from './standing-kept.mjs';
 
@@ -69,6 +69,19 @@ const answered = (rt, here, it) =>
 const MOST = Math.ceil((WHOLE_CHARS + LINES_CHARS) / 20);
 
 /**
+ * How many of a thread’s messages of the person older than the newest MOST the kept part gives: given there, they
+ * aren’t left out. Reads the newest MOST of one index, and the kept index, which holds 12 or so. @param {readonly any[]} items
+ * @param {Set<string>} given  the kept part’s ids
+ */
+function keptBefore(items, given) {
+  const window = markedBelow(items, 'said', items.length, 0, MOST);
+  if (!window.more) return 0;
+  const from = /** @type {number} */ (window.at.at(-1));
+  // A kept message is one of the said: the reader keeps only what the person said or answered.
+  return markedBelow(items, 'kept', from, 0, Infinity).at.filter((p) => items[p].kind === 'user' && given.has(items[p].id)).length;
+}
+
+/**
  * The person’s messages where the turn runs, its conversation’s before a topic thread’s own. It reads only the newest of
  * an index of them, so its cost doesn’t grow with the room. @param {any} rt @param {any} turn @returns {Asked}
  */
@@ -81,8 +94,9 @@ export function askedFor(rt, turn) {
   const inKept = new Set(kept.map((k) => k.id));
   let left = 0;
   const said = lineage.map((/** @type {string} */ id) => {
-    const here = markedItemsOf(rt.store.items(id), 'said');
-    left += Math.max(0, here.length - MOST);
+    const items = rt.store.items(id);
+    const here = markedItemsOf(items, 'said');
+    left += Math.max(0, here.length - MOST) - keptBefore(items, inKept);
     return here.slice(-MOST);
   });
   const list = said

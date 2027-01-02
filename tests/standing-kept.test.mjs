@@ -98,3 +98,12 @@ test('in a topic thread with more than 4 of its own kept, a turn carries 4 of th
   );
   assert.equal(ids.filter((id) => id.startsWith('it_c')).length, 8, 'and 8 of the conversation’s');
 });
+
+test('the count of earlier messages leaves out kept ones older than the list’s window: each is given once, so counted once', () => {
+  // 250 of the person’s messages: 3 kept among the oldest, past the newest 200 the list reads, and 1 kept among the newest.
+  const conv = Array.from({ length: 250 }, (_, i) => said(`it_${i}`, [5, 17, 30, 240].includes(i) ? 'request' : undefined));
+  const text = askedText(askedFor(room(conv), turn()));
+  const earlier = Number(/^(\d+) earlier ones aren’t listed/m.exec(text)?.[1]);
+  assert.deepEqual(keptIds(text), ['it_5', 'it_17', 'it_30', 'it_240']);
+  assert.equal(earlier + keptIds(text).length + newestIds(text).length, 250, 'kept, listed or counted, each once');
+});
