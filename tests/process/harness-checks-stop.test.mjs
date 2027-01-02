@@ -46,7 +46,7 @@ async function startChecks() {
   writeFileSync(join(dir, 'claude'), CLI);
   chmodSync(join(dir, 'claude'), 0o755);
   mkdirSync(temp, { recursive: true });
-  return spawn(process.execPath, ['tools/harness-checks.mjs', 'claude-code', '--checks', 'answers', '--port', String(await freePort())], {
+  return spawn(process.execPath, ['tools/harness-checks.mjs', 'claude-code', '--checks', 'answers', '--model', 'haiku', '--port', String(await freePort())], {
     cwd: ROOT,
     detached: true,
     stdio: 'ignore',

@@ -1,6 +1,6 @@
 # Model tiers: an agent runs its harness’s newest model of a tier
 
-Part of [the architecture](../architecture.md). **Status: approved, 2 January 2027** ([#2980](https://github.com/HJeon139/postbox/issues/2980)). Parts 1 to 3 of “Order of work” are built; the tools and the lint aren’t yet.
+Part of [the architecture](../architecture.md). **Status: approved, 2 January 2027** ([#2980](https://github.com/HJeon139/postbox/issues/2980)). All of “Order of work” is built.
 
 **Why.** Postbox starts agents on a model ID written in its code and saves it as if the person had chosen it, so an agent stays on that version for good. The owner ruled on 17 December 2026 that no model ID is written into the code, and on 2 January 2027 asked that every harness be asked for its newest model by tier.
 

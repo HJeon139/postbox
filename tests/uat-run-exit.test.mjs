@@ -126,7 +126,7 @@ test('a run that throws exits 1, says why, and records 1; a recheck, with no fol
 
 test('the runner settles main() through exitWhenSettled with the folder it planned', () => {
   const runner = readFileSync(new URL('../tools/uat-run.mjs', import.meta.url), 'utf8');
-  assert.match(runner, /Promise\.resolve\(\)\.then\(\(\) => main\(\(plan = planRun\(\)\)\)\)/, 'a plan that throws fails as a run does');
+  assert.match(runner, /const start = async \(\) => \{\s*if \(!opt\.recheck\) plan = planRun\(\);/, 'a plan that throws fails as a run does');
   assert.match(runner, /exitWhenSettled\(run, \(\) => plan\?\.dir \?\? null\)/);
   assert.match(runner, /stepHolds\(\{ goals, log, timeline \}\)/, 'and gives stepHolds the run’s timeline');
   assert.match(runner, /holdFor\(a, \{[^}]*\bjobs: runningJobs\(facts\.state, facts\.threads\)/, 'and each hold the jobs still running (#2760)');

@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { modelFor } from './harness-model.mjs';
 import { agreement, arenaPairs, calibrationPage, judgeIntoKey, shownBefore, twinPairs } from './uat/calibration.mjs';
 import { pictureOfRun } from './uat/pairs-backfill.mjs';
 import { runsRoot } from './uat/runs.mjs';
@@ -20,7 +21,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SCENARIOS = join(ROOT, 'tests', 'uat', 'e2e', 'scenarios');
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
-  options: { out: { type: 'string' }, pairs: { type: 'string', default: '20' }, 'judge-model': { type: 'string', default: 'claude-sonnet-5-5' } },
+  options: { out: { type: 'string' }, pairs: { type: 'string', default: '20' }, 'judge-model': { type: 'string', default: 'medium' } },
 });
 const [command, ...args] = positionals;
 const pct = (x) => (x === null ? '–' : `${Math.round(x * 100)}%`);
@@ -77,13 +78,16 @@ async function build({ person }) {
     judge: null,
     cost: 0,
   }));
+  const model = await modelFor('claude-code', opt['judge-model']);
   const { spent, failed } = await judgeIntoKey(key, `${out}-key.json`, ({ n }) => {
     const s = shown[n - 1];
-    return judgePair({ persona: s.persona, question: s.question, sides: s.sides, model: opt['judge-model'], ask: askOnce });
+    return judgePair({ persona: s.persona, question: s.question, sides: s.sides, model, ask: askOnce });
   });
   const where = person ? join(out, 'index.html') : out;
   const noPick = failed ? ` The judge gave no pick on ${failed}; the key says why.` : '';
-  console.log(`${key.length} pairs in ${where}; the key, with the judge’s picks, is in ${out}-key.json. Spent $${spent.toFixed(2)}.${noPick}`);
+  console.log(
+    `${key.length} pairs in ${where}; the key, with the judge’s picks, is in ${out}-key.json. The judge ran on ${model} and spent $${spent.toFixed(2)}.${noPick}`,
+  );
 }
 
 async function main() {
