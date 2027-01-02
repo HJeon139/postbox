@@ -36,8 +36,9 @@ const TYPED_FIELDS = new Set(['text', 'longtext']);
 
 /**
  * The words of an item that the person typed, the only ones a keep’s sentence or a drop’s quote may come from: a
- * message’s text, and of an answer to a block only its review comments, a choice’s other and a form’s text fields. The
- * rest of an answer’s line (“Dismissed:”, a block’s title, a chosen option’s label) is the agent’s words.
+ * message’s text, and of an answer to a block only its review comments, a choice’s other and a form’s text fields the
+ * person changed from their default. The rest of an answer’s line (“Dismissed:”, a block’s title, a chosen option’s
+ * label, a field’s default) is the agent’s words.
  * @param {any} it @param {any} block  the block item it answers, if any @returns {string}
  */
 export function typedOf(it, block) {
@@ -48,10 +49,12 @@ export function typedOf(it, block) {
   const fields =
     block?.block?.type === 'form' && Array.isArray(block.block.fields)
       ? block.block.fields
-          .filter((/** @type {any} */ f) => TYPED_FIELDS.has(f?.kind) && Object.hasOwn(values, f.id))
+          .filter((/** @type {any} */ f) => TYPED_FIELDS.has(f?.kind) && Object.hasOwn(values, f.id) && values[f.id] !== f.default)
           .map((/** @type {any} */ f) => values[f.id])
       : [];
-  return [...comments, values.other, ...fields].filter((s) => typeof s === 'string' && s.trim()).join('\n\n');
+  // “other” is a choice’s own box; in a form it’s only a field’s id, whose value the fields above already judge.
+  const other = block?.block?.type === 'choice' ? values.other : undefined;
+  return [...comments, other, ...fields].filter((s) => typeof s === 'string' && s.trim()).join('\n\n');
 }
 
 /** @typedef {{ it: any, p: number, typed: string }} Placed  an item, at its position in the thread, and what the person typed in it (typedOf) */
