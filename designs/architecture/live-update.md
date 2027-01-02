@@ -63,7 +63,7 @@ A message sent then shows in the room at once, and its agent’s queue button co
 
 ## The button beside the version
 
-**Status:** proposed, 2 January 2027 ([#2964](https://github.com/HJeon139/postbox/issues/2964)). Built: the check of a release (`server/update/signed-statement.mjs`), the starter with going back (`server/update/starter.mjs`), and looking for, getting and unpacking a release (`server/update/updates.mjs`). The button isn’t. Nor is the signing: the owner’s answer on signing in the public log is “Not yet”, so no release can be found. The integrator reviews each part as a security change, since it installs and runs code from the network.
+**Status:** proposed, 2 January 2027 ([#2964](https://github.com/HJeon139/postbox/issues/2964)). Built: the check of a release (`server/update/signed-statement.mjs`), the starter with going back (`server/update/starter.mjs`), looking for, getting and unpacking a release (`server/update/updates.mjs`), and the button (`app/js/update-button.mjs`). Nobody sees the button yet, because nothing is signed: the owner’s answer on signing in the public log is “Not yet”, so no release can be found. The integrator reviews each part as a security change, since it installs and runs code from the network.
 
 **Decision.** When GitHub has a newer release, a button with an arrow and “v5.93.0” comes beside the version. A click opens a card over the sidebar’s foot, which says who the update touches. Once the person presses Upgrade, Postbox moves there on the same data folder, port and flags. Nothing updates without that, and there is no setting for it.
 
