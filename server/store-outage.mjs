@@ -2,9 +2,10 @@
 // stop in memory, none starts, and what waited runs only once Retry has reopened writes.
 
 import { toolsDownLost } from './adapters/tools-down.mjs';
+import { startsOver } from './conversation-ids.mjs';
 import { stopIdleProcess } from './live-stop.mjs';
 import { settledNeed } from './restart-sweep.mjs';
-import { picturesBack, picturesForgotten, startsOver } from './review-picture-record.mjs';
+import { picturesBack, picturesForgotten } from './review-picture-record.mjs';
 import { picturesSettled } from './review-picture-settle.mjs';
 import { rearmWakes } from './scheduled-wakes.mjs';
 import { recordStopped } from './stop-record.mjs';
