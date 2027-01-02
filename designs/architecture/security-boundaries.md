@@ -95,6 +95,10 @@ A live sprint or CI board from the team’s own files is the second case.
 
 **Revisit when** an app needs to write to another system without a turn, or to call an authenticated API: neither should mean the person’s browser cookies.
 
+## Which build runs
+
+**Decision.** `postbox` and `npm start` run the installed copy, or a build in `~/.postbox-builds/` that an update moved it to (`server/update/builds.mjs`, [#2964](https://github.com/HJeon139/postbox/issues/2964)). That folder decides which code runs as the person, so it’s refused when it’s a link, when another account owns it, or when one can write to it, and the installed copy runs instead. Only a folder right in it counts as a build, whoever asks: the running build, the record there, or the copy of the store in a data folder. Any process that runs as the person can still write to it, as it can to the installed copy ([live-update.md](live-update.md), “Unpacking”). The running build asks for another over a channel its agents’ processes don’t inherit (“The starter”). Nothing installs a build there yet.
+
 ## What an app reads from disk
 
 **Planned** (decided 21 November 2026, [#1604](https://github.com/HJeon139/postbox/issues/1604); not built, and [#1610](https://github.com/HJeon139/postbox/issues/1610) builds it). Today an app gets a file only when its agent attaches it to a version (`postbox.file`, #54), so a file that changes, a job’s log or a metrics file a training run rewrites, needs a new version each time. A new host tool, `fs.read`, will give an app a file’s text or a folder’s entries, read on the agent’s machine, read only, under the same grant as `net.fetch`:

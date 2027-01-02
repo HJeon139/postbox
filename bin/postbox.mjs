@@ -11,6 +11,8 @@ import { finishOther, takesFinish } from '../server/finish-command.mjs';
 import { finishTurns, underWay } from '../server/finish-turns.mjs';
 import { dataFolder, lockData, moveData, postboxHome } from '../server/home.mjs';
 import { readHosted } from '../server/hosted-settings.mjs';
+import { settleAlone } from '../server/update/before-update.mjs';
+import { underStarter } from '../server/update/channel.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -87,16 +89,10 @@ async function finish(dataDir, within = '30') {
   return 2;
 }
 
-/**
- * Reads the flags and runs: prints help or the version, moves a clone’s data when asked, or starts Postbox and stops
- * it on Ctrl-C.
- * @param {string[]} argv  the flags, without node and the script
- * @param {typeof import('../server/index.mjs').start} start  passed in: server/index.mjs runs this while it’s still loading
- */
-export async function main(argv, start) {
-  let values;
+/** Reads the flags, or says what’s wrong with them and exits. @param {string[]} argv */
+function flagsIn(argv) {
   try {
-    ({ values } = parseArgs({
+    const { values } = parseArgs({
       args: argv,
       options: {
         port: { type: 'string' },
@@ -107,14 +103,46 @@ export async function main(argv, start) {
         within: { type: 'string' },
         'move-data': { type: 'boolean' },
         hosted: { type: 'string' },
+        started: { type: 'boolean' }, // from Postbox’s own starter (server/update/channel.mjs), so it isn’t in the help
         version: { type: 'boolean', short: 'v' },
         help: { type: 'boolean', short: 'h' },
       },
-    }));
+    });
+    return values;
   } catch (e) {
     console.error(`${e.message}\n\n${HELP}`);
     process.exit(2);
   }
+}
+
+/** Says where a clone’s conversations are, when Postbox still keeps them in the clone. @param {string} from  dataFolder()’s */
+function saysWhere(from) {
+  if (from === 'clone')
+    console.log(
+      `This clone’s data/ folder has your conversations, so Postbox keeps using it. Postbox now keeps its data in ${postboxHome()}: to move it there, stop Postbox and run \`npm start -- --move-data\`.`,
+    );
+}
+
+/**
+ * Runs Postbox under a starter, which can start another build in its place (designs/architecture/live-update.md, “The
+ * starter”). Every other use of the command, and \`node server/index.mjs\`, is one process.
+ * @param {ReturnType<typeof flagsIn>} values
+ */
+async function underOwnStarter(values) {
+  const { dataDir, from } = dataFolder({ data: values.data, root: ROOT });
+  const { runStarter } = await import('../server/update/starter.mjs');
+  const flags = [...(values.port === undefined ? [] : [`--port=${values.port}`]), ...(values.demo ? ['--demo'] : [])];
+  return runStarter({ root: ROOT, dataDir, flags, fresh: values.fresh, running: () => saysWhere(from) });
+}
+
+/**
+ * Reads the flags and runs: prints help or the version, moves a clone’s data when asked, or starts Postbox and stops
+ * it on Ctrl-C.
+ * @param {string[]} argv  the flags, without node and the script
+ * @param {typeof import('../server/index.mjs').start} start  passed in: server/index.mjs runs this while it’s still loading
+ */
+export async function main(argv, start) {
+  const values = flagsIn(argv);
   if (values.help) return console.log(HELP);
   if (values.version) return console.log(buildInfo({ root: ROOT }).version);
   if (values['move-data']) {
@@ -144,38 +172,46 @@ export async function main(argv, start) {
     process.exit(2);
   }
   const { dataDir, from } = dataFolder({ data: values.data, root: ROOT });
-  let release;
+  let starter;
   try {
-    release = lockData(dataDir);
+    if (values.started) starter = underStarter();
+    process.on('exit', lockData(dataDir));
+    if (starter) await starter.stillThere();
+    else settleAlone(dataDir); // a starter has settled it
   } catch (e) {
     console.error(e.message);
     process.exit(1);
   }
-  process.on('exit', release);
   // A promise nothing awaited that rejects, such as an async timer callback’s, is logged with its stack, and Postbox
   // keeps running (#510). Node’s default exits, which stopped every conversation for one failed callback, as a persona
   // delete’s purge did in PR #496. An uncaught exception still exits, as Node advises, with its stack on stderr.
   process.on('unhandledRejection', (e) =>
     console.error(`Postbox kept running after an error nothing handled. Please report it, with this:\n${e instanceof Error ? e.stack : String(e)}`),
   );
-  const app = await start({ port, dataDir, fresh: values.fresh, demo: values.demo, ...hosted }).catch((e) => {
+  const app = await start({ port, dataDir, fresh: values.fresh, demo: values.demo, ready: starter?.ready, ...hosted }).catch((e) => {
     // A folder a newer Postbox wrote (#683), or that can’t say this one did (#2217): what to do is the whole message, with no stack.
     if (e?.code !== 'NEWER_FORMAT' && e?.code !== 'FORMAT_NOT_RECORDED') throw e;
     console.error(e.message);
     process.exit(1);
   });
-  if (from === 'clone')
-    console.log(
-      `This clone’s data/ folder has your conversations, so Postbox keeps using it. Postbox now keeps its data in ${postboxHome()}: to move it there, stop Postbox and run \`npm start -- --move-data\`.`,
-    );
+  saysWhere(from);
   const bye = closesOnce(app);
   process.on('SIGINT', bye);
   process.on('SIGTERM', bye);
+  if (starter) process.on('SIGHUP', bye); // a closed terminal, which the starter passes on
+  starter?.lost(bye);
   await takesFinish(dataDir, finishesFirst(app, bye));
 }
 
 // Run as the command. npm links it from its bin folder, so compare real paths.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { start } = await import('../server/index.mjs');
-  await main(process.argv.slice(2), start);
+  const argv = process.argv.slice(2);
+  const values = flagsIn(argv);
+  // A debugger attaches to the process it was given, so that one has to be Postbox itself.
+  const debugged = process.execArgv.some((a) => a.startsWith('--inspect'));
+  const alone = debugged || values.started || values.hosted !== undefined || values.finish || values['move-data'] || values.version || values.help;
+  if (alone) {
+    const { start } = await import('../server/index.mjs');
+    await main(argv, start);
+  } else process.exit(await underOwnStarter(values));
 }
