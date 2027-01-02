@@ -85,15 +85,19 @@ test('until the starter says go, no agent starts, no message is given and nothin
   }
 });
 
-test('the command starts Postbox under its starter, and Ctrl-C closes both', async () => {
-  const c = await command('bin/postbox.mjs');
-  await until(async () => (await running(c.port)) === version, c.out());
-  assert.notEqual(Number(readFileSync(join(c.data, 'postbox.lock'), 'utf8')), c.child.pid, 'the build holds the folder, not the starter');
-  c.child.kill('SIGINT');
-  assert.deepEqual(await c.ended, { code: 0, signal: null }, c.out());
-  assert.equal(await running(c.port), null);
-  assert.equal(existsSync(join(c.data, 'postbox.lock')), false);
-});
+for (const [what, signal] of /** @type {const} */ ([
+  ['Ctrl-C', 'SIGINT'],
+  ['a closed terminal', 'SIGHUP'],
+]))
+  test(`the command starts Postbox under its starter, and ${what} closes both`, async () => {
+    const c = await command('bin/postbox.mjs');
+    await until(async () => (await running(c.port)) === version, c.out());
+    assert.notEqual(Number(readFileSync(join(c.data, 'postbox.lock'), 'utf8')), c.child.pid, 'the build holds the folder, not the starter');
+    c.child.kill(signal);
+    assert.deepEqual(await c.ended, { code: 0, signal: null }, c.out());
+    assert.equal(await running(c.port), null);
+    for (const lock of ['postbox.lock', 'store.lock']) assert.equal(existsSync(join(c.data, lock)), false, lock);
+  });
 
 test('Postbox closes when its starter is killed', async () => {
   const c = await command('bin/postbox.mjs');

@@ -198,6 +198,7 @@ export async function main(argv, start) {
   const bye = closesOnce(app);
   process.on('SIGINT', bye);
   process.on('SIGTERM', bye);
+  if (starter) process.on('SIGHUP', bye); // a closed terminal, which the starter passes on
   starter?.lost(bye);
   await takesFinish(dataDir, finishesFirst(app, bye));
 }
