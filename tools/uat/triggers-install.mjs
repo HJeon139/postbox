@@ -1,10 +1,11 @@
 // The install triggers of a host-mode run (tools/uat/triggers-host.mjs has the rest): an older Postbox staged on a
-// host, and Postbox installing its own version there by itself, or again after its folder was removed (#464). They
+// host, and Postbox installing its own version there by itself, or again after its folder was removed (#464), or the
+// person installing it from a reply whose turn failed there as not installed (#732). They
 // read what the run recorded (tools/uat/remote-facts.mjs) and the install tries in the host’s statuses
 // (tools/uat/host-installs.mjs).
 
 import { triesOf, triesWith } from './host-installs.mjs';
-import { agentTurns, hostIdOf, remoteTurns } from './remote-facts.mjs';
+import { agentTurns, hostIdOf, itemsUnderTest, remoteTurns } from './remote-facts.mjs';
 
 const hostRun = (f) => Boolean(f.hosts?.hosts?.length);
 
@@ -110,6 +111,37 @@ function reinstalled(f) {
     });
 }
 
+/** A reply that failed as not installed on the host, installed from once it was confirmed. @param {any} it @param {string} id */
+const installedFrom = (it, id) =>
+  it.kind === 'agent' && it.remote?.hostId === id && it.remote.failure === 'not-installed' && Number.isFinite(it.remote.install?.installedAt);
+
+/**
+ * #732: on a host staged with an older Postbox and the consent off, an agent’s turn failed as not installed, the
+ * tester installed from its reply once (server/remote/install-reconnect.mjs records when), and the turn that sent its
+ * messages again finished there. @param {any} f
+ */
+function installResumed(f) {
+  const recs = remoteTurns(f);
+  return (f.hosts?.setup ?? [])
+    .filter((x) => x.staged && x.consent === false)
+    .flatMap((x) => {
+      const id = hostIdOf(f, x.label);
+      const replies = itemsUnderTest(f).filter((it) => installedFrom(it, id));
+      // One confirm: a second install from a reply is a finding, not this.
+      if (replies.length !== 1 || replies[0].status !== 'retried') return [];
+      const it = replies[0];
+      const at = it.remote.install.installedAt;
+      const t = agentTurns(f).find((t) => t.handle === it.handle && t.status === 'done' && (t.at ?? 0) > at && recs.get(t.turnId)?.hostId === id);
+      if (!t) return [];
+      return [
+        {
+          at: t.at,
+          evidence: `${x.label}, staged with Postbox ${x.staged} and its consent off: @${it.handle}’s turn failed as not installed, you installed this run’s version from its reply, and the turn that sent it again finished there.`,
+        },
+      ];
+    });
+}
+
 /** @type {Record<string, { issue: number, says: string, recorded: (f: any) => boolean, run: (f: any) => { at: number|null, evidence: string }[] }>} */
 export const INSTALL_TRIGGERS = {
   'host-staged-older': {
@@ -135,5 +167,11 @@ export const INSTALL_TRIGGERS = {
     says: 'the first turn on a host with an older Postbox waited while Postbox installed its own version there, then finished',
     recorded: hostRun,
     run: waitedForInstall,
+  },
+  'turn-install-resumed': {
+    issue: 732,
+    says: 'a turn on a host with an older Postbox and the consent off failed as not installed, and after one Install this Postbox and reconnect its messages went again in a turn that finished there',
+    recorded: hostRun,
+    run: installResumed,
   },
 };

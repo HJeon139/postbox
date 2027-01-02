@@ -33,6 +33,8 @@ const repo = (tags = { 'v1.16.1': '1.16.1', 'v1.17.0': '1.17.0' }) => {
   };
 };
 const twoHosts = { host: [DEST, 'host-b.example.com'] };
+/** How many of a scenario’s phases play without an older Postbox staged: those that don’t name host-staged-older. @param {any} s */
+const unstaged = (s) => s.phases.filter((/** @type {any} */ p) => !(p.triggers ?? []).includes('host-staged-older')).length;
 const trigger = HOST_TRIGGERS['host-staged-older'];
 
 test('#464 --stage-host-version takes a tag here at another version, and stages it on host1 only', () => {
@@ -75,11 +77,11 @@ test('#464 a staged run plays only the phase that names host-staged-older, and a
   assert.doesNotThrow(() => hostMode(twoHosts, 'remotehosts', selectPhases(remotehosts(), [1, 2, 3]), repo()));
 });
 
-test('#464 a plain run that names no phases plays every phase but the staged one, as before phase 4 existed', () => {
+test('#464 a plain run that names no phases plays every phase but the staged ones, as before phase 4 existed', () => {
   const { scenario } = hostMode(twoHosts, 'remotehosts', remotehosts(), repo());
   const titles = scenario.phases.map((p) => p.title);
-  assert.equal(titles.length, remotehosts().phases.length - 1);
-  assert.ok(!titles.some((t) => t.startsWith('Phase 4')), 'the staged phase is left out');
+  assert.equal(titles.length, unstaged(remotehosts()));
+  assert.ok(!titles.some((t) => t.startsWith('Phase 4') || t.startsWith('Phase 9')), 'the staged phases (4, and #732’s 9) are left out');
 });
 
 test('#464 the checkout’s tags: a tag that isn’t a commit here has no version, and one that is reads its package.json', () => {
@@ -258,13 +260,13 @@ test('#464 host-staged-older stays silent without a staging, or when this run’
 test('#464 --phase only says where to start, so a plain run with it still leaves the staged phase out', () => {
   const { scenario } = hostMode({ ...twoHosts, phase: '2' }, 'remotehosts', remotehosts(), repo());
   assert.ok(!scenario.phases.some((p) => p.title.startsWith('Phase 4')));
-  assert.equal(scenario.phases.length, remotehosts().phases.length - 1);
+  assert.equal(scenario.phases.length, unstaged(remotehosts()));
 });
 
 test('#464 a recheck of a plain host run leaves the staged phase out, as the run did', () => {
   const all = remotehosts();
   const plain = { setup: [{ label: 'host1' }] };
-  assert.equal(asPlayed(all, plain, null).phases.length, all.phases.length - 1);
+  assert.equal(asPlayed(all, plain, null).phases.length, unstaged(all));
   assert.equal(asPlayed(all, { setup: [{ label: 'host1', staged: '1.16.1' }] }, null).phases.length, all.phases.length, 'a staged run is read whole');
   assert.equal(asPlayed(all, plain, [1, 2, 3, 4]).phases.length, 4, 'recorded --phases are read as recorded');
   assert.deepEqual(

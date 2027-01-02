@@ -189,7 +189,7 @@ export const HOST_TRIGGERS = {
     recorded: hostRun,
     run: (f) => (hostRun(f) ? expiredNoNeed(f) : []),
   },
-  // An older Postbox staged on a host, and Postbox installing its own version there (#464).
+  // An older Postbox staged on a host, Postbox installing its own version there (#464), or the person from a reply (#732).
   ...INSTALL_TRIGGERS,
   // A hand-off between machines while a wake card waits (tests/uat/e2e/scenarios/hostwakes.md).
   ...HOSTWAKE_TRIGGERS,

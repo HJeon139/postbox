@@ -40,7 +40,7 @@ test('#672 remotehosts’ phase 8 asks for exactly node --version on host1, and 
   const { readFileSync } = await import('node:fs');
   const { parseScenario } = await import('../tools/uat/scenario.mjs');
   const scenario = parseScenario(readFileSync(new URL('uat/e2e/scenarios/remotehosts.md', import.meta.url), 'utf8'));
-  const phase = scenario.phases.at(-1);
+  const phase = scenario.phases.find((p) => p.title.startsWith('Phase 8'));
   assert.deepEqual(phase.triggers, ['host-node-found']);
   assert.match(phase.text, /run exactly `node --version`/);
 });
