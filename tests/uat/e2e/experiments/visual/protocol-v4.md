@@ -1,6 +1,6 @@
 # Visual protocol 4: see, look and show
 
-Drafted on 1 January 2027, and corrected that day after the UAT session’s review. Not run, and no paid run is approved yet. The cases, rules and sizes here are fixed before any run. Protocols 1 to 3 are on [#2529](https://github.com/HJeon139/postbox/pull/2529): they tested checks that read a finished reply, and didn’t show that such checks get agents to show their work.
+Drafted on 1 January 2027, and corrected that day after the UAT session’s review. The owner approved up to 49 paid runs that day, stopping at 3% of any vendor’s week. None has run yet. The cases, rules and sizes here are fixed before any run. Protocols 1 to 3 are on [#2529](https://github.com/HJeon139/postbox/pull/2529): they tested checks that read a finished reply, and didn’t show that such checks get agents to show their work.
 
 ## The problem, in three gaps
 
