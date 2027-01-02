@@ -45,7 +45,7 @@ On 13 November 2026:
 |---|---|---|
 | Agents work without the person | The person’s message started 103 of 1,240 turns; another agent started 745 | Principle 8 |
 | The person decides through blocks | 251 turns began with the person’s answer to a block | Principle 1 |
-| A reply doesn’t wake its waker, except when it @-mentions no one | 21 turns were a short acknowledgment with no work; since #1518 a reply that names no one goes back, every time since #1523, and an agent ends the exchange with a reaction instead of an acknowledgment, or with its second reply in a row to the same agent that only writes (#1591) | [#372](https://github.com/HJeon139/postbox/issues/372), [#1518](https://github.com/HJeon139/postbox/issues/1518), [#1523](https://github.com/HJeon139/postbox/issues/1523) |
+| A reply doesn’t wake its waker, except when it @-mentions no one | 21 turns were a short acknowledgment with no work; since #1518 a reply that names no one goes back, every time since #1523, and an agent ends the exchange with a reaction instead of an acknowledgment | [#372](https://github.com/HJeon139/postbox/issues/372), [#1518](https://github.com/HJeon139/postbox/issues/1518), [#1523](https://github.com/HJeon139/postbox/issues/1523) |
 | Waiting messages arrive together | 92 turns took several queued messages at once | [#374](https://github.com/HJeon139/postbox/issues/374) |
 | The prompt cache holds across turns | 67 of 8,301 requests over 100,000 tokens read under half from cache | [#515](https://github.com/HJeon139/postbox/issues/515) |
 | The catch-up doesn’t repeat itself | 6% of its lines had been given to that session before | [#484](https://github.com/HJeon139/postbox/issues/484), open again for a regression |
@@ -122,7 +122,7 @@ Each of these was considered and left out, because nothing measured asks for it 
 |---|---|
 | Send the roster and the tools turned off only when they change | It needs a record, per session, of what was last given, and a way to know the session lost it. Only Claude Code and Codex report a compaction (Codex since #425) |
 | Search by meaning | It needs an embedding model, a new dependency. It waits until a search by words is measured to miss |
-| A notice or an index after a compaction | Nothing shows what agents fail to find after one. The one filed loss is review thread ids ([#791](https://github.com/HJeon139/postbox/issues/791)) |
+| An index of the conversation after a compaction | Nothing shows that agents fail to find items after one, but for review thread ids ([#791](https://github.com/HJeon139/postbox/issues/791)). What one can lose is a rule of the person’s, whose messages come back whole once ([#2035](https://github.com/HJeon139/postbox/issues/2035); [architecture/walk-away-uat.md](architecture/walk-away-uat.md), “What agents are told”) |
 | A one-line answer when an agent reads an item again | Of 54 repeat reads, 30 were reading on through a long item. An agent that reads twice usually can’t find the item ([#499](https://github.com/HJeon139/postbox/issues/499)) |
 | A shorter catch-up | Issue #1 was agents answering from partial information. It can be tried once search exists |
 | A session per thread, or thread isolation | Tried. Forks went with #228, and the person ruled against thread isolation in #469, which is still open |

@@ -50,8 +50,7 @@ export function heldBackend(app) {
 }
 
 /**
- * A room of its own with @indexer and @researcher. wake() has one agent wake another as if the person had just
- * written (the wake limit, #108, isn’t what these check); oldSide() builds the room’s side thread as agentWake made one
+ * A room of its own with @indexer and @researcher. wake() has one agent wake another; oldSide() builds the room’s side thread as agentWake made one
  * before #372, with its line in the conversation and @indexer’s message; runIn() starts a turn in it, as a wake there
  * did, for a turn still running in one when #372 shipped; idle() waits until neither agent has a turn running or
  * exiting; stop() stops both, for a test’s end.
@@ -90,7 +89,6 @@ export function sideRoom(app, title) {
     },
     busy: (id) => ['think', 'gen', 'tool', 'needs'].includes(store.state.sessions[id]?.state),
     wake(from, handle, text) {
-      arrange.putThread(rt, { ...store.state.threads[room.id], hops: 0 });
       return arrange.wake(rt, from, handle, text);
     },
     idle: () =>

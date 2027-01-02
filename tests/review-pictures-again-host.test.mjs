@@ -1,14 +1,14 @@
 // #2581: read_message’s pictures on a host whose agent sees no image in a tool’s answer (Kiro here, Codex the
 // same). Such a read can’t carry them, so a named one asks for exactly those, and the next turn carries them: the one
 // case where `pictures` starts a turn, as without it a hosted reviewer could never see a picture again. It is an
-// ordinary ask, held to the same limits (FOLLOW_UPS a revision, ASKS a session). A plain reread of pictures the reader
+// ordinary ask, one of the ASKS a session keeps. A plain reread of pictures the reader
 // has starts no turn.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { onTool } from '../server/remote/turns-tools.mjs';
 import { png } from './png.mjs';
-import { ask, FOLLOW_UPS, names, reads, replies, roomOf, turnsUpTo } from './review-pictures-asks-room.mjs';
+import { ask, names, reads, replies, roomOf, turnsUpTo } from './review-pictures-asks-room.mjs';
 
 let calls = 0;
 /** A read_message from a host turn of alpha’s, with these arguments, as onTool answers it: its text. @param {any} f @param {any} [args] */
@@ -63,21 +63,18 @@ test('#2581 a hosted plain reread of pictures it has starts no turn and asks for
   assert.deepEqual(ask(f)?.names ?? [], [], 'and its ask owes nothing');
 });
 
-test('#2581 a hosted named read counts against the follow-ups a revision may start', async () => {
+test('#2903 each hosted named read starts a turn with its picture, however many there were', async () => {
   const f = await hadBoth();
-  // Its first read’s ask started one of the revision’s FOLLOW_UPS.perRevision turns; each named read starts another.
-  const texts = [];
-  for (let i = 0; i < FOLLOW_UPS.perRevision; i++) {
+  for (let i = 0; i < 6; i++) {
     const before = f.turnsOf('alpha').length;
-    texts.push(
-      await f.during('alpha', async (/** @type {any} */ c) => {
-        const t = await hostRead(f, { pictures: ['chart.png'] });
-        replies(f, 1);
-        c.text('Asked.');
-        return t;
-      }),
-    );
+    const text = await f.during('alpha', async (/** @type {any} */ c) => {
+      const t = await hostRead(f, { pictures: ['chart.png'] });
+      replies(f, 1);
+      c.text('Asked.');
+      return t;
+    });
     await turnsUpTo(f, before + 2);
+    assert.match(text, /starts once this turn ends/, `read ${i + 1}`);
+    assert.deepEqual(names(f.turnsOf('alpha').at(-1)), ['chart.png'], `read ${i + 1}`);
   }
-  assert.match(texts.at(-1) ?? '', /Postbox starts no turn for these, as it started \d+ for revision 1 of this review already/);
 });

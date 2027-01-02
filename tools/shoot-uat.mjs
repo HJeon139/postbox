@@ -44,8 +44,7 @@ const DURING = [
   ['09-errors', 'stopped-reply', item('Stopped by you')],
 ];
 // Not taken: a queued message, which no UAT page shows (since #1437 it waits behind its agent’s mail button in the
-// Agents section), and, since the demo doesn’t show them, the chain’s stop line (its chain ends long before the cap of
-// 1,000 wakes) and a side thread’s link and panel (agents wake each other in the conversation since #372). Their UAT
+// Agents section), and, since the demo doesn’t show them, a side thread’s link and panel (agents wake each other in the conversation since #372). Their UAT
 // pages say how to reach each one.
 
 /** Captures after the demo: [name, hash or thread title, finder, prepare?]. */

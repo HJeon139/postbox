@@ -2,12 +2,11 @@
 // and cancels a wake it no longer needs. shared/mcp-tools.mjs lists them with the others, which the shim on a remote
 // host serves too, so this file imports only shared/, as host code must (#120).
 
-import { PENDING_WAKES } from './limits.mjs';
-
 export const WAKE_TOOL_DEFS = [
   {
     name: 'schedule_wake',
-    description: `Ask to be woken later, with a note to yourself, up to ${PENDING_WAKES} pending. With checks, you’re woken when that pull request’s checks end, or at a review or a label change.`,
+    description:
+      'Ask to be woken later, with a note to yourself. With checks, you’re woken when that pull request’s checks end, or at a review or a label change.',
     inputSchema: {
       type: 'object',
       properties: {

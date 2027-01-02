@@ -10,7 +10,6 @@ import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, standing,
 import { waitsOf } from '../shared/review-waits.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
-import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { reopened } from './review-reopen.mjs';
 import { checkAsks, noReviewSays, staleNotice } from './review-turns.mjs';
 import { threadNow } from './review-working.mjs';
@@ -62,7 +61,7 @@ export function rereview(apps, author, existing, patch, where, { after } = {}) {
     const b = before.get(t.id);
     const starter = b?.comments[0]?.author;
     if (!b || typeof starter !== 'string' || starter[0] !== '@' || startedBy(b, author.handle) || required.has(starter.slice(1))) continue;
-    // A finished one the author addresses again, with a reply, asks too; and so does one the chain’s cap kept from asking.
+    // A finished one the author addresses again, with a reply, asks too; and so does one not asked when it should have been (unasked).
     const asks = ((WAITING.has(b.status) || t.status === ADDRESSED) && over(b, t, was, now)) || answersNotYet(existing, patch, b, t);
     if (asks || (t.status === ADDRESSED && existing.closed) || (t.status === ADDRESSED && existing.unasked?.includes(starter.slice(1))))
       handles.add(starter.slice(1));
@@ -73,8 +72,8 @@ export function rereview(apps, author, existing, patch, where, { after } = {}) {
 }
 
 /**
- * Sends each reviewer its Re-review, pointing at the block, and returns who was asked. One the chain’s cap stopped is
- * kept on the item (unasked), so the author’s next update asks it. @param {any} apps
+ * Sends each reviewer its Re-review, pointing at the block, and returns who was asked. One never
+ * asked, such as by a Stop, is on the item (unasked), and the author’s next update asks it. @param {any} apps
  * @param {{ author: any, handles: Set<string>, members: any[], existing: any, patch: any, where: string, after?: any }} r
  * @returns {string[]}
  */
@@ -86,11 +85,6 @@ function send(apps, { author, handles, members, existing, patch, where, after })
     const by = lastByHandle(existing, handle)?.personaId;
     const se = members.find((/** @type {any} */ s) => s?.handle === handle && !s.retiredFork && (by === undefined || s.personaId === by));
     if (!se) continue;
-    if (countWake(apps, where)) {
-      apps.sessions.tell(author.id, `@${handle} wasn’t asked to re-review ${patch.block.id}: ${REVIEW_STOPPED}`);
-      unasked.add(handle);
-      continue;
-    }
     const event = { blockId: patch.block.id, revision: patch.revision ?? existing.revision ?? 1, action: 'rereview', from: author.handle };
     // No blockItemId: a re-review isn’t the person’s answer, so its turn never marks theirs read (answerDelivered).
     const message = { kind: 'event', event };
@@ -330,8 +324,8 @@ export const SAY_WHAT = (author) => `Your review wasn’t sent: add a comment th
 /**
  * The verdict a reviewer’s review is taken with, or why it isn’t sent (sendOf, shared/review-send.mjs), as the person’s
  * is (blocks.mjs, reviewSend): one that changes nothing would wake its author for nothing (#1975). Two are taken though
- * the verdict stands: an approval that resolves comments of the reviewer’s own, and one its author wasn’t woken for, at
- * the chain’s cap, sent again. Request changes needs no words while a comment of the reviewer’s own is open.
+ * the verdict stands: an approval that resolves comments of the reviewer’s own, and one its author wasn’t woken for,
+ * sent again. Request changes needs no words while a comment of the reviewer’s own is open.
  * @param {any} it @param {{ handle: string, personaId: string }} reviewer
  * @param {{ verdict?: string, says: boolean, resolved: string[], threads: any[] }} review  threads: the review’s, as it leaves them
  * @returns {{ verdict?: string, message?: string }}

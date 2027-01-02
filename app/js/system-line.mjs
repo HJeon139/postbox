@@ -1,6 +1,6 @@
 // The lines Postbox adds to a conversation about it, not said by anyone (kind 'system'): a session attached from a
 // terminal, a wake, a compaction with what was kept, a scheduled wake with Cancel, an agent that joined or
-// left, a chain of wakes the loop guard stopped.
+// left, a chain of wakes an old cap stopped.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { amendedLine } from './amended.mjs';
@@ -83,12 +83,8 @@ export function systemLine(it, _ctx) {
     case 'schedule':
       return scheduledWakeLine(it);
     case 'chain-stopped':
-      // The loop guard (#1623): the one line the room shows, with nothing to answer. Its count is the cap it stopped at.
-      return h(
-        'div.col.sys-line',
-        icon('agent', 'i-sm'),
-        `Agents stopped waking each other after ${Number(it.wakes).toLocaleString('en-US')} wakes in a row. Your next message lets them start again.`,
-      );
+      // From before the wake cap was removed: what a room that reached it still shows. Its count is the cap it stopped at.
+      return h('div.col.sys-line', icon('agent', 'i-sm'), `Agents stopped waking each other after ${Number(it.wakes).toLocaleString('en-US')} wakes in a row.`);
     case 'amended':
       return amendedLine(it);
     case 'joined':

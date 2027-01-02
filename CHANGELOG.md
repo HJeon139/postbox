@@ -2,6 +2,40 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.91.0 (2027-01-02)
+
+### Features
+
+- **settings:** say how much disk postbox uses and how much is free
+
+### Fixes
+
+- **agents:** keep the person's messages in order after a compaction
+- **settings:** place the disk walk’s timer and route in their inventories
+- **settings:** stop the disk measure's worker when postbox closes
+- **settings:** measure a data folder that is a link where it leads
+- **agents:** give the person's messages whole again after a compaction
+- **agents:** don't give agents a message the person removed
+
+## 5.90.1 (2027-01-01)
+
+### Fixes
+
+- **review:** count every lost picture, and try the last lost one last
+- **review:** judge over the whole turn whether lost pictures start another
+- **review:** don’t say no turn is coming for an unread picture
+- **review:** stop after a picture is lost twice as its turn is sent
+- **review:** start no further turn for pictures that can’t be read
+- **agents:** remove every limit on agents that wake each other
+- **stand-in:** go on deciding for as long as the person is away
+- **review:** start a turn for every picture a read asked for
+
+## 5.90.0 (2027-01-01)
+
+### Features
+
+- **quota:** name the pull requests an agent out of quota was watching
+
 ## 5.89.9 (2027-01-01)
 
 ### Fixes

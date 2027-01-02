@@ -5,7 +5,6 @@ import { gitRemoteEnv, onlyClaude } from './git-remote.mjs';
 import { noGithubEnv, preflightRun } from './github-guard.mjs';
 import { outsideEnv } from './offline-run.mjs';
 import { passedEnv } from './passed-env.mjs';
-import { chainLimitEnv } from './scenario.mjs';
 
 /**
  * @param {{ gate: { env: Record<string, string> }, paths: Record<string, string>, scenario: any, dir: string,
@@ -24,7 +23,6 @@ export const runEnv = ({ gate, paths, scenario, dir, faults, from = process.env 
   POSTBOX_RUN_CLOCK: '1', // run clocks, for a timed trial (#1526): off in every other Postbox
   POSTBOX_RUN: '1', // for a login profile to test (passed-env.mjs): every agent’s shell keeps it, and Postbox doesn’t read it
   ...skillsEnv(scenario),
-  ...chainLimitEnv(scenario), // the scenario’s `- chain-limit:` (#508), for the Postbox this run starts and restarts
   ...noGithubEnv(scenario, dir), // every run’s agents have no gh login and no network git, unless `- github: real` says so
   ...gitRemoteEnv(scenario, dir), // `- seed: git-remote`’s guards (#305): the agents’ git reaches no network remote, and their gh is a fake
   ...outsideEnv(scenario, dir),

@@ -3,11 +3,10 @@
 // reaches only that session’s own pending wakes, and cancels as the person’s Cancel does (Runtime.cancelSchedule): the
 // schedule line reads canceled, and no turn starts.
 
-import { PENDING_WAKES } from '../shared/limits.mjs';
 import { checksName, checksOf, sinceFor } from './checks-wake.mjs';
 import { hasGh } from './checks-wake-gh.mjs';
 import { echoedId } from './helpers.mjs';
-import { isFollow, takeOver } from './pr-follow.mjs';
+import { takeOver } from './pr-follow.mjs';
 
 /** cancel_wake { id }, the tool, for the session rt.toolsFor made it for. @param {any} rt @param {string} sessionId @param {{ id?: unknown }} args */
 export function cancelWake(rt, sessionId, { id } = {}) {
@@ -54,13 +53,6 @@ export function scheduleWakeTool(rt, sessionId, { in_minutes, note, checks }, gh
     return {
       ok: false,
       message: `Postbox reads checks with GitHub’s gh, which isn’t installed here, so this wake wasn’t scheduled. Schedule a timed wake with in_minutes instead.`,
-    };
-  // Pending: not yet fired. A running one is its turn, and a fired one is gone from schedules (#362). A follow is Postbox’s own.
-  const pending = Object.values(rt.store.pending.schedules()).filter((sc) => sc.sessionId === sessionId && !sc.running && !isFollow(sc)).length;
-  if (pending >= PENDING_WAKES)
-    return {
-      ok: false,
-      message: `You have ${pending} pending wakes, the most one agent can have, so this one wasn’t scheduled. Cancel one you no longer need with cancel_wake to free a place.`,
     };
   const minutes = +in_minutes || (pr ? CHECKS_LIMIT_MIN : 1);
   // since: what happened on the pull request before it isn’t news to this wake (#2643); checksSince, where the

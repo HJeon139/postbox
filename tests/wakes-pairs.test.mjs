@@ -1,11 +1,9 @@
-// What the review of #377 asked for: a turn in an old side thread posts its mentions once. Each pair of agents kept its own count of wakes in a row too, until #492
-// removed the pair limit (tests/wakes-no-pair-limit.test.mjs).
+// What the review of #377 asked for: a turn in an old side thread posts its mentions once.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HOP_LIMIT } from '../server/side-threads.mjs';
 import * as arrange from './arrange.mjs';
-import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
+import { settle, setup } from './side-threads-fixture.mjs';
 
 /** The fixture’s room with @gamma added: three agents. */
 function three() {
@@ -40,32 +38,16 @@ test('#372 a turn in an old side thread that mentions two agents posts its messa
   // Alpha’s own turn’s messages, not those of the turns beta’s and gamma’s answers start by going back to it (#1518).
   const posted = store.items(t.id).filter((x) => x.kind === 'agent' && x.handle === 'alpha' && !x.woke);
   assert.deepEqual(
-    posted.map((x) => [x.text, x.wakes]),
-    [['@beta @gamma the fix is in.', [1, 2]]],
+    posted.map((x) => x.text),
+    ['@beta @gamma the fix is in.'],
   );
 });
 
-test('#372, #1623 a turn in an old side thread whose wake the chain’s cap stops is still told side threads are gone', async () => {
-  const { store, rt, adapter, t, alpha } = three();
-  const old = oldSide(rt, t);
-  arrange.putThread(rt, { ...store.state.threads[t.id], hops: HOP_LIMIT });
-  const h = held();
-  adapter.next.push(h.step);
-  rt.turnService.run(alpha.id, { kind: 'user', text: 'carry on' }, { threadId: old.id });
-  await sleep(5);
-  const r = rt.agentWake(alpha.id, 'beta', 'Status?');
-  assert.deepEqual([r.ok, r.waiting], [false, undefined], 'past the cap, it doesn’t go');
-  assert.equal(store.state.sessions[alpha.id].toldSideThreadsGone, true);
-  h.release();
-  await settle(rt);
-});
-
-test('#372, #1518 a woken agent with more than agents’ messages is told its reply reaches the waker only by an @-mention, and the guide names no chain limit (#1623)', async () => {
-  const { formatMessage, roomText } = await import('../server/adapters/guide.mjs');
+test('#372, #1518 a woken agent with more than agents’ messages is told its reply reaches the waker only by an @-mention', async () => {
+  const { formatMessage } = await import('../server/adapters/guide.mjs');
   // A turn of agents’ messages alone is given turn-input.mjs’s text, whose reply goes back (tests/reply-goes-back.test.mjs).
   assert.match(
     formatMessage({ kind: 'agent', from: '@alpha', text: 'Check the totals.' }),
     /^\[Postbox\] @alpha wrote to you\. Your reply posts here\. This turn has other messages too, so your reply reaches @alpha only if you @-mention them/,
   );
-  assert.doesNotMatch(roomText([{ handle: 'beta', role: 'Reviews' }]), /chain limit|must allow|1,000/);
 });

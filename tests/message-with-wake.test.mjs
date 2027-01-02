@@ -9,6 +9,7 @@ import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { plainTurn } from './plain-turn.mjs';
 import { reviewItem } from './review-item.mjs';
 import { disk, handleWith } from './store-jsonl-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -34,10 +35,10 @@ async function room() {
   });
   const store = await new Store(dir, { io, snapshotEvery: Number.POSITIVE_INFINITY }).load();
   const says = /** @type {Record<string, string>} */ ({});
-  const deliver = async (/** @type {any} */ se, /** @type {any} */ _message, /** @type {any} */ ctx) => {
-    const text = says[se.handle] ?? 'Done.';
+  const deliver = async (/** @type {any} */ se, /** @type {any} */ message, /** @type {any} */ ctx) => {
+    const text = says[se.handle];
     delete says[se.handle];
-    await ctx.text(text);
+    await (text ? ctx.text(text) : plainTurn(rt, se.id, message, 'Done.')(ctx));
   };
   const rt = new Runtime({
     store,

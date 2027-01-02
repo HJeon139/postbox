@@ -3,7 +3,6 @@
 // tests/uat/e2e/README.md, “Scenarios”, “How long a run is”, “Running it” and “Host mode”.
 
 import { PERMISSION_MODES } from '../../server/permission-modes.mjs';
-import { MAX_HOP_LIMIT } from '../../shared/limits.mjs';
 import { filesOf } from './fixtures.mjs';
 import { expectsOf } from './picture-choice.mjs';
 import { repoOf } from './repo-room.mjs';
@@ -128,10 +127,6 @@ export function parseScenario(md) {
     repo: repoOf(meta.repo, meta.outside),
     summary: lines.filter((l) => l && !l.startsWith('#') && !/^- [\w-]+: /.test(l)).join('\n'),
     steps: count(meta.steps),
-    // `- chain-limit: 3` (#508): the chain limit the run’s Postbox enforces (POSTBOX_CHAIN_LIMIT, shared/limits.mjs), so a
-    // phase reaches the chain’s stop in a few wakes rather than the default of 1,000. Mistyped, it’s refused, not run as
-    // the default of 1,000.
-    chainLimit: chainLimitOf(meta['chain-limit']),
     // `- measure-key-frame: on` (#508, PF-1): with `- seed: big-room`, the run measures the room’s key-to-frame times and
     // writes the report to its folder, as --measure-key-frame does to the path it names (tools/uat/key-frame-run.mjs).
     measureKeyFrame: meta['measure-key-frame'] === 'on',
@@ -190,21 +185,6 @@ function seedDiagramsOf(spec, seed) {
   if (!n) throw new Error(`- seed-diagrams takes a whole number from 1 to 500, not “${String(spec).trim()}”.`);
   return n;
 }
-
-/** The chain limit a scenario asks for, the server’s default for its run: 1 to 10,000 (#1035), null for none. @param {string|undefined} spec */
-function chainLimitOf(spec) {
-  if (spec === undefined) return null;
-  const n = count(spec, MAX_HOP_LIMIT);
-  if (!n) throw new Error(`- chain-limit takes a whole number from 1 to ${MAX_HOP_LIMIT.toLocaleString('en-US')}, not “${String(spec).trim()}”.`);
-  return n;
-}
-
-/**
- * What the runner adds to its Postbox’s environment for the scenario’s chain limit: POSTBOX_CHAIN_LIMIT when the scenario
- * sets one, nothing otherwise, so the server reads its default (shared/limits.mjs).
- * @param {{ chainLimit?: number|null }} scenario  @returns {Record<string, string>}
- */
-export const chainLimitEnv = (scenario) => (scenario.chainLimit ? { POSTBOX_CHAIN_LIMIT: String(scenario.chainLimit) } : {});
 
 /** A list of trigger ids, as a phase names them. @param {string|undefined} spec */
 const triggerList = (spec) =>

@@ -15,7 +15,6 @@ export const PENDING = {
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
   'blocks.mjs': ['refusal', 'refuseStale', 'reviewSend', 'act', 'told'],
-  'chain-stop.mjs': ['countWake'], // the chain’s count, maybe raised behind a held commit, that a review’s wake adds to (#2216)
   // Each decides a write, so a card or a need held behind a commit counts.
   'card-needs.mjs': [
     'threadsOf', // the agent’s side and topic threads, whose cards decide its need, a topic opened behind a held commit too (#623)
@@ -89,7 +88,7 @@ export const PENDING = {
   // recording its tools, settling or canceling it, and the per-agent limit each decide a write (#623); a Retry's wake
   // line, whose recovery note may be held with its cancel; and the wakes a deleted session leaves, any of them maybe
   // scheduled behind a held commit (#1670).
-  'schedule-tools.mjs': ['cancelWake', 'scheduleWakeTool'],
+  'schedule-tools.mjs': ['cancelWake'],
   // A checks wake's schedule (#2520), before gh is run and again after, since a cancel or its limit firing meanwhile
   // decides whether it's written and fired; and to read again after a read gh couldn't answer, with the latest schedule.
   // So too before a follow whose agent is out of quota keeps what its next wait starts from (#2900): read as published,
@@ -191,9 +190,8 @@ export const PENDING = {
   'projects.mjs': ['setPushUrl'],
   // The turn’s last reply, which goes back to whom woke it (#1518), maybe settled behind a held commit; and the replies
   // that woke it, whose reactions decide whether it goes back at all (#1553), a reaction maybe behind a held commit too.
-  // And the agent’s reply before it in the thread, whose mark says its turn only wrote (#1591), maybe behind one as well.
   // markReacted: the turn’s replies, which it marks with whom it only reacted to (#1974), maybe settled behind one too.
-  'reply-back.mjs': ['planBack', 'wroteOnlyTo', 'reactedTo', 'markReacted'],
+  'reply-back.mjs': ['planBack', 'reactedTo', 'markReacted'],
   // pendingIn: a thread's sessions, for a read that decides whether to make one; ensure: the agent it joins, which the
   // same request may have just made; update and remove: the session they write; needAt: the need's item's time, maybe
   // added behind a held commit (#1155); forgetReported: an agent’s sessions whose last report a backend switch drops

@@ -169,7 +169,7 @@ export const leaveNotice = (rt, sessionId, threadId, text) => rt.delivery.send({
 /**
  * Whether the agent’s running turn came only from replies that went back to it (server/reply-back.mjs, #1523): each
  * entry’s item went back to this agent (`wentBack`). A scripted agent ends such an exchange with a reaction, as the
- * room guide asks, since a reply would go back too, and on to the chain limit. @param {any} rt @param {string} sessionId
+ * room guide asks, since a reply would go back too. @param {any} rt @param {string} sessionId
  */
 export function cameBack(rt, sessionId) {
   const handle = rt.session(sessionId)?.handle;
