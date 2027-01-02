@@ -80,7 +80,7 @@ for (const [state, says] of [
     expect.soft(fit.wordEnd, 'in its line').toBeLessThanOrEqual(fit.line);
   });
 
-test('the longest status word is whole too: it has the line, and the names are only read out', async ({ page }) => {
+test('work in a side thread has its arrow in place of the words, which are read out', async ({ page }) => {
   const { sub, layout } = await roomRow(page, 'Index sides', (t) => {
     const [se] = arrange.sessionsIn(app.rt, t.id);
     const side = arrange.putThread(app.rt, {
@@ -89,10 +89,12 @@ test('the longest status word is whole too: it has the line, and the names are o
     });
     arrange.setSession(app.rt, se.id, { state: 'tool', sideTurn: { threadId: side.id } });
   });
-  await expect(sub.locator('.state-word')).toHaveText('calling tools in a side thread');
+  const word = sub.locator('.state-word');
+  await expect(word).toHaveText(' · calling tools in a side thread');
+  await expect(word).toHaveAttribute('title', 'calling tools in a side thread');
+  await expect(word.locator('.i')).toBeVisible();
   const fit = await layout();
-  expect.soft(fit.names, 'no first letter of a name is left').toBeLessThanOrEqual(1);
-  await expect.soft(sub).toContainText('indexer');
+  expect.soft(fit.names, 'the names have room too').toBeGreaterThan(20);
   expect.soft(fit.wordWhole, 'the word is whole').toBe(true);
   expect.soft(fit.wordEnd, `the status word ends at ${fit.wordEnd} px, in a line that ends at ${fit.line} px`).toBeLessThanOrEqual(fit.line);
 });

@@ -323,6 +323,7 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 .rail .row .name .sub > .who { flex: 0 1 auto; min-width: 0; }
 .rail .row .name .sub .state-word { display: inline; }
 .rail .row .name .sub > .state-word { flex: none; max-width: 100%; white-space: pre; }
+.rail .row .name .state-word .i { display: inline-block; }
 .stack { display: inline-flex; }
 .stack { width: 30px; flex-wrap: wrap; gap: 1px; justify-content: center; }
 .stack pb-ring { margin: 0; }
