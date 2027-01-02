@@ -114,6 +114,9 @@ export async function ignoredAt(rt, parent, place, paths, back = null) {
   }
 }
 
+/** What a close whose host stayed out of reach didn’t do, and what to do then: the child is done, so nothing is tried again. */
+const NOT_CLOSED = Object.freeze({ so: 'Postbox stopped waiting for it', andThen: 'find the agent’s work there' });
+
 /**
  * The child is done: what it left is on its branch. A host that can’t be reached leaves the worktree, and `why` says so.
  * @param {any} rt @param {any} persona  the child’s @param {string} message @returns {ReturnType<typeof closePlace>}
@@ -124,7 +127,7 @@ export async function closeAt(rt, persona, message) {
   if (back) return closeElsewhere(endsOf(rt, persona.id), { at: hostId, place, back, message });
   if (!hostId) return closePlace(place, { message });
   try {
-    const { left } = await askPlace(rt.remote.hosts, hostId, { do: 'close', place, message });
+    const { left } = await askPlace(rt.remote.hosts, hostId, { do: 'close', place, message }, { after: NOT_CLOSED });
     if (!left || (left.branch !== null && left.branch !== place.branch)) throw new Error('the host answered with another branch than its own');
     // Its kept folder is the one beside its own worktree there, or Postbox would name the parent another path (#2594).
     if (left.kept && left.kept.dir !== keptDir(place.dir)) throw new Error('the host answered with another kept folder than its own');

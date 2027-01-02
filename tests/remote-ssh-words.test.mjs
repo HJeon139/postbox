@@ -190,6 +190,7 @@ test('#732: closing a temporary agent on a host that can’t be reached says why
     assert.equal(left.branch, place.branch);
     assert.ok(left.why?.includes(HOST), left.why);
     noSshWords(String(left.why), failure);
+    assert.doesNotMatch(String(left.why), /try again/, 'the child is done: nothing is tried again');
   }
 });
 
@@ -205,6 +206,7 @@ test('#732: a temporary agent’s branch that can’t come back from a host, or 
     assert.match(String(untaken.why), /couldn’t come back/);
     assert.ok(untaken.why?.includes(HOST), untaken.why);
     noSshWords(String(untaken.why), failure);
+    assert.doesNotMatch(String(untaken.why), /try again/, 'the child is done: nothing is tried again');
     // Its branch’s bundle can’t be read from its own host once the close there has answered.
     const bundled = { ...closed, bundle: { transfer: 'tf_1', size: 10, sha256: 'b'.repeat(64) } };
     const unread = await closeElsewhere(ends({ answer: () => bundled, reachable: 1 }), { at: 'h1', place, back, message: 'x' });
