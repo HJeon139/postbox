@@ -303,7 +303,7 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 .topbar > .grow { flex: 1; }
 
 .rail { position: sticky; top: 48px; height: calc(100vh - 48px); overflow: auto; border-right: 1px solid var(--line);
-  padding: 10px 8px 16px; display: flex; flex-direction: column; gap: 2px; background: var(--bg); }
+  padding: 10px 8px 0; scroll-padding-bottom: 88px; display: flex; flex-direction: column; gap: 2px; background: var(--bg); }
 .rail-sec { padding: 12px 8px 4px; display: flex; align-items: center; justify-content: space-between; }
 .rail a.row, .rail .row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 8px; border-radius: 6px;
   color: var(--text); text-decoration: none; border: 1px solid transparent; }
@@ -325,7 +325,12 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 .badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font-size: 11px; font-weight: 600; display: inline-grid; place-items: center;
   background: var(--chip); color: var(--text); border: 1px solid var(--line); }
 .badge.urgent { background: var(--on); color: var(--on-ink); border-color: var(--on); }
-.rail-foot { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 2px; }
+/* It stays in view while the list scrolls behind it, so the version always shows. .rail’s scroll-padding-bottom is
+   more than its height, so a row reached with Tab stops above it. */
+.rail > .install-note { margin-top: auto; margin-bottom: 8px; }
+.install-note + .rail-foot { margin-top: 0; }
+.rail-foot { position: sticky; bottom: 0; z-index: 1; margin: auto -8px 0; padding: 8px 8px 16px; border-top: 1px solid var(--line); background: var(--bg);
+  display: flex; flex-direction: column; gap: 2px; }
 .rail-build { margin: 4px 10px 0; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; user-select: text; }
 
 .ringstrip { display: none; }

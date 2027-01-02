@@ -261,10 +261,10 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
         h('button.btn.ghost.icon.sm', { type: 'button', 'aria-label': 'New room', onclick: () => openNewThread(projectId, { room: true }) }, icon('plus')),
       ),
       h('div', { id: 'rail-rooms' }),
+      // What isn’t installed, which the overview used to say (#320): nothing while every backend is there.
+      installLine(),
       h(
         'div.rail-foot',
-        // What isn’t installed, which the overview used to say (#320): nothing while every backend is there.
-        installLine(),
         h(
           'button.row',
           {
