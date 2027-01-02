@@ -2,7 +2,7 @@
 // the turn through the host’s daemon. How it runs there: designs/architecture/remote-hosts.md, “Each adapter says how
 // it runs remotely”; its shim’s timeout: the same doc, “Claude Code: the per-server `timeout` is the mechanism”.
 
-import { claudeMissing, claudeVersionProblem } from '../../shared/claude-version-check.mjs';
+import { claudeMissing, claudeVersionProblem, hostClaudeOf } from '../../shared/claude-version-check.mjs';
 import { TERMINAL_TOOLS_VAR } from '../../shared/terminal-tools.mjs';
 import { remoteSpawn } from '../remote/process.mjs';
 import { checkRemoteContext } from './adapter.mjs';
@@ -51,7 +51,7 @@ export function remoteClaudeProblem(welcome, settings = {}) {
   if (!welcome) return 'Postbox hasn’t heard from the host’s daemon yet, so it can’t tell which Claude Code is there.';
   // A daemon that checks claude itself does so at the start, after looking for one installed since this welcome (#1084).
   if (welcome.claudeChecks === true) return null;
-  const h = (Array.isArray(welcome.harnesses) ? welcome.harnesses : []).find((x) => x?.name === 'claude-code');
+  const h = hostClaudeOf(welcome);
   if (!h?.path) return claudeMissing(h);
   return claudeVersionProblem(h, !!settings.denyPrompts);
 }

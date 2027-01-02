@@ -13,6 +13,9 @@ export const REMOTE_CLAUDE_MIN = '2.1.187';
 /** The oldest claude with `--permission-prompts none` (the CLI reference), for a host with denyPrompts on (D2). */
 export const DENY_PROMPTS_MIN = '2.1.259';
 
+/** What a daemon’s welcome says of the host’s claude: where it is and its version, or undefined. @param {any} welcome */
+export const hostClaudeOf = (welcome) => (Array.isArray(welcome?.harnesses) ? welcome.harnesses : []).find((x) => x?.name === 'claude-code');
+
 /** That no claude was found on the host, where it looked, and what to do. @param {{ looked?: string[] } | null | undefined} h */
 export function claudeMissing(h) {
   const looked = h?.looked?.length ? ` It looked in ${lookedText(h)}.` : '';
