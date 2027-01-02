@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DISK_USE_FRESH_MS, diskUse } from '../server/disk-use.mjs';
@@ -43,5 +43,14 @@ test('diskUse measures in a worker, as folderSize does on the server’s own thr
   mkdirSync(join(dir, 'blobs'));
   writeFileSync(join(dir, 'blobs', 'one'), Buffer.alloc(200_000, 7));
   const got = await diskUse(dir, { statfs });
+  assert.deepEqual({ used: got.used, partial: got.partial }, { used: folderSize(dir).bytes, partial: false });
+});
+
+test('diskUse of a data folder that is itself a link measures the folder it leads to, in the worker too', async () => {
+  const dir = tempDir('pb-disk-use-');
+  writeFileSync(join(dir, 'one'), Buffer.alloc(200_000, 7));
+  const link = join(tempDir('pb-disk-use-link-'), 'data');
+  symlinkSync(dir, link);
+  const got = await diskUse(link, { statfs });
   assert.deepEqual({ used: got.used, partial: got.partial }, { used: folderSize(dir).bytes, partial: false });
 });

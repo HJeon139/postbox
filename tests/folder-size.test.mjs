@@ -41,6 +41,14 @@ test('folderSize follows no link, to a folder or a file, and counts the link alo
   assert.ok(got.bytes < before + MB, 'the 8 MB behind the links isn’t counted');
 });
 
+test('folderSize of a data folder that is itself a link measures the folder it leads to, as du -H does', () => {
+  const root = dataFolder();
+  const link = join(tempDir('pb-folder-size-link-'), 'data');
+  symlinkSync(root, link);
+  assert.deepEqual(folderSize(link), folderSize(root));
+  assert.ok(folderSize(link).bytes >= MB + 3000, 'at least the bytes written behind the link');
+});
+
 test('folderSize counts a file with two names in the folder once', () => {
   const root = dataFolder();
   const before = folderSize(root).bytes;

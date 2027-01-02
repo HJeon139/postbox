@@ -2,7 +2,7 @@
 // (#2230; designs/architecture/disk.md, “How much Postbox uses”). Run in a worker (disk-use.mjs): it reads every entry
 // with the synchronous calls, which a big worktree would make a long wait on the server’s own thread.
 
-import { lstatSync, opendirSync } from 'node:fs';
+import { lstatSync, opendirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** @typedef {{ bytes: number, partial: boolean }} FolderSize */
@@ -11,16 +11,17 @@ import { join } from 'node:path';
 const taken = (st) => (Number.isFinite(st.blocks) ? st.blocks * 512 : st.size);
 
 /**
- * The bytes a folder and everything in it take. It follows no link and stays on the folder’s own disk, so a link or a
- * mount to elsewhere counts as itself alone. A file with several names in it counts once. What it can’t read is
- * skipped, and the rest still counts. Past `until` it stops, with what it counted so far and `partial`.
+ * The bytes a folder and everything in it take. The folder itself is followed if it’s a link, as `du -H` does, so a
+ * data folder kept on another disk counts there. Inside it, it follows no link and stays on the folder’s own disk, so a
+ * link or a mount to elsewhere counts as itself alone. A file with several names in it counts once. What it can’t read
+ * is skipped, and the rest still counts. Past `until` it stops, with what it counted so far and `partial`.
  * @param {string} root @param {{ until?: number, now?: () => number }} [opts]
  * @returns {FolderSize}
  */
 export function folderSize(root, { until = Number.POSITIVE_INFINITY, now = Date.now } = {}) {
   let top;
   try {
-    top = lstatSync(root);
+    top = statSync(root); // a data folder that is a link counts where it leads, as statfs of it does
   } catch {
     return { bytes: 0, partial: false }; // a data folder not made yet holds nothing
   }
