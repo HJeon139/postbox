@@ -4,10 +4,10 @@
 // the runner’s own records in facts.hosts. Each says it can’t tell (recorded false) in a run without hosts.
 
 import { ASKING } from '../../shared/catalog.mjs';
-import { triesOf, triesWith } from './host-installs.mjs';
 import { agentTurns, hostIdOf, itemsUnderTest, labelOf, onHost, placeOf, remoteStream, remoteTurns, toolUses } from './remote-facts.mjs';
 import { HOSTWAKE_TRIGGERS } from './triggers-hostwakes.mjs';
 import { HUNG_TRIGGERS } from './triggers-hung.mjs';
+import { INSTALL_TRIGGERS } from './triggers-install.mjs';
 import { PATH_TRIGGERS } from './triggers-path.mjs';
 import { QUEUED_TRIGGERS } from './triggers-queued.mjs';
 
@@ -62,49 +62,6 @@ const recovered = (fault) => (f) =>
     .filter((x) => x.recovered)
     .map((x) => ({ at: x.at ?? null, evidence: `${fault}${x.label ? ` on ${x.label}` : ''}: ${x.shown ?? 'Postbox read Connected again.'}` }));
 
-/**
- * A host with an older Postbox staged on it (#464) that read not installed before this run’s version ever connected
- * there: the setup’s record (tools/uat/hosts-run.mjs, stageOn; tools/uat/hosts-watch.mjs, hostsUp).
- */
-const stagedOlder = (f) =>
-  (f.hosts?.setup ?? [])
-    .filter((x) => x.staged && Number.isFinite(x.notInstalled) && !(Number.isFinite(x.connected?.at) && x.connected.at <= x.notInstalled))
-    .map((x) => ({
-      at: x.notInstalled,
-      evidence: `${x.label}, with Postbox ${x.staged} staged on it, read not installed before this run’s version ran there.`,
-    }));
-
-/**
- * A staged host (#464) where Postbox installed this run’s version by itself, once, from its recorded statuses
- * (tools/uat/host-installs.mjs), and where a turn that started after that install ended ran there and finished. The
- * setup’s record gives the version this run’s Postbox has (tools/uat/hosts-run.mjs, stageOn).
- */
-function autoInstalled(f) {
-  const recs = remoteTurns(f);
-  return installedOnce(f).flatMap(({ x, id, installedAt }) => {
-    const t = agentTurns(f).find((t) => t.status === 'done' && recs.get(t.turnId)?.hostId === id && (t.at ?? 0) > installedAt);
-    if (!t) return [];
-    return [
-      { at: t.at, evidence: `${x.label}, staged with Postbox ${x.staged}, installed ${x.runVersion} by itself, then @${t.handle} finished a turn there.` },
-    ];
-  });
-}
-
-/**
- * Each staged host where this run’s version was installed by itself exactly once, with when it was.
- * @param {any} f @returns {{ x: any, id: string, installedAt: number }[]}
- */
-function installedOnce(f) {
-  return (f.hosts?.setup ?? [])
-    .filter((x) => x.staged && typeof x.runVersion === 'string')
-    .flatMap((x) => {
-      const id = hostIdOf(f, x.label);
-      const done = triesWith(triesOf(f, id).get(x.runVersion), new Set(['installed']));
-      if (done.length !== 1) return [];
-      return [{ x, id, installedAt: /** @type {number} */ (done[0].get('installed')) }];
-    });
-}
-
 /** The statuses an unanswered card ends in: it expired, or its host ended it (the agent is told for both). */
 const ENDED = new Set(['expired', 'ended']);
 
@@ -121,65 +78,6 @@ function expiredNoNeed(f) {
       at: Number.isFinite(it.answeredAt) ? it.answeredAt : null,
       evidence: `@${it.handle}’s card ${it.id} “${String(it.summary ?? '').slice(0, 60)}” expired, and @${it.handle} doesn’t need you for it.`,
     }));
-}
-
-/**
- * #464-b2b: the first turn on a staged host, which found the older Postbox there, waited while Postbox installed its
- * own version, and then finished there. The turn’s own item appears only once it starts on the host, after the
- * install, so it’s the message that asked for it that came before the install ended.
- * @param {any} f
- */
-function waitedForInstall(f) {
-  const recs = remoteTurns(f);
-  return installedOnce(f).flatMap(({ x, id, installedAt }) => {
-    const there = agentTurns(f).filter((t) => recs.get(t.turnId)?.hostId === id);
-    const first = there.sort((a, b) => (a.at ?? 0) - (b.at ?? 0))[0];
-    if (first?.status !== 'done') return [];
-    const asked = askedAt(f, first);
-    if (asked === null || asked >= installedAt) return [];
-    return [
-      { at: first.at, evidence: `${x.label}’s first turn, @${first.handle}’s, waited while Postbox installed ${x.runVersion} there by itself, then finished.` },
-    ];
-  });
-}
-
-/**
- * When the person’s message just before a turn’s item, in its thread, was sent; null with none.
- * @param {any} f @param {{ turnId: string, threadId: string }} t @returns {number | null}
- */
-function askedAt(f, t) {
-  const items = f.state?.items?.[t.threadId] ?? [];
-  const at = items.findIndex((it) => it?.kind === 'agent' && it.turnId === t.turnId);
-  const asked = items.slice(0, Math.max(at, 0)).findLast((it) => it?.kind === 'user');
-  return Number.isFinite(asked?.at) ? asked.at : null;
-}
-
-/**
- * #464-b3: on a host whose Postbox folder the tester removed (fault remove-postbox), Postbox installed it again by
- * itself with a new token, once, after the removal, and a turn that started after that finished there.
- * @param {any} f
- */
-function reinstalled(f) {
-  const recs = remoteTurns(f);
-  return (f.hosts?.faults ?? [])
-    .filter((x) => x.fault === 'remove-postbox')
-    .flatMap((x) => {
-      const id = hostIdOf(f, x.label);
-      const after = [...triesOf(f, id)].flatMap(([version, tries]) =>
-        [...tries].filter(([startedAt, outcomes]) => startedAt > x.at && outcomes.has('reinstalled')).map(([, outcomes]) => ({ version, outcomes })),
-      );
-      if (after.length !== 1) return [];
-      const { version, outcomes } = after[0];
-      const at = /** @type {number} */ (outcomes.get('reinstalled'));
-      const t = agentTurns(f).find((t) => t.status === 'done' && recs.get(t.turnId)?.hostId === id && (t.at ?? 0) > at);
-      if (!t) return [];
-      return [
-        {
-          at: t.at,
-          evidence: `${x.label}: its folder removed, Postbox installed ${version} there again with a new token, then @${t.handle} finished a turn there.`,
-        },
-      ];
-    });
 }
 
 /** @type {Record<string, { issue: number, says: string, recorded: (f: any) => boolean, run: (f: any) => { at: number|null, evidence: string }[] }>} */
@@ -285,36 +183,14 @@ export const HOST_TRIGGERS = {
             })),
         ),
   },
-  'host-staged-older': {
-    issue: 464,
-    says: 'a host with an older Postbox on it read not installed, before this run’s version was installed there',
-    recorded: hostRun,
-    run: stagedOlder,
-  },
-  'host-auto-installed': {
-    issue: 464,
-    says: 'Postbox installed its own version by itself, once, on a host with an older one, and a turn then ran there',
-    recorded: hostRun,
-    run: autoInstalled,
-  },
   'expired-card-no-need': {
     issue: 721,
     says: 'a permission card expired before you answered it, and its agent no longer said it needed you for it',
     recorded: hostRun,
     run: (f) => (hostRun(f) ? expiredNoNeed(f) : []),
   },
-  'host-reinstalled': {
-    issue: 464,
-    says: 'Postbox installed itself again with a new token, once, on a host whose Postbox folder was removed, and a turn then ran there',
-    recorded: hostRun,
-    run: reinstalled,
-  },
-  'host-turn-waited-install': {
-    issue: 464,
-    says: 'the first turn on a host with an older Postbox waited while Postbox installed its own version there, then finished',
-    recorded: hostRun,
-    run: waitedForInstall,
-  },
+  // An older Postbox staged on a host, and Postbox installing its own version there (#464).
+  ...INSTALL_TRIGGERS,
   // A hand-off between machines while a wake card waits (tests/uat/e2e/scenarios/hostwakes.md).
   ...HOSTWAKE_TRIGGERS,
   // A host runner hung past the silence ceiling, killed and resumed (#872).
