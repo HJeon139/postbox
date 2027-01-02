@@ -16,6 +16,7 @@ import { startFolder } from './child-start-folder.mjs';
 import { startedAnswer } from './child-started.mjs';
 import { endText } from './child-stay.mjs';
 import { inPlace, keepOut, keptNote, pathsIn } from './child-worktree.mjs';
+import { codeOf } from './error-words.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
 import { storeText } from './live-text.mjs';
 import { replySegment } from './reply-segment.mjs';
@@ -88,10 +89,20 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
     const o = { ...runs, entry, se, parent, conv, turn, home, name, text, folder, place, kept, back, here: here === true, byPostbox, batch };
     return begin(rt, { ...o, stay: args.stay === true });
   } catch (e) {
-    return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
+    return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${placeWords(e)}`);
   } finally {
     starting.delete(name);
   }
+}
+
+/**
+ * Why a helper’s folder wasn’t made: git’s reason, or Postbox’s, as it is, and a Node error by its code, since its own
+ * message names the folder’s place on this computer (#732). @param {any} e
+ */
+function placeWords(e) {
+  if (typeof e?.syscall !== 'string') return String(e?.message ?? e);
+  console.error(`A helper’s folder wasn’t made: ${e.message}`);
+  return `${codeOf(e) ?? 'an error with no code'}. Check that Postbox can write to its data folder, or start it with here: true to work in your folder.`;
 }
 
 /** The names of children being started, whose worktrees are being made. @type {Set<string>} */
