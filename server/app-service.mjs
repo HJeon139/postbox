@@ -8,7 +8,7 @@ import { NEEDS_TURN } from './background-period.mjs';
 import { showBlock } from './block-show.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { answerDelivered, updateBlock } from './block-update.mjs';
-import { isStopped, TURN_STOPPED } from './review-change.mjs';
+import { stoppedSince } from './review-change.mjs';
 import { reviewBlock } from './review-comments.mjs';
 import { personAnswer } from './review-person.mjs';
 import { ReviewStore } from './review-store.mjs';
@@ -84,7 +84,7 @@ export class Apps {
     const reading = threadsOfReviews(this, this.store.pending.app(args.id));
     if (!reading) return update(null);
     // A review whose comments can’t be read is still revised: its app’s new code doesn’t wait on them.
-    return reading.catch(() => new Map()).then((read) => (isStopped(turn) ? { ok: false, message: TURN_STOPPED } : update(read)));
+    return reading.catch(() => new Map()).then((read) => stoppedSince(turn, period) ?? update(read));
   }
 
   /** retire_app: the agent’s app shows as one line, and app.retired is signaled. @param {string} sessionId @param {any} args */

@@ -14,6 +14,10 @@ export const NEEDS_TURN = 'This needs a turn; the job’s end wakes you, and you
 /** Why a write between turns didn’t run when the thread it would land in is gone. */
 export const THREAD_GONE = 'Your last turn’s thread is gone; the job’s end wakes you.';
 
+/** Why a write between turns that waited didn’t land: the next turn settled its period, or the process exited or began
+ * retiring, meanwhile (stoppedSince, review-change.mjs). */
+export const PERIOD_ENDED = 'Nothing was changed: a turn began, or your process ended, while this call waited. Call it again if it’s still needed.';
+
 /**
  * What a call between turns may write: what shows or keeps work. Not a block that asks the person, nor ask_for_tool:
  * their need is decided by a running turn. Not open_topic, propose_agent or bring_to_conversation, which start a
@@ -64,8 +68,18 @@ export function settlePeriod(rt, turn, err) {
   const execution = rt.running.executionOf(turn.sessionId);
   if (!execution || !sameToken(execution.token, turn.token) || err?.notTaken) return;
   turn.period = execution.period ?? null;
+  endPeriod(turn.period);
   const opens = execution.outlived && !execution.retiring && execution.backend === OPENS_PERIOD;
-  execution.period = opens ? { id: periodId(turn.id), threadId: turn.threadId, turnId: turn.id } : null;
+  execution.period = opens ? { id: periodId(turn.id), threadId: turn.threadId, turnId: turn.id, abort: new AbortController() } : null;
+}
+
+/**
+ * A period ends for the writes still waiting in it (stoppedSince, review-change.mjs): a turn took it, or its process
+ * began retiring or exited (Running.retire and closeExecution). What it wrote before stays, to be recorded.
+ * @param {any} period
+ */
+export function endPeriod(period) {
+  period?.abort.abort();
 }
 
 /**

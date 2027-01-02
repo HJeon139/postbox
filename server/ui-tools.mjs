@@ -115,7 +115,7 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     },
   };
   // Noted inside, recorded outside: a tool that calls another through `this` reaches the bare one, so both count it once.
-  return orderedTools(rt.apps, sessionId, recordedTools(rt, turn, notedTools(turn, tools)), turn);
+  return orderedTools(rt.apps, sessionId, recordedTools(rt, turn, notedTools(turn, tools)), turn, period);
 }
 
 /**
