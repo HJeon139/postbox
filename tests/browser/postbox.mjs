@@ -78,6 +78,8 @@ export async function startPostbox(name, { demo = true, mockOnly = true, prepare
     throw e;
   }
   const started = app;
+  // The demo’s speed setting (POST /api/demo/speed) is the whole worker’s: stop() puts it back for the next spec file.
+  const speed = process.env.POSTBOX_MOCK_SPEED;
   return {
     ...started,
     root,
@@ -85,6 +87,8 @@ export async function startPostbox(name, { demo = true, mockOnly = true, prepare
       try {
         await started.close();
       } finally {
+        if (speed === undefined) delete process.env.POSTBOX_MOCK_SPEED;
+        else process.env.POSTBOX_MOCK_SPEED = speed;
         await remove();
       }
       const late = takeServerFailures();
