@@ -10,7 +10,9 @@ export const DISK_USE_FRESH_MS = 60_000;
 /** How long the walk may take before what it counted so far is the answer, said as “over”. */
 const MEASURE_MS = 10_000;
 /** How much longer the worker may take to answer before it’s stopped, as when a disk hangs on one read. */
-const GRACE_MS = 5_000;
+export const GRACE_MS = 5_000;
+/** The worker’s script: it answers folderSize of the folder once, and ends. */
+const WORKER = new URL('./folder-size-worker.mjs', import.meta.url);
 
 /** @typedef {import('./folder-size.mjs').FolderSize} FolderSize */
 /** @typedef {(dir: string, ms: number) => Promise<FolderSize>} Measure */
@@ -18,10 +20,14 @@ const GRACE_MS = 5_000;
 /** By data folder, its newest measure: when it started, and its answer. @type {Map<string, { at: number, size: Promise<FolderSize> }>} */
 const measures = new Map();
 
-/** Measures a folder in a worker, stopped GRACE_MS past its own limit. @type {Measure} */
-const inWorker = (dir, ms) =>
+/**
+ * Measures a folder in a worker, stopped GRACE_MS past its own limit. `script` is a test’s worker in place of WORKER.
+ * @param {string} dir @param {number} ms @param {{ script?: URL }} [opts]
+ * @returns {Promise<FolderSize>}
+ */
+export const inWorker = (dir, ms, { script = WORKER } = {}) =>
   new Promise((resolve, reject) => {
-    const w = new Worker(new URL('./folder-size-worker.mjs', import.meta.url), { workerData: { root: dir, ms } });
+    const w = new Worker(script, { workerData: { root: dir, ms } });
     const timer = setTimeout(() => {
       reject(new Error(`Measuring the data folder took over ${Math.round((ms + GRACE_MS) / 1000)} seconds, so it was stopped.`));
       void w.terminate();

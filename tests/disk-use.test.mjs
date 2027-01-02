@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { DISK_USE_FRESH_MS, diskUse } from '../server/disk-use.mjs';
+import { Worker } from 'node:worker_threads';
+import { DISK_USE_FRESH_MS, diskUse, GRACE_MS, inWorker } from '../server/disk-use.mjs';
 import { folderSize } from '../server/folder-size.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const statfs = async () => ({ bsize: 4096, bavail: 1000 });
+/** A worker that never answers, as one whose disk hangs on a read; it ends by itself after 3 seconds, not answering. */
+const HANGS = new URL('data:text/javascript,setTimeout(() => {}, 3000)');
 
 test('diskUse answers what the data folder takes and what its disk has free, and no more', async () => {
   const dir = tempDir('pb-disk-use-');
@@ -53,4 +56,13 @@ test('diskUse of a data folder that is itself a link measures the folder it lead
   symlinkSync(dir, link);
   const got = await diskUse(link, { statfs });
   assert.deepEqual({ used: got.used, partial: got.partial }, { used: folderSize(dir).bytes, partial: false });
+});
+
+test('inWorker stops a worker that hasn’t answered by its limit and the grace after it, and says why', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const terminate = t.mock.method(Worker.prototype, 'terminate');
+  const measuring = inWorker(tempDir('pb-disk-use-'), 0, { script: HANGS });
+  t.mock.timers.tick(GRACE_MS);
+  await assert.rejects(measuring, /^Error: Measuring the data folder took over 5 seconds, so it was stopped\.$/);
+  assert.equal(terminate.mock.callCount(), 1, 'the worker is stopped, not left to run');
 });
