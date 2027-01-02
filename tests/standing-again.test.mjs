@@ -2,7 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { askedText } from '../server/standing-ask.mjs';
+import { askedFor, askedText } from '../server/standing-ask.mjs';
+import { needsAfter } from '../server/turn-needs.mjs';
 import { settle, setup } from './side-threads-fixture.mjs';
 
 const OTHER =
@@ -32,7 +33,19 @@ test('#2035 messages to other agents don’t take the room from those to the age
   assert.ok(text.includes(`[it_rule] To developer: ${RULE}`));
   assert.ok(text.includes(`[it_all] To the room: ${OTHER} ${RULE}`));
   assert.ok(text.length < 8_000, `${text.length} characters`);
-  assert.match(text, /^\d+ earlier ones aren’t listed/m);
+  assert.match(text, /^\d+ others aren’t listed/m);
+});
+
+test('#2035 a newer message to another agent keeps its place, cut, after the older ones to the agent', () => {
+  const back = said('it_back', `CI is down, so run the full check here again. ${OTHER}`, ['beta']);
+  const items = [said('it_rule', RULE), back, ...more(12, ['beta']), said('it_last', 'Go on.')];
+  const text = after(items);
+  const ids = [...text.matchAll(/^\[(it_\w+)\]/gm)].map((m) => m[1]);
+  assert.deepEqual(
+    ids,
+    items.map((m) => m.id),
+  );
+  assert.match(text, /^\[it_back\] To beta: CI is down, so run the full check here again\..*… \(read_message \{ id: "it_back" \} has the rest\)$/m);
 });
 
 test('#2035 what it adds is bounded, the newest first, and the rest are still counted', () => {
@@ -44,8 +57,33 @@ test('#2035 what it adds is bounded, the newest first, and the rest are still co
     ids,
     Array.from({ length: ids.length }, (_, i) => 200 - ids.length + i),
   );
-  assert.match(text, new RegExp(`^${1_200 - ids.length} earlier ones aren’t listed`, 'm'));
+  assert.match(text, new RegExp(`^${1_200 - ids.length} others aren’t listed`, 'm'));
   assert.match(after([said('it_huge', 'y'.repeat(50_000))]), /y… \(read_message \{ id: "it_huge" \} has the rest\)/);
+});
+
+test('#2035 once a message doesn’t fit the list, none before it is listed, however short', () => {
+  for (let n = 1; n <= 40; n++) {
+    const items = [said('it_old', 'Go.'), ...more(100).map((m) => ({ ...m, text: m.text.slice(0, 50 + n) }))];
+    assert.ok(!usual(items).includes('it_old'), `at ${n}`);
+    const toBeta = items.map((m) => ({ ...m, to: ['beta'] }));
+    assert.ok(!after(toBeta).includes('it_old'), `to another agent, at ${n}`);
+  }
+});
+
+test('#2035 it reads no message past the last one that fits', () => {
+  let read = 0;
+  const old = { ...said('it_old', ''), to: ['developer'] };
+  Object.defineProperty(old, 'text', {
+    enumerable: true,
+    get: () => {
+      read++;
+      return OTHER;
+    },
+  });
+  usual([old, ...more(100)]);
+  assert.equal(read, 0);
+  after([old, ...Array.from({ length: 199 }, (_, i) => said(`it_${i}`, OTHER.repeat(5)))]);
+  assert.equal(read, 0);
 });
 
 test('#2035 in a real room, the turn after a compaction is given them again, once, and a turn that failed doesn’t use it up', async () => {
@@ -98,4 +136,26 @@ test('#2035 a command isn’t given them, so it doesn’t use it up', async () =
   await run('@alpha go on');
   assert.equal(at(), 1);
   assert.deepEqual(dues, [false, true]);
+});
+
+test('#2035 only a turn that was given them counts: not one its process never took, one the CLI started, or a command', () => {
+  const { rt, t, alpha } = setup();
+  const at = (/** @type {any} */ turn) => {
+    rt.sessions.update(alpha.id, { asksAt: undefined });
+    needsAfter(rt, rt.s.sessions[alpha.id], { id: 'tu_1', threadId: t.id, asksDue: 1, asked: {}, ...turn }, rt.store.items(t.id));
+    return rt.s.sessions[alpha.id].asksAt;
+  };
+  assert.equal(at({}), 1);
+  assert.equal(at({ endErr: new Error('Not taken') }), undefined);
+  assert.equal(at({ asked: null }), undefined);
+  assert.equal(at({ slash: true }), undefined);
+});
+
+test('a message the person removes after agents’ turns have read the list leaves it', () => {
+  const { rt, t, alpha } = setup();
+  rt.store.emit('item.add', { threadId: t.id, item: { id: 'it_gone', at: 1, kind: 'user', text: OTHER, to: ['alpha'] } });
+  const ids = () => askedFor(rt, { threadId: t.id, sessionId: alpha.id }).said.map((m) => m.id);
+  assert.deepEqual(ids(), ['it_gone']);
+  rt.threads.patchItem(t.id, 'it_gone', { removed: { at: 2 } });
+  assert.deepEqual(ids(), []);
 });

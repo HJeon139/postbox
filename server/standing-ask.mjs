@@ -97,37 +97,41 @@ const oneLine = (/** @type {string} */ text) => text.replace(/\s+/g, ' ').trim()
 /**
  * The messages as the turn gives them, newest first until each budget is full: whole ones, then lines. Once one doesn’t
  * fit whole, none before it is whole, so the list reads in one order. After a compaction (`again`), the whole ones reach
- * much further back, past WHOLE_CHARS only for those to the agent or the room. @param {Asked} asked
+ * much further back, past WHOLE_CHARS only for those to the agent or the room: one to another agent is cut in its place.
+ * @param {Asked} asked
  */
 function fitted({ said, left, again }) {
   /** @type {string[]} */
   const whole = [];
-  /** @type {Said[]} */
-  const older = [];
-  const most = again ? AGAIN_CHARS : ASK_CHARS;
-  let room = again ? AGAIN_WHOLE_CHARS : WHOLE_CHARS;
-  const near = room - WHOLE_CHARS;
-  for (const m of said.toReversed()) {
-    const text = line(m, most, ` (read_message { id: "${m.id}" } has the rest)`);
-    const toIt = !m.to.length || m.to.includes(again ?? '');
-    if (room - text.length < (toIt ? 0 : near)) {
-      if (!again || toIt) room = 0;
-      older.push(m);
-      continue;
-    }
-    room -= text.length;
-    whole.unshift(text);
-  }
   /** @type {string[]} */
   const lines = [];
-  room = LINES_CHARS;
-  for (const m of older) {
-    const text = line({ ...m, text: oneLine(m.text) }, LINE, '');
-    if (text.length > room) break;
-    room -= text.length;
-    lines.unshift(text);
+  const most = again ? AGAIN_CHARS : ASK_CHARS;
+  let room = again ? AGAIN_WHOLE_CHARS : WHOLE_CHARS;
+  let pastNear = room - WHOLE_CHARS;
+  let lineRoom = LINES_CHARS;
+  let full = false;
+  for (const m of said.toReversed()) {
+    const rest = ` (read_message { id: "${m.id}" } has the rest)`;
+    const toIt = !again || !m.to.length || m.to.includes(again);
+    const text = line(m, most, rest);
+    if (!full && text.length <= room - (toIt ? 0 : pastNear)) {
+      room -= text.length;
+      whole.unshift(text);
+      continue;
+    }
+    if (toIt) full = true;
+    else pastNear = Infinity;
+    const cut = lineRoom && line({ ...m, text: oneLine(m.text) }, LINE, full ? '' : rest);
+    if (!cut || cut.length > lineRoom) {
+      // Nor is any before it listed, so there’s nothing more to read once no whole one fits either.
+      if (full) break;
+      lineRoom = 0;
+      continue;
+    }
+    lineRoom -= cut.length;
+    (full ? lines : whole).unshift(cut);
   }
-  return { whole, lines, before: left + older.length - lines.length };
+  return { whole, lines, before: left + said.length - whole.length - lines.length };
 }
 
 /** What an agent is told on its first turn after a compaction, whose summary may have dropped a rule (#2035). */
@@ -138,7 +142,9 @@ const AGAIN =
 export function askedText(asked = NOTHING) {
   if (!asked.said.length) return '';
   const { whole, lines, before } = fitted(asked);
-  const earlier = before ? `${before} earlier ${before === 1 ? 'one isn’t' : 'ones aren’t'} listed: search_conversation finds one by its words.` : '';
+  // After a compaction, some of those left out may be to other agents, from between the whole ones.
+  const [one, many] = asked.again ? ['other isn’t', 'others aren’t'] : ['earlier one isn’t', 'earlier ones aren’t'];
+  const earlier = before ? `${before} ${before === 1 ? one : many} listed: search_conversation finds one by its words.` : '';
   const cut = lines.length ? `Cut to their start; read_message { id } has the rest:\n${lines.join('\n')}` : '';
   return `## What the person has said here
 
