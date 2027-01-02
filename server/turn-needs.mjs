@@ -50,6 +50,8 @@ export function needsAfter(rt, se, turn, items) {
     lastMessage: last ? clip(last.text) : se.lastMessage,
     finishedAt: Date.now(),
     ...(worked ? { workedAt } : {}),
+    // It was given the person’s messages whole after a compaction (standing-ask.mjs), which a command or the CLI’s own turn isn’t.
+    ...(worked && turn.asksDue && turn.asked && !turn.slash ? { asksAt: turn.asksDue } : {}),
     // A reply in a topic thread counts on the thread, not the conversation it answers from (#228). The count is the
     // pending session's (se, here): behind a held commit, the published one lost the increment of a turn before.
     unread: topic ? se.unread : viewing ? 0 : se.unread + (turn.said || open.length ? 1 : 0),
