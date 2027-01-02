@@ -257,3 +257,29 @@ test('removing Postbox from the host stops the jobs it kept there, whose records
     await s.done();
   }
 });
+
+test('with the host’s processes unlisted, removing Postbox keeps the kept jobs’ records and removes nothing (#1606)', async () => {
+  const { s, c, clock } = await running();
+  try {
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
+    await c.msgs.next('jobs');
+    s.kills.length = 0;
+    s.state.goneGroups = null;
+    c.send('remove');
+    const err = await c.msgs.next('error');
+    assert.equal(err.re, 'remove');
+    assert.match(err.message, /can’t be listed.*turn t1.*nothing was removed/);
+    assert.deepEqual(s.kills, [], 'no group is signaled on a guess');
+    assert.ok(existsSync(s.p.turnJobs('t1')), 'the record that says which processes are the jobs stays');
+    s.state.goneGroups = [];
+    c.send('remove');
+    await c.msgs.next('removed');
+    assert.deepEqual(
+      s.kills.map(([id]) => id),
+      [-7001, -7002, -7003],
+    );
+  } finally {
+    await s.done();
+  }
+});
