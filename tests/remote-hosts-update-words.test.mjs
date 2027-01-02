@@ -43,7 +43,7 @@ test('#732: an install whose token can’t be kept gives the waiting caller Post
     assert.ok(!e.message.includes(r.dataDir), e.message);
     assert.doesNotMatch(e.message, /\/|\\|ENOTDIR|rename/, 'no path, nor Node’s words');
     assert.equal(e.cause, undefined, 'nor a cause that holds them');
-    assert.ok(e.message.includes('host.example.com'), 'it names the host');
+    assert.match(e.message, /\bhost\.example\.com\b/, 'it names the host');
     assert.match(e.message, /\. \S.+\.$/, 'what happened, then what to do next');
   } finally {
     r.done();
@@ -61,7 +61,7 @@ function inPostboxWordsOnly(r, e) {
   assert.ok(!e.message.includes(r.dataDir), e.message);
   assert.doesNotMatch(e.message, /\/|\\|EACCES|permission denied|open/i, 'no path, nor Node’s words');
   assert.equal(e.cause, undefined, 'nor a cause that holds them');
-  assert.ok(e.message.includes('host.example.com'), 'it names the host');
+  assert.match(e.message, /\bhost\.example\.com\b/, 'it names the host');
   assert.match(e.message, /\. \S.+\.$/, 'what happened, then what to do next');
   assert.equal(startFailure(e, 'host.example.com'), e, 'a turn’s start passes it on as it is');
 }
