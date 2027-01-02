@@ -10,7 +10,7 @@ One glance tells you who is in a conversation and what they are doing.
 
 ## Expected functionality
 
-- Shows the agent ring(s), the conversation’s name, its agents’ names without “@” and the most urgent status word on one line.
+- Shows the agent ring(s), the conversation’s name, its agents’ names without “@” and the most urgent status word on one line. When that is “needs you”, it’s a glyph at the row’s end instead, before the unread badge, with the words as its tooltip and its name for a screen reader (#2964).
 - A mock agent says “mock” after its name, in a room too (“librarian mock, indexer”). Moving its persona to Claude Code drops the marker without a reload (#12).
 - An unread badge appears when an agent finishes while you’re elsewhere.
 - The open conversation is marked (aria-current).
@@ -23,7 +23,7 @@ One glance tells you who is in a conversation and what they are doing.
 3. Leave the conversation and let an agent finish; check the unread badge.
 4. Get two agents in a room to ask you something, then open another conversation. Click one agent’s ring in the room’s row, then come back and click the row’s name.
 
-**Pass if:** The ring and status word follow the agent’s state, and the badge clears when you open the conversation. In step 4, the ring lands on that agent’s ask, focused and outlined, and the name opens the conversation without moving to either ask. In a room, the names end in “…” before the status word, and a word too long for the line ends in “…” after the names’ first letters. `npx playwright test needs-nav rail-row-status` passes.
+**Pass if:** The ring and status word follow the agent’s state, and the badge clears when you open the conversation. In step 4, the ring lands on that agent’s ask, focused and outlined, and the name opens the conversation without moving to either ask. In a room, the names end in “…” before the status word, which is whole; “calling tools in a side thread” has the line to itself. `npx playwright test needs-nav rail-row-status` passes.
 
 ## Related
 
