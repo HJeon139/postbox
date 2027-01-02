@@ -99,7 +99,7 @@ sequenceDiagram
   participant R as Reader (low-cost model, no tools)
   participant A as An agent’s turn
   P->>S: a message, or an answer to a block
-  Note over S: starts the thread’s quiet timer (5 s); each new word of the person restarts it
+  Note over S: starts the thread’s quiet timer (5 s), which each new word of the person restarts
   S->>R: the person’s words past the cursor, the agent message they answer, and the kept set
   R-->>S: keep with the sentence that matters, or drop with a quote (or for room)
   S->>S: checks each entry, applies those that hold, moves the cursor past what was read
