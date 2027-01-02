@@ -51,6 +51,7 @@ const THREAD_READS = {
   'thread-catch-up.mjs': ['threadLines'], // a prompt for a later turn
   'thread-headers.mjs': ['of', 'all', 'trim', 'childIndex'], // each thread’s header facts, sent to the page
   'thread-summary.mjs': ['summarizeThread'], // a summary for a later turn, as the store-held guard places its items
+  'standing-reader.mjs': ['readStanding'], // the reader’s places and cursor, for a later turn, as the store-held guard places its items (#2310)
   // get: the facade’s read, an HTTP answer’s; lineage’s default reader (under bringForward); and the threads
   // read_conversation and read_message may read, a read tool’s
   'threads.mjs': ['get', 'bringForward', 'conversationThreads'],
