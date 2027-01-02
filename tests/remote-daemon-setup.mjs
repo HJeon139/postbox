@@ -70,12 +70,13 @@ export function fakeClock(t0 = 1_760_000_000_000) {
 
 /**
  * setup’s state, which a test changes: what the fake launchRunner reports (runner.mjs’s scoped and lingerOff), and
- * what the fake proc reports: toolGroups’ answers, one per call (null: the processes can’t be listed), and the
- * groups liveGroups and groupsLeft find gone. jobGroups: what it finds for the jobs of a stop that keeps them (null:
- * the processes can’t be listed), and jobLookups what it was asked. launching: what launchRunner waits for before its runner is up. logind: what the
- * daemon’s logind check finds (runner.mjs’s logindFacts), and logindAsks how often it was asked. boot: this boot’s ID.
+ * what the fake proc reports (null: the processes can’t be listed): toolGroups’ answers, one per call, the groups
+ * liveGroups and groupsLeft find gone, those groupsLeft can’t list (unlisted), and jobGroups, what it finds for the
+ * jobs of a stop that keeps them, with jobLookups what it was asked. launching: what launchRunner waits for before its
+ * runner is up. logind: what the daemon’s logind check finds (runner.mjs’s logindFacts), and logindAsks how often it
+ * was asked. boot: this boot’s ID.
  * @param {boolean} same
- * @returns {{ same: boolean, scoped: boolean, lingerOff: boolean, refuse: string, groups: any[][] | null, goneGroups: number[] | null, jobGroups: any[] | null, jobLookups: any[], launching: Promise<void> | null,
+ * @returns {{ same: boolean, scoped: boolean, lingerOff: boolean, refuse: string, groups: any[][] | null, goneGroups: number[] | null, unlisted: number[], jobGroups: any[] | null, jobLookups: any[], launching: Promise<void> | null,
  *   logind: { killUserProcesses: boolean | null, linger: boolean | null }, logindAsks: number, boot: string }}
  */
 function fakeState(same) {
@@ -86,6 +87,7 @@ function fakeState(same) {
     refuse: '',
     groups: [],
     goneGroups: [],
+    unlisted: [],
     jobGroups: [],
     jobLookups: [],
     launching: null,
@@ -209,7 +211,8 @@ function fakeRunners(state, { alive, launches, asks, groupLookups, sameProcess =
         state.jobLookups.push({ pgid, jobs });
         return state.jobGroups;
       },
-      groupsLeft: (groups) => (state.goneGroups ? groups.filter((g) => !state.goneGroups?.includes(g.pgid)) : null),
+      groupsLeft: (groups) =>
+        state.goneGroups && !groups.some((g) => state.unlisted.includes(g.pgid)) ? groups.filter((g) => !state.goneGroups?.includes(g.pgid)) : null,
       liveGroups: (groups) => groups.filter((g) => !state.goneGroups?.includes(g.pgid)),
     },
   };
