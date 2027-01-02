@@ -23,6 +23,7 @@ An agent that changes a page can look at it, by taking the page’s picture and 
 
 - **Which:** the last `OPENED_PICTURES.count`, each a file written since the turn began, opened by the agent itself and not a subagent, and not already in a block of the turn. One opened before a later edit is dropped, since it may show what’s no longer there. Agents often edit by a shell command, which can’t be told from any other, so a picture opened after a command takes the place of those opened before it.
 - **Whose bytes:** those the harness already gave the agent, so Postbox opens no file for this and reads only when it was last written.
+- **How it looks:** each turn’s facts name a browser on the agent’s computer that can take a page’s picture (`server/local-browser.mjs`). Postbox neither runs nor installs it: the agent runs it with its own permissions. Told of it, 10 of 12 agents looked at the page they changed, against 0 of 12 without (#2949).
 
 **Limits:** only Claude Code’s stream carries the picture a file tool gave, and only on this computer. A page changed by a shell command and not looked at again keeps its last picture, which is then out of date. A page looked at in two sizes, a command each, shows the second.
 
