@@ -51,6 +51,7 @@ export function confirmMajor({ version, oneWay }, own, go) {
 const happened = (why, version, own) =>
   ({
     changed: `This copy of Postbox was changed since, so v${version} wasn’t installed.`,
+    gone: `The Node that Postbox runs on isn’t there anymore, as after an upgrade of Node, so v${version} wasn’t installed. Start Postbox again, and then upgrade.`,
     verify: `v${version} isn’t a release Postbox can verify, so it wasn’t installed.`,
     unpack: `v${version} couldn’t be unpacked, so it wasn’t installed.`,
     node: `v${version} needs a newer Node than the one Postbox runs on. Install that, start Postbox again, and then upgrade.`,

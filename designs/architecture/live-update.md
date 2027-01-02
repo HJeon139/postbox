@@ -284,7 +284,7 @@ Flags are read by the installed copy, so a flag a later release adds works only 
 | What fails | Postbox after it | What “Update failed” says |
 |---|---|---|
 | The download, or its check | Runs on, and no turn was held | “v5.93.0 couldn’t be downloaded.” or “v5.93.0 isn’t a release Postbox can verify, so it wasn’t installed.” It can be tried again from there |
-| The Node that Postbox runs on is gone, as after an upgrade of Node | Runs on. This is checked before the download, and again right before it closes, since the starter couldn’t start either build | “The Node this Postbox runs on isn’t there anymore.” With what to do: start Postbox again, then upgrade |
+| The Node that Postbox runs on is gone, as after an upgrade of Node | Runs on. This is checked before the download, and again right before it closes, since the starter couldn’t start either build | “The Node that Postbox runs on isn’t there anymore, as after an upgrade of Node, so v5.93.0 wasn’t installed. Start Postbox again, and then upgrade.” |
 | The new build doesn’t start | The old build, with its data as it was | “v5.93.0 couldn’t be started, so v5.92.0 is running again.” With what the starter said. That version isn’t offered again while this Postbox runs, but can be tried again from there; the next one is |
 | Neither starts | Stopped. The data is as it was | The terminal says why |
 

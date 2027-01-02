@@ -250,6 +250,11 @@ test('what went wrong is beside the version, and can be tried again when that ca
   await expect(page.getByRole('dialog')).toContainText('v99.1.0 couldn’t be downloaded.');
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(card(page)).toHaveAccessibleName('Upgrading to v99.1.0');
+  say({ state: 'failed', version: '99.1.0', why: 'gone', again: true });
+  await button(page).click();
+  await expect(page.getByRole('dialog')).toContainText('The Node that Postbox runs on isn’t there anymore');
+  await expect(page.getByRole('dialog')).toContainText('Start Postbox again');
+  await page.keyboard.press('Escape');
   say({ state: 'unverified' });
   await expect(button(page)).toHaveText('Check failed');
   await expect(card(page)).toBeHidden();
