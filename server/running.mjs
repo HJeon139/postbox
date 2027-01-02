@@ -235,9 +235,14 @@ export class Running {
     this.awaiting.delete(sessionId);
   }
 
-  /** Postbox stops once the turns under way have ended (server/finish-turns.mjs): what comes now waits for the next start. */
+  /** Postbox stops once the turns under way have ended (server/finish-turns.mjs): what comes now waits for the next start, or for resume(). */
   finish() {
     this.finishing = true;
+  }
+
+  /** The person canceled the update Postbox was finishing for (server/update/updates.mjs): agents start turns again. */
+  resume() {
+    this.finishing = false;
   }
 
   /** Postbox is shutting down (#126). */

@@ -63,9 +63,9 @@ A message sent then shows in the room at once, and its agent’s queue button co
 
 ## The button beside the version
 
-**Status:** proposed, 2 January 2027 ([#2964](https://github.com/HJeon139/postbox/issues/2964)). Nothing of it is built. The integrator reviews it as a security change first, since it installs and runs code from the network.
+**Status:** proposed, 2 January 2027 ([#2964](https://github.com/HJeon139/postbox/issues/2964)). Built: the check of a release (`server/update/signed-statement.mjs`), the starter with going back (`server/update/starter.mjs`), and looking for, getting and unpacking a release (`server/update/updates.mjs`). The button isn’t. Nor is the signing: the owner’s answer on signing in the public log is “Not yet”, so no release can be found. The integrator reviews each part as a security change, since it installs and runs code from the network.
 
-**Decision.** When GitHub has a newer release, a button beside the version says “Get v5.93.0”. A click says what the update stops, and once the person confirms, Postbox moves there on the same data folder, port and flags. Nothing updates without that, and there is no setting for it.
+**Decision.** When GitHub has a newer release, a button with an arrow and “v5.93.0” comes beside the version. A click opens a card over the sidebar’s foot, which says who the update touches. Once the person presses Upgrade, Postbox moves there on the same data folder, port and flags. Nothing updates without that, and there is no setting for it.
 
 ```mermaid
 sequenceDiagram
@@ -76,20 +76,20 @@ sequenceDiagram
   participant N as The new build
   O->>G: The newest release’s signed statement
   O->>O: Checks it
-  O-->>P: “Get v5.93.0”
-  P->>P: Clicks, and reads what it stops
-  P->>O: Confirms v5.93.0
+  O-->>P: An arrow and “v5.93.0”
+  P->>P: Clicks, and reads who it touches
+  P->>O: Upgrade to v5.93.0
   O->>G: The package
   O->>O: Checks it against the statement, then unpacks it
   O->>O: Finishes as postbox --finish does (the person can cancel)
-  O->>S: Start this folder, then exits
+  O->>S: Start this folder, then closes and exits
   S->>S: Copies the store’s files, and syncs the copy
   S->>N: Starts it
   alt It has loaded everything
     N->>S: Ready
     S->>S: Records the new build, then renames the copy away and syncs
     S->>N: Go: it listens, and agents start
-  else It exits, or 5 minutes pass
+  else It exits, or says nothing for 5 minutes
     S->>S: Ends it, and puts the copy back
     S->>O: Starts the old build again, which says what happened
   end
@@ -113,7 +113,7 @@ GitHub signs with a key that exists for minutes, and the certificate for that ke
 3. The certificate’s key signed the statement, and it is a build statement: its payload type is `application/vnd.in-toto+json`, its type `https://in-toto.io/Statement/v1`, and its predicate type `https://slsa.dev/provenance/v1`. Another kind of statement signed by the same workflow is refused.
 4. The certificate names `.github/workflows/release.yml` of `HJeon139/postbox` at `refs/heads/main`, run on GitHub’s own machine, and the repository’s number, 1428077427, which a new repository under the same name wouldn’t have ([the fields](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md)).
 5. The statement names one file, `postbox-<version>-format<n>.tgz`, and its SHA-256. So the version and the data format are signed: an old release put up again under a new name still says its own version.
-6. After the confirm, the downloaded file has that SHA-256, and the code in it that version and format.
+6. After the confirm, the downloaded file has that SHA-256, and the code in it that version. The format isn’t compared: a release years newer may keep it in another place.
 
 **It works in plain Node.** A 37-line trial on 2 January 2027 (Node 24.22.1) accepted the three build attestations of the GitHub CLI’s v2.108.0, in about 1 ms each, and matched the downloaded file’s digest. It refused all seven altered cases: a changed statement, a moved time, another log entry, certificate or signature, and the wrong repository or workflow. It used no dependency, token or `gh`.
 
@@ -132,7 +132,7 @@ GitHub signs with a key that exists for minutes, and the certificate for that ke
 
 **What it leaves out** of what `gh attestation verify` does: it doesn’t check that the certificate is in Sigstore’s certificate log, or the log entry’s place in its tree. Both would catch Sigstore’s own authority or log misbehaving, and would take a good deal more code. Sigstore’s [bundle format](https://github.com/sigstore/protobuf-specs/blob/main/protos/sigstore_bundle.proto) expects the second one, so leaving it out is our choice and not the format’s. It also trusts the authority’s intermediate certificate directly, with no chain up to Sigstore’s root, and doesn’t check that the run’s certificate is marked for signing code: only that authority can issue under it, and the fields above say which run it’s for.
 
-**When Sigstore changes its keys.** The authority’s certificate runs to October 2031. Sigstore has a [newer log](https://blog.sigstore.dev/rekor-v2-ga/) in another format, and the release workflow’s pinned action decides which one is used. So Postbox learns a new key or format in one release, and the workflow moves to it in a later one. Someone further behind than that sees “Check failed” beside the version (“Looking for a release”), and updates by hand once.
+**When Sigstore changes its keys.** The authority’s certificate runs to October 2031. Sigstore has a [newer log](https://blog.sigstore.dev/rekor-v2-ga/) in another format, and the release workflow’s pinned action decides which one is used. So Postbox learns a new key or format in one release, and the workflow moves to it in a later one. Someone further behind than that sees “Check failed” beside the version (“Looking for a release”), and [updates by hand](../running.md#updating-by-hand) once.
 
 **Turned down: a key of our own** in the release environment, which Postbox would check in ten lines. Anyone who can run code in that job once could copy it and sign anything, forever, with no public record. It is the one to take if Sigstore’s formats prove to be trouble.
 
@@ -140,7 +140,7 @@ GitHub signs with a key that exists for minutes, and the certificate for that ke
 
 Agents in a room can merge here. A merge is released once `main`’s checks pass on it, and everyone who then clicks runs it, as the person, outside any sandbox. That is so today for anyone who pulls `main`. The button makes it one click.
 
-**There is no delay, and no step by hand in between.** The person’s click is the gate. A merge to `main` needs three passing checks, a code scan and an approval. The approval is weaker than it sounds: a repository admin can merge without one, and so can an agent that uses an admin’s sign-in. To take a bad release back, the maintainer marks it as a pre-release on GitHub. The one before it is the newest again, and the button goes at the next look. Someone who has the dialog open by then can still install it, unless its files are deleted too.
+**There is no delay, and no step by hand in between.** The person’s click is the gate. A merge to `main` needs three passing checks, a code scan and an approval. The approval is weaker than it sounds: a repository admin can merge without one, and so can an agent that uses an admin’s sign-in. To take a bad release back, the maintainer marks it as a pre-release on GitHub. The one before it is the newest again, and the button goes at the next look. Someone who has the card open by then can still install it, unless its files are deleted too.
 
 ### Looking for a release
 
@@ -160,22 +160,24 @@ Agents in a room can merge here. A merge is released once `main`’s checks pass
 
 ### The click
 
-- **It confirms first,** in the dialog the page already uses before it ends an agent’s work. It opens on the click, and is titled “Update to v5.93.0?”. It says:
-  - how many agents are working: “3 agents are working. Their turns end first, for up to 30 minutes, and no new ones start.” After 30 minutes, the turns left are stopped and given again, as with the command;
-  - what stops: “2 background jobs on this computer stop. Their agents are told after the restart.” With none, the line isn’t there;
-  - what can’t be undone, when the signed format is higher than this build’s: “Once v6.0.0 runs, v5.93.0 can’t open your conversations again.” A new major version says that it is one, too;
-  - what stays: messages sent meanwhile, and everything in the conversations.
+- **It asks first,** in a card that rises over the sidebar’s foot, by the version it’s about. The owner chose it over a dialog on 1 January 2027. It’s titled “Upgrade to v5.93.0?”, and answers what a person managing a room wants to know, who it would interrupt:
+  - a clock, “Finish first · 30 min max”, and the agents whose turns end first, each by its ring and name. Past three, the rest are counted. No new turns start meanwhile. After 30 minutes, the turns left are stopped and given again, as with the command;
+  - a red square, “Job stops”, and each background job or `!` command on this computer, with whose it is. Their agents are told after the restart. A job on a host runs on, so it isn’t there. With none, the line isn’t either;
+  - a link to the changelog of that version on GitHub;
+  - “Upgrade” and “Cancel”.
+- **A dialog asks instead when more is at stake,** since it needs the room: for a new major version, and when the signed format is higher than this build’s. Then it says: “Once v6.0.0 runs, v5.93.0 can’t open your conversations again.”
 - **Why the format is signed, and not read from the version:** a raise is meant to be a major version, but formats 2 to 5 came in v5.15.9, v5.30.0, v5.40.0 and v5.42.0.
-- **The counts follow the room** while the dialog is open. Its buttons are “Update” and “Cancel”.
-- **It installs the version it showed.** The page sends that version, and Postbox downloads the file whose signed digest it holds for it. It keeps the digest of each release it has offered since it started, so a newer one that comes while the dialog is open changes nothing: the person gets what they agreed to, and the button offers the newer one afterward. A version it never offered is refused. If the file can no longer be downloaded, the update fails as any download does.
-- **While it finishes,** the button says “Cancel update”. The sidebar shows which agents still work, and an agent whose message waits says that Postbox is updating, as it does today (“What the person sees while it finishes”). Cancel opens the inboxes again, and everything that waited is delivered. Once Postbox is closing, it can’t be canceled.
+- **Who it touches follows the room** while the card is open. The server says who (`GET /api/update`), by the same count that the finish waits for.
+- **It installs the version it showed.** The page sends that version, and Postbox downloads the file whose signed digest it holds for it. It keeps the digest of each release it has offered since it started, so a newer one that comes while the card is open changes nothing: the person gets what they agreed to, and the button offers the newer one afterward. A version it never offered is refused. If the file can no longer be downloaded, the update fails as any download does.
+- **While it finishes,** the card shows the version with a climbing arrow, the agents left, and an ✕, “Cancel update”. An agent whose message waits says that Postbox is updating, as it does today (“What the person sees while it finishes”). Cancel opens the inboxes again, and everything that waited is delivered. Once Postbox is closing, it can’t be canceled, and the version’s place says “Restarting”.
 
 ### Its place
 
-- **The line keeps its height whether the button is there or not,** 26 px, where the version’s own text takes 15 px today. So nothing moves when the button comes, changes or goes. There is no line under it: what an update stops or can’t undo is in the dialog.
-- **It fits beside the version.** That line is 211 px wide at every width from 800 to 1440 px, and “v5.91.1” with its commit takes 98. “Update to v5.93.0” needs 123 and doesn’t fit, hence “Get v5.93.0”. If a longer version leaves no room, the commit is cut short, not the button.
-- **It takes no focus and says nothing when it comes.** It is an ordinary button, reached with Tab, and a screen reader reads “Get v5.93.0 and restart Postbox”. It stays the same element while the sidebar redraws, so a person on it isn’t thrown off.
-- **One place for everything.** “Cancel update”, “Update failed” and “Check failed” show in that same spot. “Update failed” opens a dialog with what happened. There is no toast, card or “needs you”.
+- **The line keeps its height whether the button is there or not,** 26 px. So nothing moves when the button comes, changes or goes. If a longer version leaves no room, the commit is cut short, not the button. The line stays in view while the list scrolls.
+- **It takes no focus when it comes.** It is an ordinary button, reached with Tab, and a screen reader reads “v5.93.0: upgrade Postbox”. It stays the same element while the sidebar redraws, so a person on it isn’t thrown off. Enter opens the card, Tab goes into it and Escape closes it.
+- **The card covers the list and moves none of it.** Its amber border and raised background say that it’s over the sidebar. Only a click opens it: in another tab, an update under way shows as the button alone.
+- **One place for everything.** “Update failed” and “Check failed” show in that same spot, and each opens a dialog with what happened. There is no card or “needs you” in a conversation. A toast comes only when a press is refused.
+- **Each motion says what it is:** the button fades in and its arrow nudges up twice, once for each version; the card rises from the foot; the arrow climbs while agents finish; the circling arrow turns during the restart; the new version rolls in, in amber. With reduced motion, all of it holds still.
 - **It shows where the version shows:** in the sidebar beside an open conversation. On a phone’s width there is no sidebar, so there is neither.
 
 ### Unpacking
@@ -198,9 +200,9 @@ The package is checked before anything reads inside it. Then Postbox unpacks it 
 
 npm isn’t run, so no package script is. If the release needs a newer Node than this one, it says so before any agent is held.
 
-It goes into a new folder in `~/.postbox-builds/`. That folder is always the same one, whatever `POSTBOX_HOME` says. Builds no Postbox has used for a week are deleted at the next update, but never the one before.
+It goes into a new folder in `~/.postbox-builds/`, one for each time, since another Postbox may run the same release. That folder is always the same one, whatever `POSTBOX_HOME` says. Builds no Postbox has used for a week are deleted at the next update, but never the one that runs, nor one an installed copy moved to. A build that runs marks its folder as used at each look for a release.
 
-**Who can write to `~/.postbox-builds/`.** It decides which code runs at the next start, so it is as sensitive as the installed copy, and no better protected: any process running as the person can write to it. Its mode is 0700. At each start and each update, Postbox refuses it if it’s a link, if another account owns it, or if others can write to it. It then runs the installed copy, and says why in the terminal. Agents are kept out only as far as their own harness does it:
+**Who can write to `~/.postbox-builds/`.** It decides which code runs at the next start, so it is as sensitive as the installed copy, and no better protected: any process running as the person can write to it. Its mode is 0700, and nothing in a build can be written to by another account, whatever the umask. At each start and each update, Postbox refuses it if it’s a link, if another account owns it, or if others can write to it. It then runs the installed copy, and says why in the terminal. Agents are kept out only as far as their own harness does it:
 
 | Backend | What keeps an agent from writing there |
 |---|---|
@@ -218,59 +220,77 @@ The same is true of the installed copy today, so this adds a place to change wha
 | Installed as | What happens |
 |---|---|
 | A global package, or a project’s | The button shows |
-| A clone with no changed files, on `main` with no commits of its own, or at a release’s tag | The button shows. The clone’s files stay as they are |
-| Any other clone: changed files, another branch, its own commits | No button, and no look for a release |
+| A clone with no changed files, on `main` with no commits of its own, or at a release’s tag, and cloned from this repository | The button shows. The clone’s files stay as they are. It’s looked at again at the click |
+| Any other clone: changed files, another branch, its own commits, a fork | No button, and no look for a release |
 
-- **Git in a clone runs nothing the clone names.** Agents work in clones, and a clone’s config can name a program for `git status` to start: `core.fsmonitor`, and a `clean` filter too. Each was seen to run. So every read goes through `runGit` (`server/remote/host/git-run.mjs`), which turns off both, and hooks, and takes no lock. With those switches neither ran, and the clone’s index stayed the same.
-- **The next start.** `~/.postbox-builds/` records which build each installed copy moved to, from which version and commit. `postbox` or `npm start` then starts that build. Once the person installs or pulls another version, or changes the clone, the record no longer fits and their own copy runs.
+- **Git in a clone runs nothing the clone names.** Agents work in clones, and a clone’s config can name a program for `git status` to start: `core.fsmonitor`, and a `clean` filter too. Each was seen to run. So every read goes through `runGit` (`server/remote/host/git-run.mjs`), which turns off both, and hooks, and takes no lock. With those switches neither ran, and the clone’s index stayed the same. Here git may also use no transport at all: a clone’s config can name a program to fetch what the clone lacks.
+- **The next start.** `~/.postbox-builds/` records which build each installed copy moved to, from which version and commit. `postbox` or `npm start` then starts that build. Once the person installs or pulls another version, or changes the clone, the record no longer fits and their own copy runs. The exception is a copy that can’t read the data folder’s format: agents work in clones, and one edited file would otherwise stop Postbox after an update that raised the format. Then the recorded build runs on, and the terminal says so.
 - **The data folder is passed on by its full path,** since a clone may keep its data in its own `data/`. `--fresh` is dropped, or the update would delete every conversation.
 - **Optional packages** (Kokoro and `playwright-core`) are used from the installed copy, through a link. They stay at the version installed there, so a release has to work with older ones, or say that the feature needs an install.
 
 ### The starter
 
-`postbox` and `npm start` become two processes: a small starter, and the build it starts. The starter waits, passes on Ctrl-C and SIGTERM, and exits as the build exits. If the starter is killed, the build closes. It costs about 48 MB and 20 ms.
+`postbox` and `npm start` become two processes: a small starter, and the build it starts. The starter waits, passes on Ctrl-C, SIGTERM and a closed terminal’s SIGHUP, and exits as the build exits. If the starter is killed, the build closes. It costs about 55 MB and 40 ms.
 
 - **Why a second process.** Something has to outlive a build that fails to start, and a terminal or a service manager watches the process it started. The old build could stay for that, but it would keep its memory: a process that let go of a large heap still held 521 of 576 MB. Exiting is also what makes sure the old build writes nothing more.
-- **It outlives many builds, so its four messages never change.** They are ready, go, start this folder, and what failed. The starter comes from the installed copy, and stays at that version while the builds move on. A build may be years newer than its starter, so a message can’t be added, dropped or given a new meaning. The first released starter is kept as a fixture, and a test in CI has it start and update the current build, for as long as there are updates.
-- **Only a build it started can send one.** An agent’s process doesn’t inherit the channel. That was checked on a Mac, and a test checks it on Linux too, in CI, before the starter is ready for review.
-- **`node server/index.mjs` stays one process.** So do `--hosted`, `--finish`, `--move-data`, `--help` and `--version`.
+- **It outlives many builds, so its four messages never change.** They are ready, go, start this folder, and what failed (`server/update/channel.mjs`). The last “start this folder” counts, and one with no folder takes it back. A build asks before it closes, so the starter runs the old one again if the close crashes, and a stop that comes meanwhile still stops Postbox. How it starts a build never changes either: `node <folder>/bin/postbox.mjs --started`, with Postbox’s own flags and the channel open. The starter comes from the installed copy, and stays at that version while the builds move on. A build may be years newer than its starter, so a message can’t be added, dropped or given a new meaning. The first released starter is kept as a fixture, and a test in CI has it start and update the current build, for as long as there are updates.
+- **One starter runs on a data folder at a time.** It holds a lock of its own, `postbox.starter.lock`, until it exits. Without that, a second `postbox` in the moment between two builds took the folder and its messages, and the next start put the older copy back over them.
+- **Only a build it started can send one.** An agent’s process doesn’t inherit the channel. A test has a build’s child write the channel’s own message on every file it could have been given, and the starter hears none of it. It runs on a Mac, and on Linux in CI.
+- **`node server/index.mjs` stays one process.** So do `--hosted`, `--finish`, `--move-data`, `--help` and `--version`, and `node --inspect bin/postbox.mjs`, which runs the installed copy, since a debugger attaches to the process it was given. `--version` and `--help` answer for the installed copy, and the sidebar for the build that runs.
+
+### What stays the same for years
+
+A starter of the first version with the button may start a build made years later, and the other way around once someone installs again. So every later release keeps to these:
+- the four messages, and how a build is started;
+- **before go, a build changes only files at the top of the data folder that an older one reads.** Those are all the starter copies. A release that keeps part of the store in a subfolder leaves the old one’s files there alone until go;
+- a build that needs more than five minutes to load says something before they’re over. Any message will do, known or not, and the five minutes start again;
+- `postbox.lock`, `postbox.starter.lock` and the `version` and `format` in `format.json`;
+- `before-update/`: `update.json`, with the two builds, the installed copy that asked for the update and the names of the files, and `files/`;
+- the record in `~/.postbox-builds/`.
+
+Flags are read by the installed copy, so a flag a later release adds works only once that release is installed.
 
 ### Going back by itself
 
-**A new build changes nothing outside the data folder, and takes nothing from a person or an agent, until the starter says go.** It says it’s ready once the store is loaded and the restart’s passes have run. Only after go does it open its port, connect to hosts, start an agent or clear worktrees. Hosts matter most here: a host deletes a turn’s output once Postbox says it has it.
+**A new build changes nothing outside the data folder, and takes nothing from a person or an agent, until the starter says go.** It says it’s ready once the store is loaded and what the restart cut off is settled. Only after go does it set the schedules, open its port, connect to hosts, start an agent or clear worktrees. Until then it asks a harness for its version and nothing else: a list of models can start a session of its own. A schedule that came due during the update would otherwise wake its agent before go. Hosts matter most here: a host deletes a turn’s output once Postbox says it has it.
 
-**So going back is putting files back.** With the old build gone, the starter takes the data folder’s lock and copies every file at the top of it: the log, the snapshot, `format.json` and the small lists. In three finished test rooms that was under 3 MB, and a 300 MB file took 1.1 seconds to copy on a Mac. If the new build doesn’t get ready, the starter ends it, takes the lock again, puts those files back and removes any new ones beside them. The old build then opens exactly the bytes it closed. That holds whatever the new build wrote, and **when it raised `DATA_FORMAT`** too, with no step by hand.
+**So going back is putting files back.** With the old build gone, the starter takes the data folder’s lock and copies every file at the top of it: the log, the snapshot, `format.json` and the small lists. In three finished test rooms that was under 3 MB, and a 300 MB file took 1.1 seconds to copy on a Mac. If the new build doesn’t get ready, the starter ends it, takes the lock again, puts those files back and removes any new ones beside them. It moves them, so a full disk can’t stop it. The old build then opens exactly the bytes it closed. (One thing outside the folder does change before go: the files a killed Kiro or Antigravity turn left are removed, which the old build would do too.) That holds whatever the new build wrote, and **when it raised `DATA_FORMAT`** too, with no step by hand.
 
 - **If another Postbox has the folder by then,** the starter touches nothing, says so and exits.
+- **If the files can’t be copied,** the old build runs on, and says why. A store file that is a link counts as that, since putting it back would replace the link with a file. A link to a folder doesn’t.
+- **If the starter is killed while the new build loads,** that build ends once it has the folder’s lock and before it opens anything, so it writes nothing after the next start has put the copy back.
+- **If the new build stops starting later,** after it has run once, the terminal says which build it is and how to run the installed copy instead.
+- **Ctrl-C while a new build starts** puts the files back and stops Postbox.
 - **Files in subfolders aren’t copied.** Lines in a review’s comment file that the log doesn’t name are ignored ([review-threads.md](review-threads.md)). As it loads, a build also deletes files the log has already let go of, such as a deleted conversation’s, and the old build would delete the same ones. But if a faulty new build deleted others, putting the store back wouldn’t bring them back.
 - **After go, there’s no going back by itself.** By then agents and the person have acted on it. If it stops later, it stops as Postbox does today.
 
-**One step decides it: renaming the copy away.** Until the copy has lost its name, every start goes back to it. From then on, none can. And “go” is sent only once that is safely on the disk, so nobody’s message is ever older than that step.
+**One step decides it: renaming the copy away.** Until the copy has lost its name, every start goes back to it and runs the old build, which says that the new one was stopped while it was starting. If the person has installed another version since, that one runs, on the files put back. From then on, none can. And “go” is sent only once that is safely on the disk, so nobody’s message is ever older than that step.
 
 | Step, in this order | If the computer stops right after it, the next start |
 |---|---|
 | 1. The starter copies the files into `before-update.part`, with the two versions, and syncs them | Ignores and deletes the part. The old build starts, on files nobody changed |
 | 2. It renames it to `before-update`, and syncs the data folder | Puts the copy back, renames it away, and starts the old build |
 | 3. The new build starts, and says it’s ready | The same |
-| 4. The starter records in `~/.postbox-builds/` that the new build runs from now on, and syncs that | Puts the copy back, keeps it, and starts the new build as in step 3 |
+| 4. The starter records in `~/.postbox-builds/` that the new build runs from now on, and syncs that | The same, and it records the old build again before the rename |
 | **5. It renames `before-update` to `before-update.done`, and syncs the data folder** | Starts the new build, on the files as they are. Nothing is put back |
 | 6. It says go. The new build takes messages and starts agents | The same |
 | 7. It deletes `before-update.done` | The same |
 
 - **The record comes before the rename.** The other way around, a stop between them would start the old build on files the new one may have raised to a newer format, with no copy left.
-- **Putting back can be cut off too.** It copies, and the copy keeps its name until every file is back and synced. So it can simply run again.
-- **Any Postbox that knows of the copy puts it back** before it opens the folder, one started as `node server/index.mjs` too. One that isn’t the recorded build then renames the copy away and syncs, before it takes any message.
+- **Putting back can be cut off too.** The copy keeps its name, and the list of its files, until every file is back and synced. So it can simply run again, and moves the rest.
+- **Any Postbox that knows of the copy puts it back** before it opens the folder, one started as `node server/index.mjs` too. One with no starter then renames the copy away and syncs, before it loads anything, since nobody could go back for it.
 - **An older one that doesn’t** could open the folder after such a stop, and take messages. So the copy is put back only while `format.json` names one of its two versions. Each start writes its own version there, so a third one means that someone has used the folder since: then the copy is dropped, and nothing is put back.
 
 | What fails | Postbox after it | What “Update failed” says |
 |---|---|---|
 | The download, or its check | Runs on, and no turn was held | “v5.93.0 couldn’t be downloaded.” or “v5.93.0 isn’t a release Postbox can verify, so it wasn’t installed.” It can be tried again from there |
-| The new build doesn’t start | The old build, with its data as it was | “v5.93.0 didn’t start, so v5.92.0 is running again.” That version isn’t offered again; the next one is |
+| The Node that Postbox runs on is gone, as after an upgrade of Node | Runs on. This is checked before the download, and again right before it closes, since the starter couldn’t start either build | “The Node this Postbox runs on isn’t there anymore.” With what to do: start Postbox again, then upgrade |
+| The new build doesn’t start | The old build, with its data as it was | “v5.93.0 didn’t start, so v5.92.0 is running again.” With what the starter said. That version isn’t offered again while this Postbox runs, but can be tried again from there; the next one is |
 | Neither starts | Stopped. The data is as it was | The terminal says why |
 
 ### How it will be proven
 
-- **With stand-ins, in CI:** a local server in GitHub’s place, and an authority and log the test makes, since the check takes its keys as arguments. They cover each row above, a clone with changes, offline, no newer release, a newer release that comes while the dialog is open, a request without the token, an altered statement of each kind, a harmful package of each kind, a clone whose config names programs, and a new build that raises `DATA_FORMAT` and then fails. Each row of the steps in “Going back by itself” is tested with a stop right after it, and with a message sent after go, which must still be there. One real signed statement is kept as a fixture.
+- **With stand-ins, in CI:** a local server in GitHub’s place, and an authority and log the test makes, since the check takes its keys as arguments. They cover each row above, a clone with changes, offline, no newer release, a newer release that comes while the card is open, a request without the token, an altered statement of each kind, a harmful package of each kind, a clone whose config names programs, and a new build that raises `DATA_FORMAT` and then fails. Each row of the steps in “Going back by itself” is tested with a stop right after it, and with a message sent after go, which must still be there. One real signed statement is kept as a fixture.
 - **The workflow, without publishing:** a run on a scratch branch packs, signs and runs the check, and makes no release. The check must refuse it for its branch alone, which also shows that a workflow on a branch can’t pass. It leaves a permanent public log entry naming this repository, as every signed release after it will, so it waits for the owner’s yes, which the integrator is asking for. The first real release is the last proof.
 - **Live:** one room of real agents, one of them on a host, updated between two real releases. That needs the owner’s go-ahead.
 

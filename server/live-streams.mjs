@@ -47,10 +47,10 @@ class LiveStreamSet extends Set {
 }
 
 /** Forwards store status and reload signals to every open stream. */
-function bindStoreSignals(store, streams, deliver, headers, running) {
+function bindStoreSignals(store, streams, deliver, headers, statusNow) {
   // The page’s status, unnumbered, when the store’s health changes or Postbox starts finishing for an update.
-  store.onStatus((status) => {
-    const frame = `event: ${STREAM.status}\ndata: ${JSON.stringify(publicStatus(status, running.finishing))}\n\n`;
+  store.onStatus(() => {
+    const frame = `event: ${STREAM.status}\ndata: ${JSON.stringify(statusNow())}\n\n`;
     for (const res of streams) deliver(res, frame);
   });
   // Retry installs a new epoch: every open stream is told to load the state again.
@@ -66,8 +66,8 @@ function bindStoreSignals(store, streams, deliver, headers, running) {
  * @param {import('./store.mjs').Store} store
  * @param {typeof EVENTS | undefined} table  the event table (EVENTS when undefined), which a spec replaces to show a
  *   private type
- * @param {{ now?: () => number, running: { all: () => any[], finishing?: boolean }, lagLog?: { recordLiveEvent: (e: { delayMs: number, type?: string }) => void } | null }} options  the running turns, whose live state a stream
- *   is sent when it connects; and the clock UNREAD_MS is measured on, which a test sets
+ * @param {{ now?: () => number, running: { all: () => any[], finishing?: boolean }, updates?: () => { shown: object | null } | null, lagLog?: { recordLiveEvent: (e: { delayMs: number, type?: string }) => void } | null }} options  the running turns, whose live state a stream
+ *   is sent when it connects; what the button beside the version is about; and the clock UNREAD_MS is measured on, which a test sets
  * @returns {{
  *   streams: Set<import('node:http').ServerResponse>,
  *   stop: () => void,
@@ -75,7 +75,7 @@ function bindStoreSignals(store, streams, deliver, headers, running) {
  *   headers: ReturnType<typeof threadHeaders>,
  * }}
  */
-export function liveStreams(store, table, { now = Date.now, running, lagLog = null }) {
+export function liveStreams(store, table, { now = Date.now, running, updates = () => null, lagLog = null }) {
   const events = table ?? EVENTS;
   /** @type {Set<import('node:http').ServerResponse>} */
   const streams = new LiveStreamSet(store);
@@ -89,7 +89,8 @@ export function liveStreams(store, table, { now = Date.now, running, lagLog = nu
   store.subscribe(eventSender({ store, streams, deliver, headers, events, openOf, sent, now, lagLog }));
   // A running turn’s live frames (designs/architecture/live-progress.md), in order with the events (server/store-live.mjs).
   onLive(store, liveSender({ store, streams, deliver, events, openOf, sent, now, lagLog }));
-  bindStoreSignals(store, streams, deliver, headers, running);
+  const statusNow = () => publicStatus(store.status, { running, updates: updates() });
+  bindStoreSignals(store, streams, deliver, headers, statusNow);
   const keepAlive = setInterval(() => {
     for (const res of streams) deliver(res, ': keep-alive\n\n');
   }, 15000);
@@ -102,7 +103,7 @@ export function liveStreams(store, table, { now = Date.now, running, lagLog = nu
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     // The epoch, then the store’s status, so a page that connects or reconnects while writes are closed sees it even
     // though it missed the frame that closed them (critic’s finding on 1b).
-    const status = publicStatus(store.status, running.finishing);
+    const status = statusNow();
     res.write(`retry: 1500\n\nevent: ${STREAM.epoch}\ndata: ${JSON.stringify(store.epoch)}\n\nevent: ${STREAM.status}\ndata: ${JSON.stringify(status)}\n\n`);
     const backlog = lost ? null : store.since(since);
     // Too far behind, or on a lost timeline: the browser refetches the whole state, then resumes from its seq.
