@@ -24,8 +24,8 @@ Family words are in the code; versions and full IDs aren’t. In a family, the n
 | Harness | Low | Medium | High | New agent | What the order rests on |
 |---|---|---|---|---|---|
 | Claude Code | `haiku` | `sonnet` | `opus` | High | The owner named the three. Postbox passes the short name, and Claude Code picks the version |
-| Codex | Luna | Sol, then Terra | Astra | High (owner to decide) | [Codex’s models page](https://learn.chatgpt.com/docs/models.md): Astra “for the hardest end-to-end work”, Sol “for everyday work”, Luna for high-volume tasks. Terra’s place is our judgment |
-| Antigravity | Helium, then Hydrogen | Neon | Carbon | Medium (owner to decide) | [Google’s model list](https://aistudio.google.com/docs/models) and [its post on Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/), below |
+| Codex | Luna | Sol, then Terra | Astra | High (the owner) | [Codex’s models page](https://learn.chatgpt.com/docs/models.md): Astra “for the hardest end-to-end work”, Sol “for everyday work”, Luna for high-volume tasks. Terra’s place is our judgment |
+| Antigravity | Helium, then Hydrogen | Neon | Carbon | Medium (the owner) | [Google’s model list](https://aistudio.google.com/docs/models) and [its post on Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/), below |
 | Kiro | Haiku | Sonnet | Opus | `auto` | Claude’s families, where Kiro lists them. `auto` is Kiro’s own default (`default_model`) |
 
 The order is the vendors’ own positioning. Postbox has measured nothing about how well these models work.
@@ -103,7 +103,7 @@ Measured here on 2 January 2027, three runs each: Claude Code answers in 0.13 s,
 
 ## Agents already saved
 
-**This rule waits for the owner’s answer.**
+**The owner approved this rule, and the defaults for new Codex and Antigravity agents, on 2 January 2027** (“Yes, all three”), knowing that Antigravity agents change family and use more quota, and that the three old IDs stay in the code.
 
 **The log can’t say who chose a model.** A `persona` event holds the whole agent and no chooser, and a snapshot deletes the events before it. So the rule goes by value, and only for an agent or boilerplate with no `modelTier`. It moves to its harness’s default tier when its model is exactly one Postbox has filled in: `claude-opus-5-5` on Claude Code, `gemini-4-hydrogen-high` or `gemini-3.8-flash-high` on Antigravity. Every other one is saved as `named`, temporary agents included, since a parent may have named theirs.
 
@@ -114,7 +114,7 @@ Measured here on 2 January 2027, three runs each: Claude Code answers in 0.13 s,
 - **Who it misses:** an agent Postbox gave another ID, because its harness didn’t list the default. Nothing marks that, so it stays where it is.
 - **It also moves agents whose ID a setup file or script named,** if it’s one of these three. In one live room, a lead agent was given `claude-opus-5-5` by its setup file and a second by a script that copied the first, and both would move. The leads on Codex and Antigravity were given other IDs, so they stay until someone sets them to a tier. A study that must stay on `claude-opus-5-5` ([#2574](https://github.com/HJeon139/postbox/issues/2574)) has to name it in the new version, or finish first.
 - **An agent made in an older Postbox after a rollback** has no field, so the rule applies to it at the next upgrade.
-- Those three IDs are the only dated ones left in the code, and they decide only which old agents move. That’s an exception to the owner’s rule, so it needs their yes. The lint allows that one table by name.
+- Those three IDs are the only dated ones left in the code, and they decide only which old agents move. The owner approved that exception for this use only. The lint allows that one table by name.
 
 ## What the person sees
 
