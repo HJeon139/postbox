@@ -2,7 +2,7 @@
 // worktree under ~/postbox-work/children, is made as it starts and closed as it leaves, by the code that does it on the
 // laptop (child-place.mjs). It runs beside the daemon’s other work, since a large repository takes a while.
 
-import { realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { dirname, normalize } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { MOVE_ASKS } from '../../../shared/remote-protocol-move.mjs';
@@ -18,7 +18,7 @@ import { gitWorktree, observeCommit } from './git-observation.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { dropRecord } from './session-record.mjs';
 
-/** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').Conn} Conn */
+/** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').Conn} Conn @typedef {import('./child-place.mjs').Place} Place */
 
 /** How many answers are kept for a Postbox that asks again because its connection was lost. */
 const KEPT = 200;
@@ -48,7 +48,11 @@ async function run(d, m) {
   /** @type {import('./child-place.mjs').Git} */
   const git = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o, env: { ...env, ...o?.env } });
   if (m.do === 'observe') return observe(git, m);
-  if (m.do === 'open') return { place: await openPlace({ folder: m.folder, dir: `${root}/${m.name}`, branch: m.branch, git }) };
+  if (m.do === 'open') {
+    const made = await openPlace({ folder: m.folder, dir: `${root}/${m.name}`, branch: m.branch, git });
+    if (made) remember(d, made);
+    return { place: made };
+  }
   if (m.do === 'forget-kept') {
     await dropKeptIn(`${root}/kept`, m.conversation);
     return {};
@@ -63,12 +67,33 @@ async function run(d, m) {
   const roots = m.place ? [root, await realpath(root).catch(() => root)] : [];
   if (m.place && (!roots.includes(dirname(m.place.dir)) || normalize(m.place.dir) !== m.place.dir))
     throw new Error(`${m.place.dir} isn’t a folder Postbox made for a temporary agent`);
-  if (m.do === 'ignored') return { ignored: await ignoredOf(m.place, m.paths, git) };
+  if (m.do === 'ignored') return { ignored: await ignoredOf(await madeHere(d, m.place), m.paths, git) };
+  if (m.do === 'close' || m.do === 'drop') d.copies.delete(m.place.dir);
   // Moving one between this host and another computer (#2592).
   if (MOVE_ASKS.includes(m.do) || m.back) return move(d, m, root, git, (place) => closePlace(place, { message: m.message, git }));
   if (m.do === 'close') return { left: await closePlace(m.place, { message: m.message, git }) };
   await dropPlace(m.place, { git });
   return {};
+}
+
+/** Keeps the copy this daemon made, as it made it, the newest KEPT of them. @param {Daemon} d @param {Place} made */
+function remember(d, made) {
+  d.copies.set(made.dir, made);
+  const oldest = d.copies.keys().next().value;
+  if (d.copies.size > KEPT && oldest !== undefined) d.copies.delete(oldest);
+}
+
+/**
+ * The copy this daemon made at the asked one’s folder, as it made it: git is asked of that copy and of the repository it
+ * came from, never of a folder or a repository the ask names. Throws for one it didn’t make, has closed or no longer
+ * has, or that the ask says came from another repository. @param {Daemon} d @param {Place} asked @returns {Promise<Place>}
+ */
+async function madeHere(d, asked) {
+  const made = d.copies.get(asked.dir);
+  if (!made || !(await lstat(made.dir).catch(() => null))?.isDirectory())
+    throw new Error(`${asked.dir} isn’t a copy this host made for a temporary agent and still has`);
+  if (made.repo !== asked.repo || made.repos.join('\n') !== asked.repos.join('\n')) throw new Error(`${asked.dir} wasn’t made from ${asked.repo}`);
+  return made;
 }
 
 /** @param {import('./child-place.mjs').Git} git @param {{ folder: string, commits: string[] }} m */

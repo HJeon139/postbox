@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { encode, hostPaths, message, PROTOCOL_VERSION } from '../../shared/remote-protocol.mjs';
@@ -118,4 +118,23 @@ test('#2594 the daemon says which of a task’s paths git ignores, of a copy it 
   const said = await ask({ id: 'i1', do: 'ignored', place, paths });
   assert.deepEqual(said.ignored, [paths[0], paths[2]]);
   assert.match((await ask({ id: 'i2', do: 'ignored', place: { ...place, dir: folder }, paths })).why, /isn’t a folder Postbox made/);
+});
+
+test('#2594 the daemon asks git of no copy it didn’t make, and of no repository but the one it made the copy from', async (t) => {
+  const { home, folder, ask } = await daemon(t);
+  writeFileSync(join(folder, '.gitignore'), 'scratch/\n');
+  const { place } = await ask({ id: 'o1', do: 'open', folder, name: 'n', branch: 'postbox/n-n' });
+  const other = join(home, 'other');
+  mkdirSync(other);
+  git(other, 'init', '-q', '-b', 'main');
+  writeFileSync(join(other, '.gitignore'), '*\n');
+  const none = join(dirname(place.dir), 'none');
+  const nowhere = await ask({ id: 'i1', do: 'ignored', place: { ...place, dir: none, folder: none }, paths: [join(folder, 'scratch', 'a.md')] });
+  assert.match(nowhere.why ?? '', /isn’t a copy this host made/);
+  assert.equal(nowhere.ignored, undefined);
+  const elsewhere = await ask({ id: 'i2', do: 'ignored', place: { ...place, repo: other, repos: [other] }, paths: [join(other, 'x.md')] });
+  assert.match(elsewhere.why ?? '', /wasn’t made from/);
+  assert.equal(elsewhere.ignored, undefined);
+  await ask({ id: 'c1', do: 'close', place, message: 'What @n left' });
+  assert.match((await ask({ id: 'i3', do: 'ignored', place, paths: [join(folder, 'scratch', 'a.md')] })).why ?? '', /isn’t a copy this host made/);
 });
