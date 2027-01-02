@@ -15,6 +15,7 @@ import { steer } from './codex-steer.mjs';
 import { codexSaid, SAID_MAX } from './codex-thread.mjs';
 import { unheardCommands } from './codex-unheard.mjs';
 import { folderOf } from './folder.mjs';
+import { codexCommandsOf } from './job-shells.mjs';
 import { stopJobUnder, stopOnAbort } from './process-group.mjs';
 import { effortOf } from './setup.mjs';
 import { postboxSkillsOn } from './skill-config.mjs';
@@ -151,7 +152,8 @@ class CodexLive {
     this.live.outlives();
     this.live.control({
       stop: (/** @type {any[]} */ keep) => this.stopKeeping(keep),
-      stopJob: (/** @type {any} */ job) => stopJobUnder(this.p.child, job, this.p.procs),
+      // By its command alone: a job no shell runs stops nothing, never the one other command left (job-shells.mjs).
+      stopJob: (/** @type {any} */ job) => stopJobUnder(this.p.child, job, { ...this.p.procs, find: codexCommandsOf }),
       admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
     });
     return true;

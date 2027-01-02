@@ -19,6 +19,8 @@ afterEach(assertNoServerFailures);
 
 process.env.POSTBOX_BACKENDS = 'mock';
 const { start } = await import('../server/index.mjs');
+/** A list ps made holds ps itself: an empty one is a list that couldn’t be read (kept-jobs.mjs, processesNow). */
+const PS = { pid: 9001, ppid: 1, pgid: 9001, command: 'ps axww -o pid=,ppid=,pgid=,stat=,command=' };
 const deferred = () => {
   let resolve = () => {};
   const promise = new Promise((r) => {
@@ -93,7 +95,7 @@ test('a kept job that ends while the store is closed is recorded ended after Ret
   arrange.setSession(rt, se.id, {
     jobs: [{ id: 'j1', sessionId: se.id, label: 'bg', command: 'sleep 9', kept: true, pgid: 99999, groups: [{ pgid: 99999, command: null }] }],
   });
-  arrange.withProcesses(rt, { list: async () => [] }); // its process group is gone
+  arrange.withProcesses(rt, { list: async () => [PS] }); // its process group is gone
   await rt.store.flush();
   rt.store.fail(eio());
   await rt.pollKept();
@@ -154,7 +156,7 @@ test('a callback held across an outage and Retry applies nothing to the old hist
   arrange.withProcesses(rt, {
     list: async () => {
       await listing.promise;
-      return [];
+      return [PS];
     },
   });
   // The summarizer, held in its call.

@@ -17,6 +17,7 @@ import { withReadPictures } from './message-pictures.mjs';
 import { reactTool } from './reactions.mjs';
 import { owesNoteReport } from './review-note.mjs';
 import { picturesReceived } from './review-picture-verdict.mjs';
+import { readJobs, stopOwnJob } from './room-jobs.mjs';
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
 import { searchConversation } from './search-conversation.mjs';
@@ -98,6 +99,8 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     ask_advisor: (args) => askAdvisor(rt, sessionId, turn, args),
     bring_to_conversation: (args = {}) => bringToConversation(rt, sessionId, turn, args),
     read_worktrees: (args) => readWorktrees(rt.work, threadId(), args),
+    read_jobs: () => readJobs(rt, sessionId, threadId()),
+    stop_job: (args) => stopOwnJob(rt, sessionId, threadId(), args),
     read_conversation(args = {}) {
       try {
         return { ok: true, message: rt.memory.readConversation(se(), args) };

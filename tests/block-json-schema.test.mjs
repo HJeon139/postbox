@@ -193,7 +193,8 @@ test('#1319 the tool list stays a sane size with the schemas in it', () => {
   // each time. 49 KB with amend_message (#212), and 39 once update_block no longer repeats each type (#2346). 40.2 with
   // read_message’s cursor, a review’s pages (#2217), which main was 2 bytes short of. Back under 40 KB once start_agent’s
   // `agent` names self in fewer words (#2516). Under it still with read_message’s pictures (#2581) and their earlier
-  // revision (#2731), its other descriptions said in fewer words.
+  // revision (#2731), its other descriptions said in fewer words. With read_jobs and stop_job (#1606),
+  // update_app’s permissions point to show_app’s.
   const bytes = Buffer.byteLength(JSON.stringify(TOOL_DEFS));
   assert.ok(bytes <= 40 * 1024, `${bytes} bytes`);
 });

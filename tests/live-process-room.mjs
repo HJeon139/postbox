@@ -57,13 +57,15 @@ export function runtimeOn(store, names, firstPause = {}) {
     }
     return true;
   };
-  const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: tempDir('pb-live-rt-'), spawnImpl, kill, listProcesses: async () => [] });
+  // What ps lists: nothing, unless a test adds the processes it stops (live-job-stop).
+  const procs = /** @type {any[]} */ ([]);
+  const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: tempDir('pb-live-rt-'), spawnImpl, kill, listProcesses: async () => procs });
   const rt = new Runtime({
     store,
     adapters: new AdapterRegistry().register(adapter),
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
   });
-  return { rt, spawned, killed, children };
+  return { rt, spawned, killed, children, procs };
 }
 
 /**
@@ -72,10 +74,10 @@ export function runtimeOn(store, names, firstPause = {}) {
  * @param {{ store?: any }} [o]  a store of the test’s own, such as one on disk to load again
  */
 export function room(names, firstPause = {}, { store = new Store(null) } = {}) {
-  const { rt, spawned, killed, children } = runtimeOn(store, names, firstPause);
+  const { rt, spawned, killed, children, procs } = runtimeOn(store, names, firstPause);
   store.emit('project', { id: 'p1', name: 'P', folder: tempDir('pb-live-project-') });
   const persona = rt.createPersona({ handle: 'coder', backend: 'claude-code' });
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [persona.id] });
   const [se] = arrange.sessionsIn(rt, t.id);
-  return { rt, store, t, se, persona, spawned, killed, children };
+  return { rt, store, t, se, persona, spawned, killed, children, procs };
 }

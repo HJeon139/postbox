@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { codexShellsOf } from '../server/adapters/job-shells.mjs';
+import { codexCommandsOf, codexShellsOf } from '../server/adapters/job-shells.mjs';
 import { parsePs, shellGroups, stopJobUnder, stopTurn } from '../server/adapters/process-group.mjs';
 
 const PS = parsePs(readFileSync(new URL('fixtures/codex-app-server/background-ps.txt', import.meta.url), 'utf8'), true);
@@ -68,4 +68,15 @@ test('#1614 a Codex job’s own Stop reaches its group', async () => {
   const kill = /** @type {any} */ ((/** @type {number} */ pid, /** @type {any} */ sig) => killed.push([pid, sig]));
   assert.equal(await stopJobUnder({ pid: CLI }, JOB, { kill, list: async () => PS, find: codexShellsOf }), 700);
   assert.deepEqual(killed, [[-700, 'SIGINT']]);
+});
+
+test('#1606 a Stop of one Codex job whose command no shell runs finds none, not the one command left', async () => {
+  const shells = [own(700, '/bin/sh ./j.sh')];
+  const gone = { id: 'exec-9', command: './gone.sh > out.log 2>&1' };
+  assert.equal(codexCommandsOf(shells, [gone]).found[0].shell, null);
+  assert.equal(codexShellsOf(shells, [gone]).found[0].shell?.pgid, 700, 'keeping every job a turn leaves still takes the last group');
+  const killed = /** @type {any[]} */ ([]);
+  const kill = /** @type {any} */ ((/** @type {number} */ pid, /** @type {any} */ sig) => killed.push([pid, sig]));
+  assert.equal(await stopJobUnder({ pid: CLI }, gone, { kill, list: async () => PS, find: codexCommandsOf }), null);
+  assert.deepEqual(killed, []);
 });

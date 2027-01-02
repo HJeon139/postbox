@@ -64,7 +64,7 @@ function leftOnHost(rt, turn, job) {
 
 /** Why a job runs on though its turn’s CLI is gone, for its agent. left: a command of its own left it running. @param {any} turn @param {any} j */
 function whyKept(turn, j) {
-  if (j.left) return `a command of yours left it running in the background when it ended. If it isn’t needed, end it: \`kill -- -${keptGroupsOf(j)[0]?.pgid}\``;
+  if (j.left) return `a command of yours left it running in the background when it ended. If it isn’t needed, end it with stop_job { id: "${j.id}" }`;
   return turn.stopReason === 'send-now'
     ? 'a message sent with Send now ended your last turn, but not this job'
     : 'the person stopped your last turn and kept this job running';
@@ -223,13 +223,14 @@ export function settleJobs(rt, turn) {
 
 /**
  * After a restart, no background job Postbox knew of here is its to track any more. One left on a host is (turns-jobs.mjs).
+ * A crash, or a shutdown that couldn’t list the processes, leaves a job recorded here unstopped, so it may run on.
  * One its agent’s own command left was promised a wake at its end, so its agent is woken once after the start (#1614).
  */
 export function expireStaleJobs(rt) {
   for (const se of Object.values(rt.s.sessions)) {
     const jobs = (se.jobs ?? []).filter((/** @type {any} */ x) => !x.host);
     for (const j of jobs)
-      endJob(rt, se.id, j.id, 'stopped', 'Postbox restarted while it ran. If Postbox didn’t shut down cleanly, it may still be running.', {
+      endJob(rt, se.id, j.id, 'stopped', 'Postbox restarted while it ran. If Postbox couldn’t stop it first, it may still be running.', {
         tell: !j.left,
       });
     const left = jobs.filter((/** @type {any} */ j) => j.left);
