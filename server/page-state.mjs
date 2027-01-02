@@ -7,6 +7,7 @@ import { liveSnapshots } from './live-buffer.mjs';
 import { publicHeaders, publicLive, publicState, publicStatus } from './public-state.mjs';
 import { PERMISSION_MODES } from './runtime.mjs';
 import { KNOWN_TOOLS } from './seed.mjs';
+import { updatesOf } from './update/updates-of.mjs';
 
 /**
  * The answer to GET /api/state.
@@ -17,7 +18,7 @@ export function pageState({ store, rt, adapters, origin, demo, real, config, hea
   return {
     seq: store.state.seq,
     epoch: store.epoch, // the history the seq counts within; the stream request echoes it (server/live-streams.mjs)
-    store: publicStatus(store.status, rt.running.finishing),
+    store: publicStatus(store.status, { running: rt.running, updates: updatesOf(rt) }),
     // The page loads items and work by range, so opening the page costs the conversations, not their history.
     state: { ...state, items: {}, work: {}, inbox: pageInbox(state.inbox) },
     workRooms: Object.keys(state.work ?? {}),

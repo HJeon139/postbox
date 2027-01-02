@@ -26,6 +26,7 @@ import { diskUse, stopDiskUse } from './disk-use.mjs';
 import { dataFolder } from './home.mjs';
 import { checkHosted } from './hosted-settings.mjs';
 import { hostsRoute } from './hosts-routes.mjs';
+import { appHeaders, raw, send } from './http-answers.mjs';
 import { closeServer, httpServer } from './http-server.mjs';
 import { whoIs } from './identity/session.mjs';
 import { itemsRoute } from './items-routes.mjs';
@@ -64,6 +65,8 @@ import { startupPass } from './startup-pass.mjs';
 import { storedFileRoute } from './stored-files.mjs';
 import { searchOf } from './thread-search.mjs';
 import { promptsFileFor } from './turn-prompt.mjs';
+import { updatesOf } from './update/updates-of.mjs';
+import { updateRoute } from './update-routes.mjs';
 import { upload } from './upload.mjs';
 import { startViewApp } from './view-app/view-app.mjs';
 import { viewOf } from './view-app/view-of.mjs';
@@ -95,10 +98,13 @@ const OUTPUT_HEADERS = { 'content-type': 'text/plain; charset=utf-8', 'x-content
  * @param {{ port?: number, dataDir?: string, fresh?: boolean, demo?: boolean, quiet?: boolean, claudeHome?: string, listen?: boolean,
  *           host?: string, spawnShell?: typeof import('node:child_process').spawn, openUrl?: (cmd: [string, string[]]) => Promise<unknown>, hosts?: import('./remote/hosts.mjs').HostManager|null,
  *           wake?: Parameters<typeof import('./remote/wake.mjs').watchWake>[1], probes?: Partial<typeof PROBES>, archiveTurns?: boolean,
- *           account?: import('./identity/index.mjs').Principal, signIn?: import('./identity/index.mjs').SignIn, publicOrigin?: string }} [opts]
+ *           account?: import('./identity/index.mjs').Principal, signIn?: import('./identity/index.mjs').SignIn, publicOrigin?: string,
+ *           ready?: () => Promise<unknown> }} [opts]
  *   host: the address it listens on, 127.0.0.1 (loopback) by default. On any address that isn’t loopback, `!` commands
  *   and app links refuse to run (`hereAlone` in server/request-gate.mjs).
  *   hosts: null runs agents on this computer only.
+ *   ready: called once everything is loaded and nothing outside the data folder has been touched, and waited for
+ *   (designs/architecture/live-update.md, “Going back by itself”).
  *   account, spawnShell, openUrl, wake, probes: tests pass fakes; fake probes turn the backends on even with
  *   POSTBOX_BACKENDS=mock.
  */
@@ -120,6 +126,7 @@ export async function start({
   account = undefined,
   signIn = undefined,
   publicOrigin = undefined,
+  ready = undefined,
 } = {}) {
   // Before anything is opened: sign-in settings that leave something out stop the start, with nothing held (#1733).
   checkHosted({ signIn, publicOrigin });
@@ -149,7 +156,6 @@ export async function start({
   // Each backend’s models, from its harness here or on a host, each offering the last list it gave (#1302, #1304).
   const models = modelListsIn(dataDir, adapters, hosts, () => rt, !signIn);
   const rt = new Runtime({ store, adapters, config, blobs, narrator, spawnShell, hosts });
-  models.listen(rt); // how each model’s turns end (#1977), and its lists kept current beside them (#2980)
   // view_app’s browser, downloaded only after the person agrees (#95; designs/architecture/view-app.md, “Agents see their app”).
   startViewApp(rt, { dataDir, origin: () => `http://127.0.0.1:${/** @type {any} */ (server.address())?.port ?? port}` });
   const firstReal = ['claude-code', 'kiro-cli', 'antigravity-cli', 'codex'].find((b) => adapters.runsHere(b)) ?? 'mock';
@@ -159,6 +165,8 @@ export async function start({
   startupPass('settling the turns the restart cut off', () => settleInterrupted(rt));
   startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());
   startupPass('ending the replies still streaming', () => stopStreaming(rt));
+  await ready?.(); // before a schedule can come due and start an agent, or a harness is asked for its models
+  models.listen(rt); // how each model’s turns end (#1977), and its lists kept current beside them (#2980)
   startupPass('setting the schedules again', () => rt.rearmSchedules());
   startupPass('watching for stalled rooms', () => watchStalls(rt)); // #1746
   startupPass('watching for rooms stuck on the person', () => watchStandIn(rt, join(dataDir, 'stand-in.jsonl'))); // #2590
@@ -205,7 +213,7 @@ export async function start({
     stop: stopStreams,
     stream,
     headers,
-  } = liveStreams(store, undefined, { running: rt.running, lagLog: { recordLiveEvent: (e) => lagLog?.recordLiveEvent(e) } });
+  } = liveStreams(store, undefined, { running: rt.running, updates: () => updatesOf(rt), lagLog: { recordLiveEvent: (e) => lagLog?.recordLiveEvent(e) } });
   lagLog = createLagLog({ dataDir, store, streams, ...(quiet ? { log: () => {} } : {}) });
   const search = searchOf(store);
   let offlineUntil = 0;
@@ -412,6 +420,8 @@ export async function start({
     // Remote hosts (#120): their routes, reads and writes (server/hosts-routes.mjs).
     const hostsDid = await hostsRoute(rt, path, req.method, body);
     if (hostsDid) return send(res, hostsDid.status, hostsDid.body);
+    const updateDid = updateRoute(rt, path, req, body, gate); // the button beside the version (#2964)
+    if (updateDid) return send(res, 200, updateDid);
     // Projects: making one, its push repository, its folder and deleting one (server/project-routes.mjs).
     const projectsDid = await projectsRoute(rt, path, req.method, body, url.searchParams, config.hosted);
     if (projectsDid) return send(res, projectsDid.status, projectsDid.body);
@@ -508,35 +518,6 @@ function listening(rt) {
   void moveReviews(rt);
   // Not before the port is bound: a start that fails there leaves nothing running, a `git --version` included (#367).
   void rt.hostService.checkHereGit(); // it logs its own failure
-}
-
-// ── HTTP helpers ─────────────────────────────────────────────────────────────────────────
-
-function appHeaders(config) {
-  const imgs = config.imageOrigins.filter((o) => o !== config.origin).join(' ');
-  return {
-    'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${imgs}; font-src 'self'; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
-    'referrer-policy': 'no-referrer',
-    'x-content-type-options': 'nosniff',
-  };
-}
-
-function raw(res, status, body, headers = {}) {
-  res.writeHead(status, headers);
-  res.end(body);
-}
-function send(res, status, obj) {
-  // Every route answers with a body. One that answers with nothing is a bug in Postbox, refused before the status is
-  // written, so it’s a 500 the page can show and handle() logs with the route, not an empty 200 and a bare TypeError
-  // from Buffer.from (#1247’s class).
-  if (obj === undefined)
-    throw Object.assign(new Error('The route answered with nothing: its runtime call returned undefined, a programming error.'), {
-      userMessage: 'Postbox’s server sent no answer to that, a bug in Postbox. Reload the page to see what changed, and report it.',
-    });
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  // Bytes, not the string: the socket keeps what it’s given until the page has read it all, and /api/state’s string is
-  // as long as the state, two bytes a character once one is past Latin-1. As bytes it leaves the V8 heap at once (#1210).
-  res.end(Buffer.from(JSON.stringify(obj)));
 }
 
 // Real paths, so a run through a link to the clone starts too.

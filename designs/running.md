@@ -40,6 +40,8 @@ postbox --finish
 
 It starts no new turns, waits until those under way have ended, and stops Postbox. What you or the agents send meanwhile waits for the next start. After 30 minutes, or the minutes you give with `--within`, it stops Postbox anyway. Background jobs are stopped, and their agents are told after the start. Then start the new version on the same data folder. If that one doesn’t start, start the old one again, unless the new one had already changed the folder’s format: the old one then says so and refuses. From a clone, it’s `npm start -- --finish`. The running version has to know this command, so the first update to a version that has it still takes a Ctrl-C (#2898, [architecture/live-update.md](architecture/live-update.md)).
 
+**Two processes.** `postbox` and `npm start` are a small starter, and Postbox itself as its child. A second start on the same data folder is refused, as before. The starter passes on Ctrl-C and SIGTERM and exits with Postbox’s exit code, and Postbox closes if the starter is killed. It is there so that Postbox can move to another build by itself, which nothing does yet ([architecture/live-update.md](architecture/live-update.md), “The starter”). `node server/index.mjs` and `--hosted` stay one process.
+
 One Postbox runs on a data folder at a time: a second one on the same folder refuses to start, and says which process has it.
 
 A fresh install starts with three general-purpose agents and no projects or conversations: @researcher finds and cites sources, @developer changes code and verifies it, and @critic reviews code and documents. Their instructions are in [`server/personas/`](../server/personas/). Make a project for a folder you work in, start a conversation with any of them, and add agents of your own from **New agent**. They run on Claude Code if it’s installed and signed in (`claude --version` works), and on the mock otherwise. Agents from an earlier run keep their backend; change it under **Personas**, in **Runs on**.
@@ -71,6 +73,17 @@ Things to try in the demo’s conversations (`node server/index.mjs --demo --fre
 | Index the shelf | Index the shelf · Rebuild without the prefaces · Show it as a timeline · Show me the shelf map · Show me a dashboard · Clear the old index cache · Draw the whole indexing pipeline | Progress, subagents and a compaction · a failed reply with Retry · blocks Postbox can’t show · a crashed app · an app that fails its check and gets fixed · a permission card · a diagram too wide to read, flagged by the diagram linter and redrawn |
 | Index planning | @indexer check the editions with the researcher, in a loop | Agents waking each other in a side thread until the limit asks you |
 | Citation fixes | Fix the citation script · then Try a faster parser · then **Work** in the top bar, and its full-screen icon | Every file the agent changed with its diff and a copy from before, flagged changes, the commands as they ran, an issue it filed, and a turn that left nothing lasting |
+
+## Updating by hand
+
+Once releases are signed, each one on [GitHub](https://github.com/HJeon139/postbox/releases) has its package, and Postbox offers a newer one beside its version. When it says “Check failed” there, or doesn’t offer one, check the package yourself with the [GitHub CLI](https://cli.github.com/) before you install it:
+
+```bash
+gh release download --repo HJeon139/postbox --pattern '*.tgz'
+gh attestation verify postbox-*.tgz --repo HJeon139/postbox --signer-workflow HJeon139/postbox/.github/workflows/release.yml --source-ref refs/heads/main
+```
+
+If the second command fails, don’t install it: it isn’t what this repository’s release workflow built. If it passes, let agents finish with `postbox --finish`, and then run `npm install -g ./postbox-*.tgz` and `postbox`. In a clone, `git pull` and `npm start` do the same.
 
 ## Versions
 

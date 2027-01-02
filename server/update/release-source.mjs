@@ -34,3 +34,15 @@ export const SIGSTORE = {
     type: 'spki',
   }),
 };
+
+/**
+ * Where releases are: GitHub, and where it sends their files.
+ * @typedef {{ protocol: string, hosts: string[], statement: string, packageOf: (release: import('./release.mjs').Release) => string }} Source
+ */
+/** @type {Source} */
+export const RELEASES = {
+  protocol: 'https:',
+  hosts: ['github.com', 'release-assets.githubusercontent.com'],
+  statement: `${REPOSITORY}/releases/latest/download/postbox.sigstore.json`,
+  packageOf: ({ version, file }) => `${REPOSITORY}/releases/download/v${version}/${file}`,
+};

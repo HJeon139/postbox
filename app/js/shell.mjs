@@ -1,24 +1,26 @@
 // The shell: the top bar, the rail (conversations and rooms with rings, and the open conversation’s agents), the phone
 // ring strip, the places menu, and a project with no conversation yet. There’s no overview (#320): Postbox opens one.
 
-import { isMock, mockMarker } from './agent-facts.mjs';
 import { agentsSection } from './agents.mjs';
-import { busy, client, needsYou, S, sessionsOf, threadsOf, topicsOf } from './client.mjs';
+import { client, needsYou, S, threadsOf, topicsOf } from './client.mjs';
 import { fill, h, icon, syncList } from './dom.mjs';
 import { installLine } from './install-line.mjs';
 import { nextNeedsYou } from './needs-nav.mjs';
 import { openNewThread } from './new-thread-sheet.mjs';
+import { otherNeeds } from './other-needs.mjs';
 import { openPalette } from './palette.mjs';
-import { projectPlaces } from './places-menu.mjs';
+import { openPlaces } from './places-menu.mjs';
 import { railHidden, railShown, toggleRail } from './rail-collapse.mjs';
-import { ringFor, stateWordOf } from './ring.mjs';
-import { railWord, roomLineEl } from './room-line-view.mjs';
+import { directMessages } from './rail-dms.mjs';
+import { railFoot } from './rail-foot.mjs';
+import { refreshRows, row, stripItem, updateRow } from './rail-row.mjs';
+import { ringFor } from './ring.mjs';
+import { roomLineEl } from './room-line-view.mjs';
 import { openNewAgent, openSettings } from './sheets.mjs';
-import { threadState } from './thread-state.mjs';
 import './store-line.mjs';
 import { meButton } from './profile-tab.mjs';
 import { liveMembers, topbarSig } from './topbar-sig.mjs';
-import { closeWork, navigate, openMenu, openWork, route } from './ui.mjs';
+import { closeWork, openWork, route } from './ui.mjs';
 
 export { installLine, railHidden, toggleRail };
 
@@ -57,20 +59,6 @@ export function topbar({ title = '', threadId = null, projectId = null }) {
   const pid = t?.projectId ?? projectId;
   const project = pid ? S().projects[pid] : null;
   const n = needsYou().length;
-  const needsIn = (id) => needsYou().filter((se) => S().threads[se.threadId]?.projectId === id).length;
-  // The Postbox mark opens the places menu: every project, from anywhere, read when it opens, since the bar isn’t
-  // rebuilt for another project’s change (#986).
-  const places = (e) =>
-    openMenu(
-      e.currentTarget,
-      [
-        { heading: 'Projects' },
-        ...projectPlaces(Object.values(S().projects), pid, needsIn, (id) => navigate(`#/p/${id}`)),
-        'hr',
-        { label: 'Manage projects…', icon: 'gear', run: () => openSettings('projects') },
-      ],
-      { label: 'Go to' },
-    );
   // The rail can be hidden, in any view that has one; the choice is remembered.
   const railToggle =
     t || pid
@@ -98,7 +86,7 @@ export function topbar({ title = '', threadId = null, projectId = null }) {
         id: 'places-button',
         'aria-haspopup': 'menu',
         'aria-label': `Postbox: go to a project${n ? ` (${n} need you)` : ''}`,
-        onclick: places,
+        onclick: (e) => openPlaces(e.currentTarget, pid, openSettings),
       },
       h('span.mark', { 'aria-hidden': 'true' }),
       h('span.hide-sm', 'Postbox'),
@@ -201,19 +189,6 @@ function demoNote() {
   return h('span.demo-note', h('span.demo-long', 'Demo mode: scripted agents'), h('span.demo-short', { 'aria-hidden': 'true' }, 'Demo'));
 }
 
-// ── The sidebar ─────────────────────────────────────────────────────────────────────────
-
-/** Which build this is, in tiny text under Personas: “v0.3.0 · 1a2b3c4”, so a screenshot says which build it came from. */
-function buildLine() {
-  const b = client.config?.build;
-  if (!b?.version) return null;
-  return h(
-    'p.rail-build',
-    { 'aria-label': `Postbox version ${b.version}${b.commit ? `, commit ${b.commit}` : ''}` },
-    `v${b.version}${b.commit ? ` · ${b.commit}` : ''}`,
-  );
-}
-
 // ── Rail ────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -225,6 +200,11 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
   const strip = h('nav.ringstrip', { 'aria-label': 'Conversations' });
   // Kept between repaints: it follows its own agents.
   const agents = threadId ? agentsSection(threadId) : null;
+  const foot = railFoot(openSettings);
+  el.append(foot.el);
+  const others = otherNeeds(openSettings);
+  const projectOf = () => S().threads[threadId]?.projectId ?? pid ?? Object.keys(S().projects)[0];
+  const direct = directMessages(threadId, () => openNewThread(projectOf()));
   const paint = () => {
     // fill() re-appends the kept Agents section, which drops focus inside it; give it back to the same node (F1).
     const had = el.contains(document.activeElement) ? document.activeElement : null;
@@ -232,63 +212,30 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
     if (had instanceof HTMLElement && had.isConnected && document.activeElement !== had) had.focus({ preventScroll: true });
   };
   const paintRail = () => {
-    const t = threadId ? S().threads[threadId] : null;
-    const projectId = t?.projectId ?? pid ?? Object.keys(S().projects)[0];
+    const projectId = projectOf();
     const threads = threadsOf(projectId);
-    const others = Object.values(S().projects).filter((p) => p.id !== projectId);
-    const otherNeeds = others.map((p) => [p, needsYou().filter((se) => S().threads[se.threadId]?.projectId === p.id).length]).filter(([, n]) => n);
-    fill(
-      el,
-      ...otherNeeds.map(([p, n]) =>
-        h(
-          'a.row',
-          { href: `#/p/${p.id}`, style: { minHeight: '32px' } },
-          h('span.g.g-needs', { 'aria-hidden': 'true' }),
-          h('span.name.small', `${p.name} · ${n} need${n === 1 ? 's' : ''} you`),
-        ),
-      ),
+    others.paint(projectId);
+    for (const n of [...el.children]) if (n !== foot.el) n.remove();
+    const rows = fill(
+      h('div'),
+      others.el,
       threadsRow(projectId, view === 'threads'),
       agents?.el,
-      h(
-        'div.rail-sec',
-        h('span.label', 'Direct messages'),
-        h('button.btn.ghost.icon.sm', { type: 'button', 'aria-label': 'New conversation', onclick: () => openNewThread(projectId) }, icon('plus')),
-      ),
-      h('div', { id: 'rail-threads' }),
+      direct.head,
+      direct.list,
       h(
         'div.rail-sec',
         h('span.label', 'Rooms'),
         h('button.btn.ghost.icon.sm', { type: 'button', 'aria-label': 'New room', onclick: () => openNewThread(projectId, { room: true }) }, icon('plus')),
       ),
       h('div', { id: 'rail-rooms' }),
-      h(
-        'div.rail-foot',
-        // What isn’t installed, which the overview used to say (#320): nothing while every backend is there.
-        installLine(),
-        h(
-          'button.row',
-          {
-            type: 'button',
-            style: { minHeight: '32px', background: 'none', font: 'inherit', width: '100%', cursor: 'pointer' },
-            onclick: () => openSettings('personas'),
-          },
-          icon('edit', 'dim'),
-          h('span.name.dim', { style: { textAlign: 'left' } }, 'Personas'),
-        ),
-        buildLine(),
-      ),
+      // What isn’t installed, which the overview used to say (#320): nothing while every backend is there.
+      installLine(),
     );
-    const rowsT = el.querySelector('#rail-threads');
+    foot.el.before(...rows.childNodes);
     const rowsR = el.querySelector('#rail-rooms');
-    rowsT.id = '';
     rowsR.id = '';
-    syncList(
-      rowsT,
-      threads.filter((x) => x.kind !== 'room'),
-      (x) => x.id,
-      (x) => row(x, threadId),
-      (n, x) => updateRow(n, x, threadId),
-    );
+    direct.paint(threads.filter((x) => x.kind !== 'room'));
     syncList(
       rowsR,
       threads.filter((x) => x.kind === 'room'),
@@ -319,6 +266,8 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
         // Its rings in this rail and its strip only: a query over the whole page walks every item (#564-b1).
         const sel = `pb-ring[data-session="${CSS.escape(ch.data.id)}"]`;
         for (const r of [...el.querySelectorAll(sel), ...strip.querySelectorAll(sel)]) ringFor(ch.data, r.getAttribute('size'), r);
+        others.refresh();
+        direct.refresh();
         if (refreshRows(el, threadId)) structural = true;
         if (!structural) return;
       }
@@ -333,24 +282,10 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
     destroy() {
       off();
       clearInterval(tick);
+      foot.destroy();
       agents?.destroy();
     },
   };
-}
-
-/**
- * Refreshes each rail row’s text (state word, unread) in place, which is cheap. True when a row’s conversation is gone,
- * so the rail needs a whole repaint. @param {HTMLElement} el @param {string | null} threadId  the open conversation
- */
-function refreshRows(el, threadId) {
-  let gone = false;
-  const rows = /** @type {NodeListOf<HTMLElement>} */ (el.querySelectorAll('a.row[data-thread]'));
-  for (const n of rows) {
-    const t = S().threads[n.dataset.thread ?? ''];
-    if (t) updateRow(n, t, threadId);
-    else gone = true;
-  }
-  return gone;
 }
 
 /** “Threads”: the project’s topic threads, with how many have replies you haven’t seen. */
@@ -367,69 +302,6 @@ function threadsRow(projectId, active) {
       : topics.length
         ? h('span.small.dim', String(topics.length))
         : null,
-  );
-}
-
-function rings(t) {
-  const ses = sessionsOf(t.id).filter((x) => !x.retiredFork);
-  const make = (se, size) => {
-    const r = ringFor(se, size);
-    r.dataset.session = se.id;
-    return r;
-  };
-  return t.kind === 'room'
-    ? h(
-        'span.stack',
-        ses.slice(0, 4).map((se) => make(se, 'xs')),
-      )
-    : ses[0]
-      ? make(ses[0], 'sm')
-      : h('span');
-}
-
-const busyOrNeeds = (se) => busy(se) || se.state === 'needs' || se.state === 'stopping';
-
-function row(t, active) {
-  const n = h('a.row', { href: `#/t/${t.id}`, dataset: { thread: t.id } });
-  updateRow(n, t, active, true);
-  return n;
-}
-
-function updateRow(n, t, active, fresh = false) {
-  const ses = sessionsOf(t.id).filter((x) => !x.retiredFork);
-  // Its state counts its side threads (#121): an agent at work in one shows here, and says where.
-  const lead = threadState(t);
-  const main = lead && ses.includes(lead) ? lead : (ses[0] ?? lead);
-  const away = lead && (lead.sideTurn || !ses.includes(lead)) && busyOrNeeds(lead) ? ' in a side thread' : '';
-  const unread = ses.reduce((a, x) => a + (x.unread ?? 0), 0);
-  if (t.id === active) n.setAttribute('aria-current', 'page');
-  else n.removeAttribute('aria-current');
-  const named = t.kind === 'room' ? ses : main ? [main] : [];
-  const who = named.length ? named.flatMap((x, i) => [i ? ', ' : '', x.handle, mockMarker(x)]) : '—';
-  const word = lead ? ` · ${railWord(t, stateWordOf(lead))}${away}` : '';
-  const sig = JSON.stringify([t.title, named.map((x) => [x.handle, isMock(x)]), word, unread, ses.map((x) => x.id)]);
-  if (!fresh && n.dataset.sig === sig) return;
-  n.dataset.sig = sig;
-  const oldRings = n.querySelector('.ring-slot');
-  const slot = oldRings && n.dataset.members === ses.map((x) => x.id).join(',') ? oldRings : h('span.ring-slot', rings(t));
-  n.dataset.members = ses.map((x) => x.id).join(',');
-  fill(
-    n,
-    slot,
-    h('span.name', h('span', t.title), h('span.sub', h('span.who', who), h('span.state-word', word))),
-    unread ? h('span.badge', { 'aria-label': `${unread} unread` }, String(unread)) : null,
-  );
-}
-
-function stripItem(x, active) {
-  const ses = sessionsOf(x.id).filter((s) => !s.retiredFork);
-  const unread = ses.reduce((a, s) => a + (s.unread ?? 0), 0);
-  return h(
-    'a',
-    { href: `#/t/${x.id}`, 'aria-current': x.id === active ? 'page' : null },
-    rings(x),
-    unread ? h('span.badge', String(unread)) : null,
-    h('span', x.title),
   );
 }
 
