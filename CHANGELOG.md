@@ -2,6 +2,25 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.91.1 (2027-01-02)
+
+### Fixes
+
+- **children:** name the kept paths in a child's note, not its starter's folder
+- **children:** wait 5 seconds at most for a host to say which paths git ignores
+- **children:** tell a child its task's kept paths are for reading
+- **children:** decide each ignored path alone when git refuses the whole ask
+- **children:** decide a bold or anchored path in a task without its closing marks
+- **children:** end a task's path where another joined to it by a mark starts
+- **children:** send a task's ignored path that isn't there yet to the copy
+- **children:** read a task's long run of closing marks once
+- **children:** rewrite a task's path the copy has, whatever git ignores
+- **hosts:** keep an older daemon's refusal of one place ask to that ask
+- **hosts:** ask git only in a copy the daemon made, of the repository it came from
+- **children:** judge a task's path as written, and find none without a folder
+- **children:** read each path in a child's task whole, once
+- **children:** keep a task's path to a file git ignores as its starter's
+
 ## 5.91.0 (2027-01-02)
 
 ### Features

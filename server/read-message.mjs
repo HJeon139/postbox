@@ -60,8 +60,8 @@ export function readMessage(memory, se, { id, from = 0, version, cursor } = {}) 
     : read(inFull(memory, se, it, from));
 }
 
-/** Whether this reader may have the files of the person’s message: not one they removed, or removed for it. @param {any} it @param {any} se */
-const attachedFor = (it, se) => it.kind === 'user' && it.attachments?.length > 0 && !it.removed && !it.removedFor?.includes(se.id);
+/** Whether this reader may have the files of a message: not one the person removed, or removed for it. @param {any} it @param {any} se */
+const attachedFor = (it, se) => (it.kind === 'user' || it.kind === 'agent') && it.attachments?.length > 0 && !it.removed && !it.removedFor?.includes(se.id);
 
 /** A review whose journal can’t be read, or a cursor that isn’t one of its pages. @param {Error} e */
 const unread = (e) => ({ ok: false, message: e.message });

@@ -14,6 +14,7 @@ import { givenOf, moreOf, partsLine, picturesLine, spent, turnBudget, valuesOf }
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { handOffFor, longCommand } from './guide-hand-off.mjs';
+import { lookLine } from './guide-look.mjs';
 import { readyReviewFor } from './guide-ready-review.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
 import { turnEnds } from './guide-turn-ends.mjs';
@@ -54,10 +55,10 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
  * asked: what the person has said here (standing-ask.mjs), last, beside the request;
- * room: the other agents here, with roles (Runtime.roomOf); handles: every agent in Postbox.
+ * room: the other agents here, with roles; handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean, browser?: string }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
  *           each harness’s quota (../child-headroom.mjs); places: free places
  */
@@ -76,6 +77,7 @@ export function turnFacts({
   running = '',
   places = '',
   picks = false,
+  browser = '',
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
@@ -92,6 +94,7 @@ export function turnFacts({
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
+    commits ? lookLine(browser) : '',
     handOffFor(persona, { command: longCommand(jobsWake, !off.includes('shell')), headroom, places, picks }),
     running,
     offText(off),

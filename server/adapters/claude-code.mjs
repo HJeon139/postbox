@@ -23,6 +23,7 @@ import { lostWork, tellLost } from './claude-subagent-work.mjs';
 import { windowFor } from './context-usage.mjs';
 import { agentFolder, forgetMemory } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
+import { noteLookLine } from './guide-look.mjs';
 import { personaGuideUpdate, saveGuideRevision } from './persona-guide.mjs';
 import { listProcesses, stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceWritten } from './prompt-sent.mjs';
@@ -134,6 +135,7 @@ export class ClaudeCodeAdapter {
       headroom: ctx.headroom,
       running: ctx.running,
       places: ctx.places,
+      browser: ctx.browser,
       picks: ctx.picks,
       project: ctx.project,
       brief: session?.brief,
@@ -142,7 +144,7 @@ export class ClaudeCodeAdapter {
       jobsWake: !remote || keepsJobs(remote),
     });
     const update = attach ? '' : personaGuideUpdate(persona, ctx.state, message, { fork: !ctx.state.claudeSessionId && Boolean(forkPoint(ctx.state)) });
-    const promptOn = (/** @type {string | null} */ turn) => update + formatMessage(turned.message, attachmentPaths(ctx, turn));
+    const promptOn = (/** @type {string | null} */ turn) => noteLookLine(ctx, update + formatMessage(turned.message, attachmentPaths(ctx, turn)));
     const guide = remote ? remoteGuide(turned.guide, cwd, ctx.addDirs ?? []) : turned.guide;
     // The project’s folder, and the folders the person added for this conversation (#66). On a host, none: they’re
     // paths on this computer, and the project’s folder there is cwd.
