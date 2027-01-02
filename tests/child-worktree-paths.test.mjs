@@ -87,3 +87,36 @@ test('the folder named again after a letter or a slash inside a path is still pa
   const place = { repos: ['/srv/app'], dir: '/copy' };
   assert.deepEqual(pathsIn('See /srv/app/x/srv/app/y and /srv/app/x//srv/app/y.', place), ['/srv/app/x/srv/app/y']);
 });
+
+test('a bold or underlined path, or one with a line anchor, is decided without its closing marks, which stay in the text', () => {
+  const place = { repos: ['/srv/app'], dir: '/copy' };
+  const task =
+    'Read **/srv/app/scratch/draft.md**, _/srv/app/scratch/notes.md_, __/srv/app/scratch/n.md__. and /srv/app/scratch/draft.md#L10, /srv/app/scratch/n.md#L3-L9. Fix **/srv/app/a.txt**.';
+  assert.deepEqual(pathsIn(task, place), ['/srv/app/scratch/draft.md', '/srv/app/scratch/notes.md', '/srv/app/scratch/n.md', '/srv/app/a.txt']);
+  const kept = ['/srv/app/scratch/draft.md', '/srv/app/scratch/notes.md', '/srv/app/scratch/n.md'];
+  assert.equal(inPlace(task, place, kept), task.replace('**/srv/app/a.txt**', '**/copy/a.txt**'));
+});
+
+test('a name that ends in “_” or “*” keeps it when no mark opened its path', () => {
+  const place = { repos: ['/srv/app'], dir: '/copy' };
+  assert.deepEqual(pathsIn('Read /srv/app/src/__pycache__ and /srv/app/notes_ and /srv/app/x*.', place), [
+    '/srv/app/src/__pycache__',
+    '/srv/app/notes_',
+    '/srv/app/x*',
+  ]);
+});
+
+test('a task as long as `start_agent` takes, full of paths joined by marks, is read in a moment', () => {
+  const place = { repos: ['/srv/app', '/srv/app-link'], dir: '/copy' };
+  /** How long `read` takes, in ms. @param {() => unknown} read */
+  const took = (read) => {
+    const start = performance.now();
+    read();
+    return performance.now() - start;
+  };
+  for (const unit of ['、/srv/ap', '、', '=/srv/app/a', '**', '#L1', '_/srv/app/_']) {
+    const task = `/srv/app/a${unit.repeat(Math.floor(SENDING.message / unit.length))}`;
+    assert.ok(took(() => pathsIn(task, place)) < 200, `pathsIn took too long on a run of “${unit}”`);
+    assert.ok(took(() => inPlace(task, place, ['/srv/app/a'])) < 200, `inPlace took too long on a run of “${unit}”`);
+  }
+});

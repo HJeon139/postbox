@@ -47,13 +47,18 @@ const pathsThrough = (repos) => {
   return new RegExp(`(${tops})${whole}(?:(?![^\\w./-](?:${tops})${whole})[^\\s'"\`‘’“”<>()[\\]{},;:|])*`, 'g');
 };
 
+/** What closes a path after a name: a line’s anchor, such as “#L10” or “#L3-L9”, then a sentence’s closing marks. */
+const CLOSING = /(?<=[^/.!?#])(?:#L\d+(?:-L?\d+)?)?[.!?]*$/;
+/** The same, with the “*” and “_” of bold or an underline, for a path that one of them opened. */
+const CLOSING_MARKED = /(?<=[^/.!?*_#])(?:#L\d+(?:-L?\d+)?)?[*_.!?]*$/;
+
 /**
- * The path a match names, as written: without a sentence’s closing marks after a name, or a folder’s one closing slash.
- * A “.” or “..” at its end, or a “//”, stays, so the path is refused as it is rather than judged as another, and so does a
- * name made only of marks. The marks are matched only from after a name’s last character, never from inside their run,
- * so a long run is read once. @param {string} run
+ * The path a match names, as written: without what closes it after a name, or a folder’s one closing slash. A “*” or “_”
+ * goes only when one opened the path, as in “**draft.md**”, so “__pycache__” keeps its own. A “.”, “..” or “//” at its
+ * end stays, so the path is refused as it is, as does a name made only of marks. Marks are matched only from after a
+ * name’s last character, so a long run is read once. @param {string} run @param {string} [opened]  the character before it
  */
-const pathOf = (run) => run.replace(/(?<=[^/.!?])[.!?]+$/, '').replace(/(?<=[^/])\/$/, '');
+const pathOf = (run, opened = '') => run.replace(opened === '*' || opened === '_' ? CLOSING_MARKED : CLOSING, '').replace(/(?<=[^/])\/$/, '');
 
 /**
  * The paths in the parent’s folder the task names, each once, spelled as a host’s path must be: none with “..”, “.”
@@ -62,7 +67,7 @@ const pathOf = (run) => run.replace(/(?<=[^/.!?])[.!?]+$/, '').replace(/(?<=[^/]
  */
 export function pathsIn(task, { repos }) {
   if (!repos.length) return [];
-  const paths = [...task.matchAll(pathsThrough(repos))].map(([run]) => pathOf(run));
+  const paths = [...task.matchAll(pathsThrough(repos))].map((m) => pathOf(m[0], task[m.index - 1]));
   return [...new Set(paths)].filter((path) => checkHostPath(path, 'path').ok).slice(0, NAMED_FILES);
 }
 
@@ -75,7 +80,7 @@ export function pathsIn(task, { repos }) {
  */
 export function inPlace(task, { repos, dir }, kept = []) {
   if (!repos.length) return task; // no folder to find: an empty pattern would match everywhere
-  return task.replace(pathsThrough(repos), (run, top) => (kept.includes(pathOf(run)) ? run : `${dir}${run.slice(top.length)}`));
+  return task.replace(pathsThrough(repos), (run, top, at) => (kept.includes(pathOf(run, task[at - 1])) ? run : `${dir}${run.slice(top.length)}`));
 }
 
 /**
