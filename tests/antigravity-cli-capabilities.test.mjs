@@ -15,6 +15,7 @@ test('the capabilities: resumes, canâ€™t fork, reads no Claude Code rules, canâ€
       permissions: 'none',
       tools: 'none',
       isolation: false,
+      images: true,
       skills: 'postbox',
       preferModel: { id: AGY_DEFAULT_MODEL, prefix: 'gemini-' },
       promptTool: true,

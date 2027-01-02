@@ -11,6 +11,7 @@ export const AGY_CAPABILITIES = Object.freeze({
   permissions: 'none',
   tools: 'none',
   isolation: false,
+  images: true,
   // Postbox’s skills only, in the turn’s plugin (agy-plugin.mjs): the sheet lists those (#207).
   skills: 'postbox',
   // The model it starts with when it doesn’t list Postbox’s default, Claude’s: Gemini’s, then any Gemini (#390).

@@ -36,6 +36,8 @@ export const CODEX_CAPABILITIES = Object.freeze({
   promptTool: false,
   // A review’s pictures go in as localImage inputs of the turn (codex-input.mjs, #2581).
   promptImages: 'paths',
+  // And those a tool returns (protocol/src/models.rs), such as read_message’s.
+  images: true,
   // Postbox’s skills only, as an extra skills root (codex-thread.mjs): the sheet lists those (#207).
   skills: 'postbox',
   remote: CODEX_REMOTE,

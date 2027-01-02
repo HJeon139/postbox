@@ -113,8 +113,9 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
     if (moved()) return with_(moved());
     // A backend that opens a picture with its file tool (Kiro, Antigravity) may read only what its turn was let read at its
     // start (grantsOf, withTurnPictures): the pictures of the reviews that ask it, or that a read asked for. Another
-    // review’s it can’t open in this turn, so they’re asked for, and its next turn lets it.
-    const opens = !images && caps?.promptImages !== 'paths';
+    // review’s it can’t open in this turn, so they’re asked for, and its next turn lets it. One that goes as an image in
+    // the answer needs no file (fittedRead).
+    const opens = caps?.promptImages !== 'paths' && !(images && caps?.promptImages === 'parts');
     // Any other backend is given a path at once, and its turn holds that copy as it holds those it named at its start,
     // so opening it raises no permission card where its harness asks Postbox (permission-prompt.mjs, grantedRead). A
     // read on a host fitted no file, so it has none to hold.
@@ -137,9 +138,10 @@ const copiesIn = (fitted) => fitted.flatMap((p) => (p.path && p.copy ? [{ path: 
 async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, moved, with_, note }) {
   const { it } = at;
   const may = (/** @type {{ path?: string, copy?: any }} */ at) => !opens || mayOpen(turn, at);
-  const later = [...fitted.given.filter((p) => !may(p)), ...fitted.left.filter((l) => l.path && !may(l))];
-  if (later.length && !fitted.given.some((p) => may(p)) && !fitted.left.some((l) => l.path && may(l))) return note([await askedNote(rt, se, turn, at, CLOSED)]);
-  const { given, gone, parts } = await checked(fitted.given.filter(may), images);
+  const comes = (/** @type {{ path?: string, copy?: any }} */ p) => images || may(p);
+  const later = [...fitted.given.filter((p) => !comes(p)), ...fitted.left.filter((l) => l.path && !may(l))];
+  if (later.length && !fitted.given.some(comes) && !fitted.left.some((l) => l.path && may(l))) return note([await askedNote(rt, se, turn, at, CLOSED)]);
+  const { given, gone, parts } = await checked(fitted.given.filter(comes), images);
   const left = fitted.left.filter((l) => !l.path || may(l));
   const names = later.map((l) => l.name);
   const lines = [...givenLines(it.revision, given, images), ...(names.length ? await askedLines(rt, se, turn, at, names) : [])];

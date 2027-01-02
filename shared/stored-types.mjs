@@ -90,7 +90,7 @@
 /** A known item kind; its fields stay optional because a patch can precede the rest. @template {string} K @typedef {Pick<Item, 'id' | 'sessionId' | 'at' | 'status' | 'text'> & { kind: K }} ItemOfKind */
 /** @typedef {ItemOfKind<'user'> & Pick<Item, 'attachments' | 'personId' | 'removed' | 'toAll' | 'removedFor'> & { to?: string[] }} UserItem */
 /** @typedef {ItemOfKind<'voice'> & Pick<Item, 'quote'> & { standIn?: boolean }} VoiceItem */
-/** @typedef {ItemOfKind<'agent'> & Pick<Item, 'activity' | 'turnId' | 'fromTurnId' | 'handle' | 'sources' | 'work' | 'remote' | 'held' | 'processStopped' | 'stoppedAt' | 'stopReason' | 'woke' | 'wentBack' | 'note' | 'error' | 'toAll' | 'removedFor'> & { to?: string[] }} AgentItem */
+/** @typedef {ItemOfKind<'agent'> & Pick<Item, 'activity' | 'attachments' | 'turnId' | 'fromTurnId' | 'handle' | 'sources' | 'work' | 'remote' | 'held' | 'processStopped' | 'stoppedAt' | 'stopReason' | 'woke' | 'wentBack' | 'note' | 'error' | 'toAll' | 'removedFor'> & { to?: string[] }} AgentItem */
 /** @typedef {ItemOfKind<'block'> & Pick<Item, 'block' | 'valid' | 'turnId' | 'handle' | 'work'>} BlockItem */
 /** @typedef {ItemOfKind<'command'> & Pick<Item, 'command' | 'cwd' | 'ms' | 'exitCode' | 'signal' | 'cut' | 'paused' | 'error' | 'notOn'>} CommandItem */
 /** @typedef {ItemOfKind<'viewask'> & Pick<Item, 'handle' | 'reason'>} ViewAskItem */
