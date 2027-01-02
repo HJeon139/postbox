@@ -172,7 +172,10 @@ test('#2602 a review’s first answer syncs its journal and the folders that nam
     s.syncs.every((x) => x.to <= s.named[0]),
     'every sync ended before the event',
   );
-  assert.ok(ms < 2 * SYNC, `accepted after ${Math.round(ms)} ms: the syncs ran one after another`);
+  // Side by side: one moment when all four were running. A time bound reads a slow runner as syncs one after another.
+  const lastStart = Math.max(...s.syncs.map((x) => x.from));
+  const firstEnd = Math.min(...s.syncs.map((x) => x.to));
+  assert.ok(lastStart < firstEnd, `the last sync began ${Math.round(lastStart - firstEnd)} ms after the first ended`);
   await closed(s);
 });
 
