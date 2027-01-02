@@ -30,7 +30,7 @@ Family words are in the code; versions and full IDs aren’t. In a family, the n
 
 The order is the vendors’ own positioning. Postbox has measured nothing about how well these models work.
 
-- **Why a short name on Claude Code:** it’s right on the first turn after an update, here and on a host with any version of Postbox’s daemon, and it needs no list. It works for Amazon Bedrock’s IDs too, which Claude Code resolves itself. Where an organization blocks the newest version, Claude Code “substitutes the newest version of the family that the allowlist permits” ([its docs](https://code.claude.com/docs/en/model-config)). If the person set a variable such as `ANTHROPIC_DEFAULT_OPUS_MODEL`, that decides, as it does in their own terminal.
+- **Why a short name on Claude Code:** it’s right on the first turn after an update, here and on a host with any version of Postbox’s daemon, and it needs no list. It works for Amazon Bedrock’s IDs too, which Claude Code resolves itself. Where an organization blocks the newest version, Claude Code “substitutes the newest version of the family that the allowlist permits” ([its docs](https://code.claude.com/docs/en/model-config)). If the person set a variable such as `ANTHROPIC_DEFAULT_OPUS_MODEL`, that decides, as it does in their own terminal. Then “Newest Opus” isn’t literally true, and the row’s version says what ran.
 - **The short name needs one fix elsewhere:** `assumedWindow` knows `claude-` IDs only, so for `opus` it would take a 200,000-token window until the turn’s first message names the model. It has to count the short names as Claude’s.
 - **Fable stays out of the tiers,** as the owner named Opus for high. The advisor and the stand-in keep their own “strongest” tables.
 - **Antigravity’s order is the least certain.** For it: Google calls Carbon “our strongest reasoning model”, for the “hardest, long-horizon projects”, while Neon “balances depth and efficiency” and Hydrogen is for “fast everyday execution”. Against it: the same post has Neon ahead of Carbon on some security tests, at a 32% lower cost per task, and [Google’s benchmark tables](https://deepmind.google/models/gemini/) give Neon 61 and Carbon 59, though on different versions of the index (5.0.1 and 5.0).
@@ -120,7 +120,7 @@ Measured here on 2 January 2027, three runs each: Claude Code answers in 0.13 s,
 
 Effort already uses the words low, medium and high, so a tier is shown by its family. `high` stays the value in files and the API.
 
-- **The Model field** takes a tier or any ID. Its suggestions start with the tiers: “Newest Opus”, with the version it means now from the last list.
+- **The Model field** takes a tier or any ID. Its suggestions start with the tiers: “Newest Opus”, with the version it means now from the last list. Claude Code’s three are always offered, with no version when the list doesn’t give one: with `ANTHROPIC_DEFAULT_OPUS_MODEL` set, 2.1.339 leaves the `opus` row out.
 - **The agent’s row** says “Newest Opus (5.6) · medium effort”, and a screen reader hears the same words. The version is the one that last answered.
 - **Nothing replaces a tier by itself.** Today the field swaps in the model that last answered, or the list’s default, when it doesn’t find the value in the list (`pickModel`, `selectBackend`). A tier always counts as found. “Try it” tries the model the tier means now.
 - **“Not the model you set”** compares the model that answered with the one Postbox asked for when that process started, which the session keeps. So a tier that moved raises nothing.
@@ -134,13 +134,13 @@ Effort already uses the words low, medium and high, so a tier is shown by its fa
   - the setting changed while a process runs, and a tier that moved while one runs;
   - one sign-in failure that lowers nothing, and a harness that answers on another model;
   - a host with an older daemon, a list of Bedrock’s IDs, `[1m]` IDs, and agy at extra high and max effort;
-  - a New agent sheet that keeps its tier when another model answered last.
+  - a New agent sheet that keeps its tier when another model answered last, and one that offers Newest Opus when the list has no `opus` row.
 - The UAT tools take tiers as defaults, resolved once at the start of a run. They still take an exact ID, and record the one that ran. The models fixed on purpose, for the #2574 study and the #1606 and #2520 tests, stay.
 
 ## Order of work
 
 1. The tier function with `small` on it, and lists that refresh by themselves.
-2. The stored tier, its resolution at process start, and the fallbacks.
+2. The stored tier, its resolution at process start, and the fallbacks for a tier that isn’t listed. Then, in a pull request of its own, passing over a model that fails (“When there’s no such model”, its third rule).
 3. The Model field, the row, the defaults for new agents, and the saved-agent rule. Together, so no agent moves before the page can say so.
 4. The tools, then the lint.
 
