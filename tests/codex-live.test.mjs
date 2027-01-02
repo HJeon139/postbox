@@ -223,3 +223,19 @@ test('#1614 the guide says a command left running wakes the agent only where it 
   assert.match(there.guide, /what you left running may stop with your turn/);
   assert.match(there.message.facts, /use here: true and model: "small"/);
 });
+
+test('#1606 of two Codex jobs whose one shell left matches both, a job’s own Stop signals neither’s', async () => {
+  const at = FIRST.findIndex((l) => JSON.parse(l).params?.item?.id === JOB);
+  const again = JSON.parse(FIRST[at]);
+  again.params.item.id = 'exec-2';
+  const r = await leftRunning({ opening: [...FIRST.slice(0, at + 1), JSON.stringify(again), ...FIRST.slice(at + 1)] });
+  assert.deepEqual(
+    r.now().jobs.map((/** @type {any} */ j) => [j.id, j.command]),
+    [
+      [JOB, './j.sh'],
+      ['exec-2', './j.sh'],
+    ],
+  );
+  await assert.rejects(r.rt.stopJob(r.se.id, JOB), /couldn’t find that job’s process/);
+  assert.deepEqual(r.killed, [], 'not the one shell left, which may be the other job’s');
+});

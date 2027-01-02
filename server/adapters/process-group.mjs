@@ -203,13 +203,15 @@ export function stopOnAbort(signal, start) {
  * null if no shell runs its command. For a remote child it’s false, at once: a job’s own Stop isn’t offered for a turn
  * on a host (#120, designs/architecture/remote-hosts.md, “A background job’s own Stop”), and like null it’s falsy, so a
  * caller that only checks for a group still refuses.
- * @param {any} child @param {{ command: string }} job
- * @param {{ kill?: KillFn, list?: () => Promise<Proc[]>, find?: typeof shellsOf, graceMs?: number }} [opts]
+ * @param {any} child @param {{ id?: string, command: string }} job
+ * @param {{ kill?: KillFn, list?: () => Promise<Proc[]>, find?: typeof shellsOf, graceMs?: number, jobs?: { id: string, command: string }[] }} [opts]
+ *   jobs: every job the CLI has running, so another’s shell is never taken as this one’s
  */
-export async function stopJobUnder(child, job, { kill = process.kill, list = listProcesses, find = shellsOf, graceMs = GRACE_MS } = {}) {
+export async function stopJobUnder(child, job, { kill = process.kill, list = listProcesses, find = shellsOf, graceMs = GRACE_MS, jobs = [] } = {}) {
   if (child?.remote) return false;
   if (!child?.pid) return null;
-  const { shell } = find(shellGroups(await list().catch(() => []), child.pid), [{ id: '', command: job.command }]).found[0];
+  const all = [{ id: '', command: job.command }, ...jobs.filter((j) => j.id !== job.id)];
+  const { shell } = find(shellGroups(await list().catch(() => []), child.pid), all).found[0];
   if (!shell) return null;
   stopPgid(shell.pgid, { kill, graceMs });
   return shell.pgid;

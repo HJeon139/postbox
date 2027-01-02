@@ -150,7 +150,8 @@ class CodexLive {
     this.live.outlives();
     this.live.control({
       stop: (/** @type {any[]} */ keep) => this.stopKeeping(keep),
-      stopJob: (/** @type {any} */ job) => stopJobUnder(this.p.child, job, this.p.procs),
+      stopJob: (/** @type {any} */ job) =>
+        stopJobUnder(this.p.child, job, { ...this.p.procs, jobs: [...this.jobs].map(([id, j]) => ({ id, command: unwrapShell(j.command) })) }),
       admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
     });
     return true;

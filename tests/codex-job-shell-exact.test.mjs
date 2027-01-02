@@ -93,3 +93,30 @@ test('#1606 from ps as it prints, STAT padded to four, a Codex job’s own Stop 
   assert.equal(await stopJobUnder({ pid: CLI }, FIRST, { kill, list: async () => parsePs(text, true), find: codexShellsOf }), 745);
   assert.deepEqual(killed, [[-745, 'SIGINT']]);
 });
+
+/** A job’s own Stop, with every job the agent has running, as codex-live.mjs passes them. @param {any[]} procs @param {any} job @param {any[]} jobs */
+async function stopOne(procs, job, jobs) {
+  const { killed, kill } = recorder();
+  const pgid = await stopJobUnder({ pid: CLI }, job, { kill, list: async () => [PS[0], ...procs], find: codexShellsOf, jobs });
+  return { pgid, killed };
+}
+
+test('#1606 a Codex job’s own Stop takes no other job’s shell as the one group left', async () => {
+  const gone = { id: 'exec-45', command: 'sleep 45; true' };
+  const script = { id: 'exec-j', command: './j.sh > j.log 2>&1' };
+  assert.deepEqual(await stopOne([own(700, '/bin/sh ./j.sh')], gone, [gone, script]), { pgid: null, killed: [] });
+});
+
+test('#1606 of two Codex jobs whose one shell left matches both, neither’s Stop signals it', async () => {
+  const a = { id: 'a', command: './j.sh > a.log 2>&1' };
+  const b = { id: 'b', command: './j.sh > b.log 2>&1' };
+  assert.deepEqual(await stopOne([own(700, '/bin/sh ./j.sh')], a, [a, b]), { pgid: null, killed: [] });
+  assert.deepEqual(await stopOne([own(700, '/bin/sh ./j.sh')], b, [a, b]), { pgid: null, killed: [] });
+});
+
+test('#1606 a Codex job whose words ps doesn’t show is still found beside a job whose shell runs its command exactly', async () => {
+  const hidden = { id: 'exec-npm', command: 'npm start > s.log 2>&1' };
+  const procs = [own(745, '/bin/zsh -lc sleep 45; true'), own(800, 'node /usr/local/bin/npm start')];
+  assert.deepEqual(await stopOne(procs, hidden, [FIRST, hidden]), { pgid: 800, killed: [[-800, 'SIGINT']] });
+  assert.deepEqual(await stopOne(procs, FIRST, [FIRST, hidden]), { pgid: 745, killed: [[-745, 'SIGINT']] });
+});
