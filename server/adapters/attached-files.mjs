@@ -1,5 +1,5 @@
-// The files the person attached to the message a turn delivers, which its agent may read and never edit, since
-// attaching a file is the person’s ask that it be read (#1307; designs/architecture/assets.md, “Attachments”).
+// The files attached to the message a turn delivers, which its agent may read and never edit: attaching a file is the
+// person’s ask that it be read, and a picture another agent opened comes with the reply it’s on (#1307; designs/architecture/assets.md, “Attachments”).
 
 /**
  * The stored path of each upload attached to the message, or to the queued messages it carries, once each.

@@ -6,6 +6,7 @@ import { attachmentPaths } from './claude-code-remote.mjs';
 import { STREAM_INPUT_ARGS } from './claude-stdin.mjs';
 import { folderOf } from './folder.mjs';
 import { formatMessage, turnGuide } from './guide.mjs';
+import { noteLookLine } from './guide-look.mjs';
 import { folderGrantsOf } from './hosts-copy.mjs';
 import { personaGuideUpdate } from './persona-guide.mjs';
 
@@ -51,6 +52,7 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
     headroom: ctx.headroom,
     running: ctx.running,
     places: ctx.places,
+    browser: ctx.browser,
     picks: ctx.picks,
     project: ctx.project,
     brief: session?.brief,
@@ -114,7 +116,9 @@ export function admitted(started, running, session, message, ctx) {
   const quiet = quietTools(message);
   if (started.quiet.some((/** @type {string} */ t) => !quiet.includes(t))) return null;
   const now = argsNow({ ...started, session, message, ctx });
-  return sameProcess(now.args, withoutAllowed(started.args, started.scoped)) ? now : null;
+  if (!sameProcess(now.args, withoutAllowed(started.args, started.scoped))) return null;
+  noteLookLine(ctx, now.prompt);
+  return now;
 }
 
 /**

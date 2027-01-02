@@ -16,8 +16,8 @@ const LINE_MARGIN = 64 * 1024;
  * @param {any} message @param {(a: any) => string | null} pathOf @param {{ remote: boolean, as: 'parts' | 'paths' | 'files' }} o  as: how the backend takes them (review-pictures.mjs, PicturesAs)
  */
 export async function roomFor(message, pathOf, { remote, as }) {
-  // The person’s own pictures go first as parts of the message (message-pictures.mjs), and take from both limits.
-  const own = /** @type {{ size: number }[]} */ (message?.attachedPictures ?? []);
+  // Those the message has already, the person’s and then a review’s (message-pictures.mjs), take from both limits.
+  const own = /** @type {{ size: number }[]} */ ([...(message?.attachedPictures ?? []), ...(message?.pictures?.given ?? [])]);
   const taken = own.reduce((n, p) => n + p.size, 0);
   const count = Math.max(0, REVIEW_PICTURES.count - own.length);
   const bytes = Math.max(0, REVIEW_PICTURES.bytes - taken);
@@ -26,7 +26,9 @@ export async function roomFor(message, pathOf, { remote, as }) {
     const text = Buffer.byteLength(JSON.stringify(formatMessage(message, pathOf))) + LINE_MARGIN;
     return { count, bytes: Math.max(0, Math.min(bytes, Math.floor(((REMOTE_LIMITS.fileBytes - text) * 3) / 4) - taken)) };
   }
-  const files = (Array.isArray(message?.attachments) ? message.attachments : []).map((a) => pathOf(a)).filter(Boolean);
+  // Those an agent opened come after a review’s, in what’s left (remote/attachments.mjs).
+  const first = (Array.isArray(message?.attachments) ? message.attachments : []).filter((/** @type {any} */ a) => !a?.opened);
+  const files = first.map((/** @type {any} */ a) => pathOf(a)).filter(Boolean);
   const sizes = await Promise.all(
     files.map((f) =>
       stat(/** @type {string} */ (f)).then(
