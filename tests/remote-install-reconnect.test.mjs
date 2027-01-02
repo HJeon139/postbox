@@ -5,7 +5,7 @@
 // tests/remote-e2e-install-rig.mjs’s fake ssh; nothing starts a process or opens a connection.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { hostsRoute } from '../server/hosts-routes.mjs';
 import { failure } from '../server/remote/ssh-failures.mjs';
@@ -141,6 +141,28 @@ test('#732: a failed install keeps the older version’s token, shows the instal
     assert.equal(p.host.runs.length, 1, 'no install again by itself');
     assert.equal(starts(p).length, 0, 'no turn started');
     assert.doesNotMatch(JSON.stringify(after.remote), /remote-tokens|\/tmp|\/Users|\/home/, 'no path of this computer on the reply');
+  } finally {
+    await p.done();
+  }
+});
+
+test('#732: an install that fails here, not in the installer, leaves no path of this computer on the reply', async () => {
+  const { p, it } = await failedTurn();
+  const tokens = `${p.dataDir}/remote-tokens`;
+  // The installer runs, and keeping its token here then fails: a file where the tokens’ folder was, which Node’s error
+  // names by its path on this computer.
+  renameSync(tokens, `${tokens}.moved`);
+  writeFileSync(tokens, 'not a folder');
+  try {
+    await assert.rejects(click(p.rt, p.threadId, it.id), (/** @type {any} */ e) => {
+      assert.match(e.message, /remote-tokens/, `an error of this computer’s, not the installer’s: ${e.message}`);
+      return true;
+    });
+    const after = p.store.item(p.threadId, it.id);
+    assert.equal(after.status, 'failed', 'not retried');
+    assert.doesNotMatch(JSON.stringify(after.remote), /remote-tokens|EEXIST|ENOTDIR|\/tmp|\/var|\/Users|\/home/, 'no path of this computer on the reply');
+    assert.match(after.remote.install.error, /didn’t install/, 'it says the install failed');
+    assert.match(after.remote.install.error, /log/, 'and where to find why');
   } finally {
     await p.done();
   }

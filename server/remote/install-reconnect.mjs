@@ -21,13 +21,24 @@ export async function installAndRetry(rt, threadId, itemId) {
   try {
     result = await rt.installHost(hostId);
   } catch (e) {
-    note(rt, threadId, itemId, { error: String(e?.message ?? e), next: e?.next ?? null });
+    note(rt, threadId, itemId, refusalOf(e));
     throw e;
   }
   note(rt, threadId, itemId, { installedAt: Date.now() });
   await rt.retry(threadId, itemId);
   return { ...result, retried: true };
 }
+
+/**
+ * A failed install as the reply keeps it. A refusal the host manager worded for the person (hostRefusal, with its
+ * status: the installer’s reason and next step) is kept as it is, as the automatic install keeps only an SshFailure’s
+ * text (hosts-update.mjs, noteFailed). Anything else (a TypeError, a token this computer couldn’t write) can name a
+ * path here, so the reply says only that it failed. @param {any} e
+ */
+const refusalOf = (e) =>
+  e?.status
+    ? { error: String(e.message), next: e.next ?? null }
+    : { error: 'Postbox didn’t install there. The server’s log on this computer says why.', next: null };
 
 /**
  * How the install went, on the reply: the installer’s reason and next step, or when it installed.
