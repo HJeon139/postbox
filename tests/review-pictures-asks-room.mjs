@@ -44,10 +44,10 @@ export async function turnsUpTo(f, n) {
 }
 
 /**
- * A read_message from a host turn of se’s, as onTool answers a host’s call, whose daemon carries no pictures: its text.
- * @param {any} f @param {any} [se] @param {{ wire?: any[], id?: string }} [o]  wire: what was sent, each message; id: the review
+ * A tool call from a host turn of se’s, as onTool answers a host’s call, whose daemon carries no pictures: its text.
+ * @param {any} f @param {string} name @param {any} args @param {any} [se] @param {{ wire?: any[] }} [o]  wire: what was sent, each message
  */
-export async function hostRead(f, se = f.sa, o = {}) {
+export async function hostCall(f, name, args, se = f.sa, o = {}) {
   /** @type {any} */
   let wire;
   const rt = { ...f.rt.turns.get(se.id), remote: { hostId: 'h1' } };
@@ -57,11 +57,17 @@ export async function hostRead(f, se = f.sa, o = {}) {
     return true;
   };
   const rts = { rt: f.rt, needed: new Map([['h1', { link: { send } }]]), applying: new Set(), byTurn: new Map([['ht', { sessionId: se.id, rt }]]) };
-  await onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht', id: `c${++calls}`, name: 'read_message', args: { id: o.id ?? 'viz' } });
+  await onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht', id: `c${++calls}`, name, args });
   assert.equal(wire.ok, true, wire.text);
   assert.equal(wire.images, undefined);
   return /** @type {string} */ (wire.text);
 }
+
+/**
+ * A read_message of the review, or the one of o.id, from a host turn of se’s (hostCall).
+ * @param {any} f @param {any} [se] @param {{ wire?: any[], id?: string }} [o]
+ */
+export const hostRead = (f, se = f.sa, o = {}) => hostCall(f, 'read_message', { id: o.id ?? 'viz' }, se, o);
 
 /**
  * se’s agent no longer has the review’s pictures it got, as when its backend starts its conversation over
