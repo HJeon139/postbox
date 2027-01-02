@@ -90,14 +90,29 @@ export function stagedOf(opt, count, repo) {
   return { tag, version };
 }
 
+/** Phases by their titles, quoted and joined. @param {{ title: string }[]} phases */
+const titled = (phases) => phases.map((p) => `“${p.title}”`).join(' and ');
+
+/**
+ * Why a staged run can’t play these phases together, or null: the one that installs from a failed reply needs host1’s
+ * consent off, and the others need it on, to install by themselves. @param {{ phases: { title: string, triggers?: string[] }[] }} scenario
+ */
+function consentRefusal(scenario) {
+  const off = scenario.phases.filter((p) => (p.triggers ?? []).includes(INSTALL_RESUMED_TRIGGER));
+  const on = scenario.phases.filter((p) => !off.includes(p));
+  if (!off.length || !on.length) return null;
+  return `${titled(on)} needs host1’s consent to install by itself on, and ${titled(off)} needs it off, so one staged run can’t play both. Play one of them with --phases.`;
+}
+
 /**
  * Why a run can’t play these phases with what it stages, or null: a phase that names host-staged-older needs an older
- * Postbox staged, and one that doesn’t can’t take one, since host1’s turns would read not installed.
+ * Postbox staged, and one that doesn’t can’t take one, since host1’s turns would read not installed; staged, the
+ * phases must agree on host1’s consent (consentRefusal).
  * @param {{ phases: { title: string, triggers?: string[] }[] }} scenario @param {boolean} staged
  */
 export function stageRefusal(scenario, staged) {
   const wrong = scenario.phases.filter((p) => (p.triggers ?? []).includes(STAGED_TRIGGER) !== staged).map((p) => `“${p.title}”`);
-  if (!wrong.length) return null;
+  if (!wrong.length) return staged ? consentRefusal(scenario) : null;
   const many = wrong.length > 1;
   const need = many ? 'need' : 'needs';
   const names = wrong.join(' and ');

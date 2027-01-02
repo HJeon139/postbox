@@ -94,6 +94,13 @@ test('#732 the staged phase that names turn-install-resumed stages host1 with it
   assert.throws(() => hostMode({ host: staged.host, phases: '9' }, 'remotehosts', selectPhases(remotehosts(), [9]), repo), /needs an older Postbox/);
 });
 
+test('#732 phases 4 and 9 together, staged, are refused: one needs host1’s consent on, the other off', () => {
+  assert.throws(
+    () => hostMode({ ...staged, phases: '4,9' }, 'remotehosts', selectPhases(remotehosts(), [4, 9]), repo),
+    /“Phase 4: An older Postbox on the host”.*consent.*on.*“Phase 9[^”]*”.*off.*--phases/s,
+  );
+});
+
 test('#732 a staged host with consentOff gets its consent turned off through the page, and the setup says so', async () => {
   const dir = tempDir('pb-install-resumed-');
   const lines = [];
