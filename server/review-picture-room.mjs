@@ -16,8 +16,8 @@ const LINE_MARGIN = 64 * 1024;
  * @param {any} message @param {(a: any) => string | null} pathOf @param {{ remote: boolean, as: 'parts' | 'paths' | 'files' }} o  as: how the backend takes them (review-pictures.mjs, PicturesAs)
  */
 export async function roomFor(message, pathOf, { remote, as }) {
-  // The person’s own pictures go first as parts of the message (message-pictures.mjs), and take from both limits.
-  const own = /** @type {{ size: number }[]} */ (message?.attachedPictures ?? []);
+  // Those the message has already, the person’s and then a review’s (message-pictures.mjs), take from both limits.
+  const own = /** @type {{ size: number }[]} */ ([...(message?.attachedPictures ?? []), ...(message?.pictures?.given ?? [])]);
   const taken = own.reduce((n, p) => n + p.size, 0);
   const count = Math.max(0, REVIEW_PICTURES.count - own.length);
   const bytes = Math.max(0, REVIEW_PICTURES.bytes - taken);

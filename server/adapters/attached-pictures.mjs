@@ -1,4 +1,4 @@
-// The pictures the person attached to a turn’s message, as image parts of it (#2896), for a backend that takes them so
+// The pictures attached to a turn’s message, the person’s and agents’ opened ones, as image parts of it (#2896), for a backend that takes them so
 // (capabilities.promptImages: 'parts', Claude Code), here and on a host. server/message-pictures.mjs chooses them
 // (message.attachedPictures). The message’s text names each file’s path too, so one left out is still there to open.
 
@@ -8,7 +8,7 @@ import { imageInfo } from '../image-check.mjs';
 import { verifiedSync } from '../review-picture-bytes.mjs';
 import { pictureParts, showsPictures } from './turn-pictures.mjs';
 
-/** A picture attached to a message: its name, what its upload recorded, and where its bytes are. @typedef {{ name: string, type: string, size: number, sha256: string, path: string }} AttachedPicture */
+/** A picture attached to a message: its name, what its upload recorded, where its bytes are, and whether an agent opened it (../opened-pictures.mjs). @typedef {{ name: string, type: string, size: number, sha256: string, path: string, opened?: boolean }} AttachedPicture */
 
 /**
  * What a model takes of these bytes, or null: an upload’s type is its browser’s word, so its header decides, and one a
@@ -27,10 +27,10 @@ export function modelImageType(bytes) {
 /** @param {any} message @returns {AttachedPicture[]} */
 const attachedOf = (message) => message?.attachedPictures ?? [];
 
-/** Whether the message carries pictures as parts of it: a review’s, or the person’s. @param {any} message */
+/** Whether the message carries pictures as parts of it: a review’s, or attached ones. @param {any} message */
 export const showsParts = (message) => showsPictures(message) || attachedOf(message).length > 0;
 
-/** The message’s pictures as Claude’s content parts, each after its name: the person’s, then a review’s. @param {any} message @returns {any[]} */
+/** The message’s pictures as Claude’s content parts, each after its name: the attached ones, then a review’s. @param {any} message @returns {any[]} */
 export const messageParts = (message) => [
   ...attachedOf(message).flatMap((p) => {
     const bytes = verifiedSync(p.path, p);
