@@ -54,7 +54,22 @@ Family words are in the code; versions and full IDs aren’t. In a family, the n
 - **The conversation is kept.** `--model` decides on a resumed Claude Code session ([its docs](https://code.claude.com/docs/en/model-config)). Codex takes the model for that turn and later ones, and adds a one-time model-switch instruction ([app-server docs](https://learn.chatgpt.com/docs/app-server)). Kiro and agy take `--model` on each run. No test was found that resumes a conversation on another model on those two, so the live test covers it.
 - **The first turn after a move reads the conversation with no cache** on Claude Code: “each model has its own cache” ([its docs](https://code.claude.com/docs/en/prompt-caching)). We assume the same elsewhere. It’s paid once per conversation per move, and moves follow model releases.
 - **Codex on `auto` doesn’t move in an existing conversation:** a resumed thread keeps the model it opened with. That’s why new Codex agents get a tier. `auto` can still be picked, and agents on it stay on it, since it means the person’s Codex configuration decides.
-- **Temporary agents get the model their parent’s tier means as they start,** and keep it (the owner, 25 December 2026: one that stays keeps what it was started with).
+- **A tier is looked up where the agent runs.** On 2 January 2027 `opus` meant Opus 5.5 on a Mac with Claude Code 2.1.339 and Opus 5.6 on a host with 2.1.358. Two agents on high, one on each, run different models, and both are right. Copying an agent to another computer copies its tier, not the ID it means here.
+
+## Temporary agents
+
+A temporary agent starts on its parent’s setting: the tier if the parent has one, else the parent’s exact model. In one live room, 99 of 101 temporary agents started in 24 hours ran on Opus 5.5, because each copied its parent’s saved ID.
+
+| The parent or the picker says | On the parent’s harness | On another harness |
+|---|---|---|
+| A model by name | That model | That model |
+| `small` | The low tier | The low tier |
+| “strong”, or no pick | The parent’s setting, tier or exact | That harness’s default for a new agent, in the first table |
+
+- **“Strong” means the model the parent would use for its own work,** not the high tier. A parent on medium starts a medium helper, so a pick never costs more per token than the parent’s own model on that harness. The start’s answer says “your model” there, where it says “a strong model” today. The picker’s prompt and how often it picks small don’t change.
+- **The tier is looked up on the temporary agent’s computer,** so one on a host runs that host’s newest.
+- **One that stays keeps the setting it was started with** (the owner, 25 December 2026). If that’s a tier, its model can move at a later process start, as its parent’s does.
+- **A parent on Codex’s `auto` works as today:** its temporary agent names the model the parent’s turn reported (#2493).
 
 ## Keeping lists current
 
@@ -75,6 +90,7 @@ Measured here on 2 January 2027, three runs each: Claude Code answers in 0.13 s,
 - It runs once per agent, as the store loads, and a later choice of the same ID stays.
 - **Who it would surprise:** someone who chose one of those IDs on purpose, to stay on it. They’d move at the next newer model, and the Model field shows the tier. Typing the ID again pins it.
 - **Who it misses:** an agent Postbox gave another ID, because its harness didn’t list the default. Nothing marks that, so it stays where it is.
+- **It also moves agents whose ID a setup file or script named,** if it’s one of these three. In one live room, a lead agent was given `claude-opus-5-5` by its setup file and a second by a script that copied the first, and both would move. The leads on Codex and Antigravity were given other IDs, so they stay until someone sets them to a tier.
 - Those three IDs are the only dated ones left in the code, as facts about old records. The lint allows that one table by name.
 
 ## What the person sees
@@ -95,5 +111,7 @@ Measured here on 2 January 2027, three runs each: Claude Code answers in 0.13 s,
 2. The stored tier, its resolution at process start, and the fallbacks.
 3. The Model field, the row, the defaults for new agents, and the saved-agent rule. Together, so no agent moves before the page can say so.
 4. The tools, then the lint.
+
+Temporary agents’ inheritance is in part 2.
 
 Parts 2 and 3 change what agents run, so they wait for the live test before they merge.
