@@ -22,7 +22,7 @@ The person needs to see what each agent runs with, from wherever they are. The c
   - “· retrying at 4:00 PM”, while Postbox tries its failed turn again on its own: one its provider overloaded (#1713), or a scheduled wake’s turn the network took (#466);
   - While Postbox finishes for an update and an agent with no turn under way (idle, waiting on a job, or failed) has a message queued (#2917), “Postbox is updating. Messages arrive after it restarts.” Screen readers announce the same words when Postbox queues the message.
   - “· failed”;
-  - “· waiting on a job: Build the index”, while a background job it kept running after a Stop still runs;
+  - “· waiting on a job: Build the index”, while a background job it kept running after a Stop still runs, with a clock at the end of its first line, whose tooltip has the same words (#2964);
   - “· idle”.
 - An agent with blocks left open from earlier turns shows a quiet “1 open review” button under its row, which scrolls to the block and focuses it (#69).
 - A need rings one person (#1742): the one who last wrote in the room, or who made it. On your own computer that is you, so nothing changes. Where Postbox knows more than one person, an agent that waits on someone else reads “waits on another person”, its ring shows the state without the pulse, and it isn’t counted in the title, reached by ⌃J or raised as a toast for you. `npx playwright test tests/browser/needs-for.spec.mjs` checks it.
