@@ -162,6 +162,7 @@ const GET_ROUTES = {
     paths: (i) => [`/api/permissions?sessionId=${i.session}`, `/api/permissions?personaId=${i.persona}&projectId=${i.project}`],
     status: 200,
   },
+  '/api/settings/disk': { paths: () => ['/api/settings/disk'], status: 200 }, // two numbers and a flag from the data folder
   '^\\/api\\/threads\\/([^/]+)\\/work\\/git$': { paths: (i) => [`/api/threads/${i.thread}/work/git`], status: 200 },
   // A file’s diff, a command’s output, a room asset, a changed file, an app’s data file, a review’s image or older revision, and an upload
   // answer one file’s bytes, by id; this room has none, so each answers its 404, never the state.
