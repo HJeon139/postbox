@@ -83,14 +83,23 @@ export function inPlace(task, { repos, dir }, kept = []) {
   return task.replace(pathsThrough(repos), (run, top, at) => (kept.includes(pathOf(run, task[at - 1])) ? run : `${dir}${run.slice(top.length)}`));
 }
 
+/** How many kept paths a child’s brief names; it counts the rest, of up to NAMED_FILES. */
+const KEPT_NAMED = 3;
+
 /**
  * What a child is told when its task keeps paths its parent’s (designs/architecture/child-sessions.md, “An ignored
  * input”): a path can’t show whether it’s for reading or writing, so those are for reading, and what it writes goes to
- * the same path in its copy. Nothing when none is kept. @param {Place} place @param {string[]} [kept]
+ * the same path in its copy. It names the kept paths, not the folder’s top: a copy inside that folder shares its top,
+ * so “under the top” would take in the paths rewritten into the copy too. Nothing when none is kept.
+ * @param {Place} place @param {string[]} [kept]
  */
-export function keptNote({ repos, dir }, kept = []) {
-  const tops = repos.filter((top) => kept.some((path) => path.startsWith(`${top}/`)));
-  return tops.length ? ` The paths in your task under ${tops.join(' or ')} are for reading, and anything you write goes to the same path under ${dir}.` : '';
+export function keptNote({ dir }, kept = []) {
+  if (!kept.length) return '';
+  const named = kept.slice(0, KEPT_NAMED);
+  const more = kept.length - named.length;
+  const last = more ? `${more} more that aren’t under ${dir}` : named.pop();
+  const list = named.length ? `${named.join(', ')} and ${last}` : last;
+  return ` Of the paths in your task, ${list} ${kept.length === 1 ? 'is' : 'are'} for reading, and anything you write goes to the same path under ${dir}.`;
 }
 
 /**

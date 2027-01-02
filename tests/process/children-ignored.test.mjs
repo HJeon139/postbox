@@ -43,7 +43,7 @@ test('a child whose task keeps a path its starter’s is told those are for read
   start(r, `Read ${r.folder}/scratch/draft.md, and write your report to ${r.folder}/scratch/ as report.md.`);
   await until(() => seen, 'the child’s turn');
   assert.ok(seen.task.includes(`to ${r.folder}/scratch/ as`), 'the folder it has is kept its starter’s');
-  assert.ok(seen.brief.includes(`paths in your task under ${r.folder} are for reading`), seen.brief);
+  assert.ok(seen.brief.includes(`Of the paths in your task, ${r.folder}/scratch/draft.md and ${r.folder}/scratch are for reading`), seen.brief);
   assert.ok(seen.brief.includes(`same path under ${seen.folder}`), seen.brief);
   await r.gone();
 });

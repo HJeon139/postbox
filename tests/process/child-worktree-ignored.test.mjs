@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { inPlace, keepOut, pathsIn } from '../../server/child-worktree.mjs';
+import { inPlace, keepOut, keptNote, pathsIn } from '../../server/child-worktree.mjs';
 import { ignoredOf } from '../../server/remote/host/child-ignored.mjs';
 import { openPlace } from '../../server/remote/host/child-place.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -131,6 +131,29 @@ test('a kept starter’s path is for reading: its edits are still kept out of it
     denied.some((folder) => kept.startsWith(`${folder}/`)),
     `${kept} is under a folder its Edit rule denies: ${denied}`,
   );
+});
+
+test('with the copy inside its starter’s folder, the note names the kept paths, so a path into the copy isn’t called one for reading', () => {
+  const place = /** @type {any} */ ({ repos: ['/p'], dir: '/p/data/wt/c' });
+  const kept = ['/p/scratch/draft.md'];
+  assert.equal(inPlace('Read /p/scratch/draft.md and fix /p/app/a.txt.', place, kept), 'Read /p/scratch/draft.md and fix /p/data/wt/c/app/a.txt.');
+  assert.equal(
+    keptNote(place, kept),
+    ' Of the paths in your task, /p/scratch/draft.md is for reading, and anything you write goes to the same path under /p/data/wt/c.',
+  );
+});
+
+test('the note names the first three kept paths and counts the rest', () => {
+  const place = /** @type {any} */ ({ repos: ['/p'], dir: '/w/c' });
+  assert.equal(
+    keptNote(place, ['/p/a', '/p/b']),
+    ' Of the paths in your task, /p/a and /p/b are for reading, and anything you write goes to the same path under /w/c.',
+  );
+  assert.equal(
+    keptNote(place, ['/p/a', '/p/b', '/p/c', '/p/d', '/p/e']),
+    ' Of the paths in your task, /p/a, /p/b, /p/c and 2 more that aren’t under /w/c are for reading, and anything you write goes to the same path under /w/c.',
+  );
+  assert.equal(keptNote(place, []), '');
 });
 
 test('a path through an ignored scratch folder that’s a link keeps its starter’s path, and asking still answers for the rest', async () => {
