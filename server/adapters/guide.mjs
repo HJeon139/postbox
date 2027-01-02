@@ -1,7 +1,6 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
-import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { inGitRepository } from '../../shared/git-repository.mjs';
 import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
@@ -16,9 +15,10 @@ import { askedText } from '../standing-ask.mjs';
 import { handOffFor, longCommand } from './guide-hand-off.mjs';
 import { lookLine } from './guide-look.mjs';
 import { readyReviewFor } from './guide-ready-review.mjs';
+import { sessionText } from './guide-session.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
 import { turnEnds } from './guide-turn-ends.mjs';
-import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
+import { TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 
 /** CX-4: every backend uses the same notice when its earlier conversation cannot be resumed. */
@@ -183,17 +183,6 @@ export function offText(off) {
   return `## Turned off for you
 
 The person turned these off for you in Postbox, so their tools aren’t in your list: ${list}. This computer has them; Postbox doesn’t give them to you. If a request needs one, don’t say the computer or the person lacks it: call ask_for_tool { tool: "${off[0]}", why: what you’d use it for }, then end your turn. The person sees a card that turns it on for you, and their answer reaches you as a message.`;
-}
-
-/** What Postbox knows about this session’s backend, model and effort (#131): this session’s, not another command’s. */
-function sessionText(session, persona) {
-  const facts = runsWith(session, persona, { defaultModel: DEFAULT_MODEL, defaultEffort: DEFAULT_EFFORT });
-  const text = facts.mock
-    ? `Postbox runs you with ${factsText(facts)}.`
-    : facts.answered
-      ? `Your last turn ran on ${factsText(facts)}.`
-      : `Postbox has you set to ${factsText(facts)}, and hasn’t recorded an answered turn yet.`;
-  return `## Your session\n\n${text} That’s this session; a command you run may use other settings.`;
 }
 
 /** How to check a setup before blaming it (#131): the agent’s own calls work, and a cause is a guess until it’s tested. */
