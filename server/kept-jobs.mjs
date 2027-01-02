@@ -105,13 +105,18 @@ export async function endLeft(rt, sessionId) {
 
 /** Waits, up to LEFT_MS, for stopped jobs’ groups to go. @param {any} rt @param {any[]} jobs @param {string} what  for the log */
 async function untilGone(rt, jobs, what) {
+  if (!jobs.length) return; // none was told to stop: there’s nothing to wait for, listed or not
+  let listed = false;
   for (const until = Date.now() + LEFT_MS; Date.now() < until; ) {
     const procs = await processesNow(rt);
+    listed = procs !== null;
     // A list that couldn’t be read shows nothing gone: it waits on, and never past LEFT_MS, so the close doesn’t hang.
     if (procs && !jobs.some((j) => liveGroups(j, procs).length)) return;
     await new Promise((done) => setTimeout(done, 100));
   }
-  console.error(`${what} hadn’t ended ${LEFT_MS / 1000} s after it was told to.`);
+  // Only a list read last shows they hadn’t ended. Unread, it isn’t known, and nothing is left to do: a warning, no error.
+  if (listed) console.error(`${what} hadn’t ended ${LEFT_MS / 1000} s after it was told to.`);
+  else console.warn(`${what} was told to stop, but Postbox couldn’t list processes to see whether it had ended.`);
 }
 
 /**

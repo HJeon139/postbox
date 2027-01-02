@@ -123,3 +123,52 @@ test('a temporary agent leaving while the processes couldn’t be listed doesn�
   assert.ok(waited < 1000, `it waited ${waited} ms`);
   await r.store.close();
 });
+
+/** What fn logs to console.error and console.warn, each line after its level. @param {() => Promise<any>} fn */
+async function logOf(fn) {
+  /** @type {string[]} */
+  const logged = [];
+  const was = { error: console.error, warn: console.warn };
+  console.error = (line) => logged.push(`error: ${line}`);
+  console.warn = (line) => logged.push(`warn: ${line}`);
+  try {
+    await fn();
+  } finally {
+    Object.assign(console, was);
+  }
+  return logged;
+}
+
+test('a shutdown whose kept job had ended by itself doesn’t wait, even when the processes can’t be listed after', async () => {
+  // The job’s group is gone at the shutdown’s list, so nothing is signaled; every list after it fails.
+  const r = room([PS], []);
+  r.rt.running.shuttingDown = true;
+  const began = Date.now();
+  const logged = await logOf(() => r.rt.stopKeptJobs([r.alpha.id], 'Postbox stopped it as it shut down.'));
+  const waited = Date.now() - began;
+  assert.deepEqual(r.signals, []);
+  assert.deepEqual(r.jobs(), [], 'it ended by itself');
+  assert.deepEqual(logged, []);
+  assert.equal(r.reads(), 1, 'nothing was told to stop, so it didn’t list again');
+  assert.ok(waited < 1000, `it waited ${waited} ms`);
+  await r.store.close();
+});
+
+test('a shutdown that stopped a kept job, then couldn’t list the processes, doesn’t say the job hadn’t ended', async (t) => {
+  // Listed and signaled at the shutdown, then every list fails until the wait runs out.
+  const r = room([PS, SLEEP], []);
+  r.rt.running.shuttingDown = true;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  let done = false;
+  const logged = logOf(() => r.rt.stopKeptJobs([r.alpha.id], 'Postbox stopped it as it shut down.')).finally(() => {
+    done = true;
+  });
+  for (let i = 0; i < 200 && !done; i++) {
+    await new Promise((next) => setImmediate(next));
+    t.mock.timers.tick(100);
+  }
+  t.mock.timers.reset();
+  assert.deepEqual(r.signals[0], [-4001, 'SIGINT']);
+  assert.deepEqual(await logged, ['warn: What Postbox kept running was told to stop, but Postbox couldn’t list processes to see whether it had ended.']);
+  await r.store.close();
+});
