@@ -271,6 +271,6 @@ export function describeInstall(host, { version, dataDir, root = ROOT }) {
     laptop: { token: tokenHere },
     steps,
     commands: [installCommand(version), tokenCommand(version)],
-    text: `Install Postbox’s host program on ${d}? This writes outside Postbox’s folder on both computers:\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\nNothing runs as root, and nothing outside ~/${REMOTE_DIR} changes on ${d}.`,
+    text: `Install Postbox’s host program on ${d}? This writes outside Postbox’s folder on both computers:\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\nA turn already running on ${d} under another Postbox version keeps running there: this version’s daemon relays its tool calls and questions to its conversation, or the turn says why it can’t. Nothing runs as root, and nothing outside ~/${REMOTE_DIR} changes on ${d}.`,
   };
 }
