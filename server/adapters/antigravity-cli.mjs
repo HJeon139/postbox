@@ -457,8 +457,8 @@ export class AntigravityCliAdapter {
   }
 
   /** The models its harness offers, for the model field (server/model-lists.mjs). Empty if it can’t list. */
-  listModels(listed = () => agyModels(this.bin, { spawnImpl: this.spawn })) {
-    return listed();
+  listModels(listed = (signal) => agyModels(this.bin, { spawnImpl: this.spawn, signal }), signal = undefined) {
+    return listed(signal);
   }
 
   /** The card for a prompt from its hook, made from the stream’s call, or null when they disagree (agy-prompt-card.mjs, #907). */

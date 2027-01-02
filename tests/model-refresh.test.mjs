@@ -4,12 +4,14 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { cantUse } from '../server/child-model.mjs';
 import { ModelLists } from '../server/model-lists.mjs';
 import { cliStamp, keepListsCurrent } from '../server/model-refresh.mjs';
 import { tierModel } from '../server/model-tiers.mjs';
+import { agyModels, claudeModels, codexModels, kiroModels } from '../server/remote/host/harness-models.mjs';
 import { setup as room, settle as turnsSettle } from './side-threads-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -171,4 +173,54 @@ test('a CLI’s stamp follows its link and changes with the file, and one that i
   symlinkSync(join(dir, 'versions', '2'), join(dir, 'codex'));
   assert.notEqual(await cliStamp('codex', env), first);
   assert.equal(await cliStamp('kiro-cli', env), null);
+});
+
+/** A CLI that never answers, and whether it was stopped. */
+function silentCli() {
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    exitCode: null,
+    signalCode: null,
+    stopped: false,
+    kill: () => {
+      child.stopped = true;
+      return true;
+    },
+  });
+  return child;
+}
+
+for (const [name, models] of Object.entries({ agyModels, claudeModels, codexModels, kiroModels }))
+  test(`a listing still under way stops its CLI as Postbox closes: ${name}`, async () => {
+    const child = silentCli();
+    const ended = new AbortController();
+    const asked = models('cli', { spawnImpl: /** @type {any} */ (() => child), signal: ended.signal });
+    ended.abort();
+    const listed = await Promise.race([asked, new Promise((r) => setTimeout(r, 1000, 'still waiting'))]);
+    child.emit('close', null);
+    assert.deepEqual([listed, child.stopped], [[], true]);
+  });
+
+test('closing the lists stops every listing under way, and one asked after starts none', async () => {
+  /** @type {AbortSignal[]} */
+  const signals = [];
+  const adapter = {
+    name: 'codex',
+    capabilities: { models: ['gpt-8-sol'] },
+    listModels: (/** @type {any} */ _listed, /** @type {AbortSignal} */ signal) => {
+      signals.push(signal);
+      return new Promise((r) => signal.addEventListener('abort', () => r([])));
+    },
+  };
+  const lists = new ModelLists(/** @type {any} */ ({ names: () => ['codex'], get: () => adapter, runsHere: () => true }), {
+    file: join(tempDir('pb-lists-close-'), 'model-lists.json'),
+  });
+  const asked = lists.list('codex');
+  await new Promise((r) => setImmediate(r));
+  await lists.close();
+  assert.equal(signals[0].aborted, true);
+  assert.deepEqual(await asked, { models: ['gpt-8-sol'], fresh: false });
+  assert.deepEqual(await lists.list('codex'), { models: ['gpt-8-sol'], fresh: false });
+  assert.equal(signals.length, 1);
 });

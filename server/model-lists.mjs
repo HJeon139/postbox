@@ -47,17 +47,21 @@ export class ModelLists {
     this.listedAt = new WeakMap();
     /** @type {WeakMap<object, Promise<string[]>>} the listing under way for each adapter */
     this.asking = new WeakMap();
-    /** Whether Postbox has closed, after which nothing is kept (close). */
+    /** @type {Set<AbortController>} what stops each listing under way here */
+    this.stops = new Set();
+    /** Whether Postbox has closed, after which nothing is listed here or kept (close). */
     this.closed = false;
   }
 
   /**
-   * Postbox is closing: a list a harness gives from now on still answers its ask, but isn’t kept, since the data
-   * folder may be gone by then (#1530: a test’s teardown removed it, and the late write logged an error in the next
-   * test). Resolves once the tries under way have stopped (server/model-try.mjs).
+   * Postbox is closing: a listing under way here stops its CLI, which would outlive Postbox, and none starts after. A
+   * list a host gives from now on still answers its ask, but isn’t kept, since the data folder may be gone by then
+   * (#1530: a test’s teardown removed it, and the late write logged an error in the next test). Resolves once the
+   * tries under way have stopped (server/model-try.mjs).
    */
   async close() {
     this.closed = true;
+    for (const stop of this.stops) stop.abort();
     const stopped = this.tries?.close();
     this.runs.close();
     return stopped;
@@ -152,15 +156,20 @@ export class ModelLists {
     if (!again && at !== undefined && this.now() - at < FRESH_MS) return { models: last(), fresh: true };
     let asking = this.asking.get(adapter);
     if (!asking) {
+      const stop = new AbortController();
+      this.stops.add(stop);
       asking = Promise.resolve()
-        .then(() => adapter.listModels())
+        .then(() => (this.closed ? [] : adapter.listModels(undefined, stop.signal)))
         // A harness that throws instead of answering couldn’t list, as one that answers nothing: the field says so.
         .catch(() => [])
         .then((/** @type {string[]} */ models) => {
           if (models.length) this.#listed(adapter, backend, models);
           return models;
         })
-        .finally(() => this.asking.delete(adapter));
+        .finally(() => {
+          this.stops.delete(stop);
+          this.asking.delete(adapter);
+        });
       this.asking.set(adapter, asking);
     }
     const models = await asking;
