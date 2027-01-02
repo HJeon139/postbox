@@ -1,7 +1,7 @@
 // This spec checks the transcript window’s W5 (#866) at the top of what the page has loaded: Alt+↑ one press at a time
 // keeps focus on each item above as the load there lands and draws the first loaded item again, a jump to that item
-// keeps focus there too, and Alt+↑ waits on the load above while items arrive, then every mounted item’s place is
-// right. Beside window-w5.spec.mjs, which is at its size.
+// keeps focus there too, focus the person moved to the composer meanwhile stays there, and Alt+↑ waits on the load
+// above while items arrive, then every mounted item’s place is right. Beside window-w5.spec.mjs, which is at its size.
 
 import { expect, test } from '@playwright/test';
 import { seedBigRoom } from '../../tools/uat/big-room.mjs';
@@ -86,6 +86,24 @@ test('#866 a jump to the first loaded item keeps focus there when the load above
   await expect.poll(() => firstLoaded(page), { message: 'the load above lands' }).not.toBe(loaded);
   await settled(page);
   await expect(item(page, loaded), 'focus stays on the item').toBeFocused();
+});
+
+test('#866 focus the person moved to the composer stays there when the load above draws the first item again', async ({ page }) => {
+  await open(page);
+  const loaded = await firstLoaded(page);
+  const hold = await holdLoadsAbove(page);
+  await jumpTo(page, loaded);
+  await expect.poll(() => hold.held, { message: 'the window asks for the items above' }).toBeGreaterThan(0);
+  const before = await item(page, loaded).elementHandle();
+  // The person goes on to the composer while the load waits: the item no longer has focus when it’s drawn again.
+  await page.locator('#composer-input').click();
+  await expect(page.locator('#composer-input')).toBeFocused();
+  hold.release();
+  await expect.poll(() => firstLoaded(page), { message: 'the load above lands' }).not.toBe(loaded);
+  await settled(page);
+  expect(await before?.evaluate((n) => n.isConnected), 'the item was drawn again, in a new node').toBe(false);
+  await expect(item(page, loaded)).toHaveCount(1);
+  await expect(page.locator('#composer-input'), 'focus stays in the composer').toBeFocused();
 });
 
 test('#866 Alt+↑ one press at a time through the top of what’s loaded keeps focus on each item above it (RV10)', async ({ page }) => {
