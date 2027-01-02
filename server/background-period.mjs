@@ -16,7 +16,7 @@ export const THREAD_GONE = 'Your last turn’s thread is gone; the job’s end w
 
 /** Why a write between turns that waited didn’t land: the next turn settled its period, or the process exited or began
  * retiring, meanwhile (stoppedSince, review-change.mjs). */
-export const PERIOD_ENDED = 'Nothing was changed: a turn began, or your process ended, while this call waited. Call it again if it’s still needed.';
+export const PERIOD_ENDED = 'Nothing was changed: your next turn ended, or your process did, while this call waited. Call it again if it’s still needed.';
 
 /**
  * What a call between turns may write: what shows or keeps work. Not a block that asks the person, nor ask_for_tool:
