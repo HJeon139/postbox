@@ -133,6 +133,7 @@ export class ClaudeCodeAdapter {
       handles: ctx.handles,
       room: ctx.room,
       asked: ctx.asked,
+      roomFiles: ctx.roomFiles,
       standIn: ctx.standIn,
       headroom: ctx.headroom,
       running: ctx.running,

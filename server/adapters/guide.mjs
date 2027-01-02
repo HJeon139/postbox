@@ -50,15 +50,15 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
 }
 
 /**
- * What changes during a room, for each turn’s message (#515, CX-3): who else is here, the project, the brief, what
- * Postbox knows of the session, and the tools turned off.
+ * What changes during a room, for each turn’s message (#515, CX-3): who else is here, the project, its files, the brief,
+ * the session, and the tools turned off.
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
  * asked: what the person has said here (standing-ask.mjs), last, beside the request;
- * room: the other agents here, with roles; handles: every agent in Postbox.
+ * room: the other agents here, with roles; handles: every agent in Postbox; roomFiles: ../turn-files.mjs.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean, browser?: string }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean, browser?: string, roomFiles?: string }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
  *           each harness’s quota (../child-headroom.mjs); places: free places
  */
@@ -78,6 +78,7 @@ export function turnFacts({
   places = '',
   picks = false,
   browser = '',
+  roomFiles = '',
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
@@ -91,6 +92,7 @@ export function turnFacts({
       ? `Not in this conversation, so they can be brought in: ${others.map((h) => `@${h}`).join(', ')}. @-mention one only if the work needs it; don’t report to one unless the person asks.`
       : '',
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
+    roomFiles,
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
