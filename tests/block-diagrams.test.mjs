@@ -96,6 +96,22 @@ test('an outcome and a comment sent by update_block are checked too', async () =
   assert.equal(blocks(store, t.id).at(-1).threads?.length ?? 0, 0, 'no thread started');
 });
 
+test('with front matter, a directive or a comment above a diagram, the refusal quotes the line Mermaid means', async () => {
+  const { rt, t, adapter } = setup();
+  const cases = [
+    ['---\ntitle: Flow\n---\nflowchart TD\nA --> B\nB -->', 6],
+    ['%%{init: {"theme": "dark"}}%%\nflowchart TD\nA --> B\nB -->', 4],
+    ['%% the plan\nflowchart TD\nA --> B\nB -->', 4],
+  ];
+  for (const [i, [src, n]] of cases.entries()) {
+    const block = { id: `above-${i}`, type: 'card', version: 1, fallback: 'A card', body: fence(String(src)) };
+    const r = await turn(rt, adapter, t, (tools) => tools.show_block({ block }));
+    assert.equal(r.ok, false, r.message);
+    assert.ok(r.message.includes(`diagram 1 in its body, line ${n} (“B -->”)`), r.message);
+    assert.match(r.message, /Mermaid doesn’t count the front matter, directives or comments in its line numbers\./, r.message);
+  }
+});
+
 test('a block with no diagram answers at once, as before', async () => {
   const { rt, t, adapter } = setup();
   let r;
