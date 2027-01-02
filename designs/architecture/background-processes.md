@@ -456,6 +456,7 @@ The owner decided on 1 January 2027 ([#1606](https://github.com/HJeon139/postbox
 - **The person** stops any listed job with its row’s Stop.
 - **Any agent** lists the room’s jobs with `read_jobs` (`server/room-jobs.mjs`): each one’s id, whose it is, its command, the turn that started it, since when, where it runs, and whether it still runs. A kept job runs while a process group still its own has something in it, the check the person’s Stop makes. The list gives no process group numbers.
 - **An agent stops its own** with `stop_job`, which goes through the person’s Stop (`stopJob` in `server/kept-jobs.mjs`), so it signals only the groups still the job’s, and a job on a host is stopped by its host. Postbox doesn’t record that the person stopped it, and doesn’t tell the agent again on its next turn.
+- **A job still under its CLI is reached through the process it runs in.** Its own turn’s, while that turn runs and hands over a Stop; otherwise the live process that outlived the turn that started it (Claude Code’s, or Codex’s app-server), with no turn running or from a later turn running in that same process, which holds its token. So an agent stops a job from an earlier turn in a later one, and the person’s Stop reaches it while the agent works. A turn in another process, or a process Postbox is ending, is refused, and nothing is signaled. The adapter finds the job’s tool shell among those under that process only, and signals that shell’s group alone (#1606; found when the person ran it with two Claude Code agents).
 - **Another agent’s is refused,** with an answer that names its owner and says to ask it, before anything is listed or signaled. A temporary agent’s starter is another agent here: the decision says “only its own”, so it asks its temporary agent, or ends it with `stop_agent`, which ends its jobs as it leaves.
 
 ```mermaid
@@ -466,7 +467,11 @@ flowchart TD
   B -- yes --> E{On a host?}
   E -- yes --> F[Its host stops it]
   E -- no --> G{Under its CLI still?}
-  G -- yes --> H[The CLI stops it]
+  G -- yes --> K{Its own turn runs and hands over a Stop?}
+  K -- yes --> H[The CLI stops its tool shell’s group]
+  K -- no --> L{The live process runs on, isn’t being ended, and no turn runs or the running one is in it?}
+  L -- yes --> H
+  L -- no --> M[Refused: Postbox can’t reach it; nothing signaled]
   G -- no, kept --> I{A group still its own is also another agent’s job?}
   I -- yes --> C
   I -- no --> J[Signals each group still its own; none: nothing signaled]
