@@ -26,6 +26,7 @@ export const KIRO_CAPABILITIES = Object.freeze({
   permissions: 'none',
   tools: 'deny-list',
   promptTool: false,
+  images: true,
   // Postbox’s skills only, as skill resources in the turn’s agent file (kiro-cli-agent.mjs): the sheet lists those (#207).
   skills: 'postbox',
   // The model it starts with before it has listed any: its own choice. Postbox’s default is Claude Code’s id for a model,
