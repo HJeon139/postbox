@@ -31,10 +31,10 @@ export async function kiroMemoryOff(home) {
     await writeFile(temp, `${JSON.stringify({ ...now, ...OFF }, null, 2)}\n`, { mode: 0o600 });
     await rename(temp, file);
   } catch (e) {
-    throw new Error(
-      `Postbox couldn’t turn Kiro’s memory off in ${file} (${/** @type {Error} */ (e).message}), so the turn didn’t start. Check that the folder is yours and writable.`,
-      { cause: e },
-    );
+    // By its code, as an agent’s folder is (adapters/folder.mjs): Node’s own message goes to no agent (#732). A refusal of
+    // Postbox’s own, a link in the way, has no code and is said as it is.
+    const why = /** @type {any} */ (e).code ?? /** @type {Error} */ (e).message;
+    throw new Error(`Postbox couldn’t turn Kiro’s memory off in ${file} (${why}), so the turn didn’t start. Check that the folder is yours and writable.`);
   }
 }
 
