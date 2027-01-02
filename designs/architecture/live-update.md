@@ -65,7 +65,7 @@ A message sent then shows in the room at once, and its agent’s queue button co
 
 **Status:** proposed, 2 January 2027 ([#2964](https://github.com/HJeon139/postbox/issues/2964)). Nothing of it is built. The integrator reviews it as a security change first, since it installs and runs code from the network.
 
-**Decision.** When GitHub has a newer release, a button beside the version says “Update to v5.93.0”. One click takes Postbox there on the same data folder, port and flags. Nothing updates without the click, and there is no setting for it.
+**Decision.** When GitHub has a newer release, a button beside the version says “Get v5.93.0”. A click says what the update stops, and once the person confirms, Postbox moves there on the same data folder, port and flags. Nothing updates without that, and there is no setting for it.
 
 ```mermaid
 sequenceDiagram
@@ -76,8 +76,9 @@ sequenceDiagram
   participant N as The new build
   O->>G: The newest release’s signed statement
   O->>O: Checks it
-  O-->>P: “Update to v5.93.0”
-  P->>O: Click
+  O-->>P: “Get v5.93.0”
+  P->>P: Clicks, and reads what it stops
+  P->>O: Confirms v5.93.0
   O->>G: The package
   O->>O: Checks it against the statement, then unpacks it
   O->>O: Finishes as postbox --finish does (the person can cancel)
@@ -111,7 +112,7 @@ GitHub signs with a key that exists for minutes, and the certificate for that ke
 3. The certificate’s key signed the statement.
 4. The certificate names `.github/workflows/release.yml` of `HJeon139/postbox` at `refs/heads/main`, run on GitHub’s own machine, and the repository’s number, 1428077427, which a new repository under the same name wouldn’t have ([the fields](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md)).
 5. The statement names one file, `postbox-<version>.tgz`, and its SHA-256. So the version is signed: an old release put up again under a new name still says its own version.
-6. After the click, the downloaded file has that SHA-256, and the `package.json` in it that version.
+6. After the confirm, the downloaded file has that SHA-256, and the `package.json` in it that version.
 
 **It works in plain Node.** A 37-line trial on 2 January 2027 (Node 24.22.1) accepted the three build attestations of the GitHub CLI’s v2.108.0, in about 1 ms each, and matched the downloaded file’s digest. It refused all seven altered cases: a changed statement, a moved time, another log entry, certificate or signature, and the wrong repository or workflow. It used no dependency, token or `gh`.
 
@@ -138,24 +139,40 @@ GitHub signs with a key that exists for minutes, and the certificate for that ke
 
 Agents in a room can merge here. A merge is released once `main`’s checks pass on it, and everyone who then clicks runs it, as the person, outside any sandbox. That is so today for anyone who pulls `main`. The button makes it one click.
 
-**Recommended: no delay, and no step by hand in between.** The click is the gate the owner asked for, and a merge to `main` already needs three passing checks, a code scan and an approval. The approval is weaker than it sounds: a repository admin can merge without one, and so can an agent that uses an admin’s sign-in. A delay would mean no button at all: `main` had 55 releases in the last seven days, so the newest is hardly ever a day old. To take a bad release back, the maintainer marks it as a pre-release on GitHub, and the one before it is the newest again.
+**There is no delay, and no step by hand in between.** The person’s click is the gate. A merge to `main` needs three passing checks, a code scan and an approval. The approval is weaker than it sounds: a repository admin can merge without one, and so can an agent that uses an admin’s sign-in. To take a bad release back, the maintainer marks it as a pre-release on GitHub. The one before it is the newest again, and the button goes at the next look.
 
 ### Looking for a release
 
 - **Where the address comes from:** a constant in the code. No setting, flag, environment variable, message or tool reads or changes it, and none turns the check off. Tests pass theirs as an argument.
-- **What it asks:** `https://github.com/HJeon139/postbox/releases/latest/download/postbox.sigstore.json`, and after a click the package at `…/releases/download/v<version>/`. It follows at most three redirects, only over HTTPS, and only to `github.com` and `release-assets.githubusercontent.com`, where those lead today. It doesn’t use GitHub’s API, which limits calls without a token and on 2 January 2027 returned only a link to a compressed copy of the signature.
+- **What it asks:** `https://github.com/HJeon139/postbox/releases/latest/download/postbox.sigstore.json`, and after the confirm the package at `…/releases/download/v<version>/`. It follows at most three redirects, only over HTTPS, and only to `github.com` and `release-assets.githubusercontent.com`, where those lead today. It doesn’t use GitHub’s API, which limits calls without a token and on 2 January 2027 returned only a link to a compressed copy of the signature.
 - **What it sends:** a plain GET with the name `postbox`. No version, no identifier and no cookie. GitHub sees the computer’s address, as it does for `git fetch`.
-- **When:** a minute after the start, then hourly. Offline, refused or too slow (10 seconds) shows nothing and logs nothing.
+- **How often:** a minute after the start, then once an hour. A click asks nothing more than the package itself. Offline, refused or too slow (10 seconds) shows nothing and logs nothing.
 - **The button shows only once the statement has passed the check,** so it never names a version nobody signed. A version no newer than the running one shows nothing.
 - **Who doesn’t look:** a hosted Postbox, whose deployer picks its version; the demo; and a Postbox started as `node server/index.mjs`, as tests and test rooms do.
 
+### Who can press it
+
+**Only the page’s token stops an agent from calling the same route,** as with every write. The token stops the ordinary way in: a plain `curl` gets no token, so it gets 403. No tool starts an update, and an app’s frame can’t send the request. But an agent with a shell on this computer runs as the person. One that sets out to can forge a browser’s headers, get the token and press the button ([security-boundaries.md](security-boundaries.md), “What it doesn’t”). The confirm is on the page, so it doesn’t stop that either.
+
+**What that agent would gain is small.** It could move Postbox to this repository’s newest release, and to nothing else: the request carries a version, never an address or a file, and the check still runs. With the same shell it can already stop Postbox, or change the files Postbox runs from. Like a `!` command, the route also refuses a request from another computer.
+
 ### The click
 
-- **It’s a write,** so it needs the page’s token, and like a `!` command it is taken only from this computer. It names the version the person saw, and is refused if that isn’t the one on offer.
-- **No agent or app can press it.** No tool does it, and an app’s frame has no way to send it. A process running as the person that sets out to forge a browser can, as with every write ([security-boundaries.md](security-boundaries.md), “What it doesn’t”). All it could do with it is what the button does: move to this repository’s newest release.
-- **Background jobs.** While any run on this computer, a line under the button says “Updating stops 2 background jobs. Their agents are told.” It is read with the button by a screen reader.
-- **While it finishes,** the line says “Updating to v5.93.0 when @dev and @critic finish”, and the button becomes Cancel. Cancel opens the inboxes again, and everything that waited is delivered. After 30 minutes the turns left are cut and given again, as with the command. Once Postbox is closing, it can’t be canceled.
-- **Nothing else on the page moves.** There is no toast, card or “needs you”. The page then connects again and loads itself, as after any update.
+- **It confirms first,** in the dialog the page already uses before it ends an agent’s work. It opens on the click, and is titled “Update to v5.93.0?”. It says:
+  - how many agents are working: “3 agents are working. Their turns end first, for up to 30 minutes, and no new ones start.” After 30 minutes, the turns left are stopped and given again, as with the command;
+  - what stops: “2 background jobs on this computer stop. Their agents are told after the restart.” With none, the line isn’t there;
+  - what stays: messages sent meanwhile, and everything in the conversations.
+- **The counts follow the room** while the dialog is open. Its buttons are “Update” and “Cancel”.
+- **It installs the version it showed.** The page sends that version, and Postbox downloads the file whose signed digest it already holds for it. If a newer one came meanwhile, nothing is installed: the dialog names the newer one, and the person confirms that or not. Once an update has started, no look changes what it installs.
+- **While it finishes,** the button says “Cancel update”. The sidebar shows which agents still work, and an agent whose message waits says that Postbox is updating, as it does today (“What the person sees while it finishes”). Cancel opens the inboxes again, and everything that waited is delivered. Once Postbox is closing, it can’t be canceled.
+
+### Its place
+
+- **The line keeps its height whether the button is there or not,** 26 px, where the version’s own text takes 15 px today. So nothing moves when the button comes, changes or goes.
+- **It fits beside the version.** That line is 211 px wide at every width from 800 to 1440 px, and “v5.91.1” with its commit takes 98. “Update to v5.93.0” needs 123 and doesn’t fit, hence “Get v5.93.0”. If a longer version leaves no room, the commit is cut short, not the button.
+- **It takes no focus and says nothing when it comes.** It is an ordinary button, reached with Tab, and a screen reader reads “Get v5.93.0 and restart Postbox”. It stays the same element while the sidebar redraws, so a person on it isn’t thrown off.
+- **One place for everything.** “Cancel update” and “Update failed” show in that same spot. “Update failed” opens a dialog with what happened. There is no toast, card or “needs you”.
+- **It shows where the version shows:** in the sidebar beside an open conversation. On a phone’s width there is no sidebar, so there is neither.
 
 ### Unpacking
 
@@ -196,17 +213,17 @@ It goes into a new folder in `~/.postbox-builds/`, which only the person’s acc
 - **Files in subfolders aren’t copied.** Lines in a review’s comment file that the log doesn’t name are ignored ([review-threads.md](review-threads.md)). As it loads, a build also deletes files the log has already let go of, such as a deleted conversation’s, and the old build would delete the same ones. But if a faulty new build deleted others, putting the store back wouldn’t bring them back.
 - **After go, there’s no going back by itself.** By then agents and the person have acted on it. If it stops later, it stops as Postbox does today.
 
-| What fails | Postbox after it | What the person sees beside the version |
+| What fails | Postbox after it | What “Update failed” says |
 |---|---|---|
-| The download, or its check | Runs on, and no turn was held | “v5.93.0 couldn’t be downloaded.” or “v5.93.0 isn’t a release Postbox can verify, so it wasn’t installed.” The button stays |
+| The download, or its check | Runs on, and no turn was held | “v5.93.0 couldn’t be downloaded.” or “v5.93.0 isn’t a release Postbox can verify, so it wasn’t installed.” It can be tried again from there |
 | The new build doesn’t start | The old build, with its data as it was | “v5.93.0 didn’t start, so v5.92.0 is running again.” That version isn’t offered again; the next one is |
 | Neither starts | Stopped. The data is as it was | The terminal says why |
 
 ### How it will be proven
 
-- **With stand-ins, in CI:** a local server in GitHub’s place, and an authority and log the test makes, since the check takes its keys as arguments. They cover each row above, a clone with changes, offline, no newer release, an altered statement of each kind, a harmful package of each kind, a stop halfway, and a new build that raises `DATA_FORMAT` and then fails. One real signed statement is kept as a fixture.
+- **With stand-ins, in CI:** a local server in GitHub’s place, and an authority and log the test makes, since the check takes its keys as arguments. They cover each row above, a clone with changes, offline, no newer release, a newer release that comes while the dialog is open, a request without the token, an altered statement of each kind, a harmful package of each kind, a stop halfway, and a new build that raises `DATA_FORMAT` and then fails. One real signed statement is kept as a fixture.
 - **The workflow, without publishing:** a run on a scratch branch packs, signs and runs the check, and makes no release. The check must refuse it for its branch alone, which also shows that a workflow on a branch can’t pass. It leaves a permanent public log entry naming this repository, so the integrator is asked first. The first real release is the last proof.
-- **Live:** one room of real agents, with one on a host, updated between two real releases. That needs the owner’s go-ahead.
+- **Live:** one room of real agents, one of them on a host, updated between two real releases. That needs the owner’s go-ahead.
 
 ## Going back from `postbox --finish`
 
