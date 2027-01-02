@@ -38,6 +38,7 @@ const PLACED = {
   'review-note.mjs': 1, // ends the one-shot question only. A closed store prevents delivery (#2824).
   'suggestions.mjs': 1, // gives up a suggestion’s ask that took too long (#2604): no store
   'child-pick.mjs': 1, // gives up the picker’s ask that took too long, and the helper starts as with no pick (#2697): no store
+  'standing-model.mjs': 1, // gives up a standing-ask reader’s call that took too long, which then reads again at the person’s next words (#2310): no store
   'stand-in.mjs': 1, // watchStandIn: a look once a minute for a room stuck on the person (#2590), skipped while the store is closed
   'live-admit.mjs': 1, // a message its live process never took, with the process gone, starts again once its turn has ended: through startTurn, whose turns wait while the store is closed (heldTurn)
   'live-process.mjs': 1, // a microtask: what waited for a job’s report goes in once it has come (#2790), through takePending, whose turns wait while the store is closed (heldTurn)
@@ -96,6 +97,7 @@ const PLACED = {
   'review-stall.mjs': 1, // 10 minutes after a part of a review send waits (#2217): it wakes the agent, as any new entry does, and writes nothing to the store
   'thread-search.mjs': 1, // a yield between search indexing batches: reads only, including while the store is closed
   'thread-summary.mjs': 4, // settleThread's quiet wait, through an injected setTimer as lint-delivery's, skips while closed
+  'standing-timers.mjs': 4, // the standing-ask reader’s quiet wait after the person’s words (#2310), through an injected setTimer as the summary’s, skips while closed
   'turn-quota.mjs': 2, // a wake at a quota’s reset (#442), and a microtask as a turn shows it’s back (#2344): what they start waits for the store (quota-again.mjs)
   'turn-transient.mjs': 1, // a retry after a provider’s failure (#1713): a Retry the closed store refuses is caught, and the reply stays failed with Retry
   'turn-stop.mjs': 1, // the stop watchdog (turnExited defers)
@@ -165,6 +167,7 @@ const GATED = [
   'run-clock.mjs',
   'stall-wakes.mjs',
   'stand-in.mjs',
+  'standing-timers.mjs',
   'thread-summary.mjs',
   'turn-stop.mjs',
 ];

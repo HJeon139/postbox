@@ -36,6 +36,9 @@ function waits(it) {
   return (it.status === 'failed' && !it.dismissed) || (Boolean(it.asks) && !it.asksSeen);
 }
 
+/** A message of the person’s that isn’t a command. @param {any} it */
+const personSaid = (it) => it?.kind === 'user' && !it.removed && Boolean(it.text?.trim()) && !it.text.startsWith('/');
+
 /**
  * Each index by name: the test an item passes, and the patch keys that can make it pass, which are every field the
  * test reads but `kind`, which no patch sets.
@@ -44,12 +47,17 @@ const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
   cards: { test: waits, keys: ['status', 'answered', 'block', 'question', 'dismissed', 'asks', 'asksSeen', ...REVIEW_KEYS] },
   // The person’s own messages, for server/standing-ask.mjs.
-  said: {
-    test: (/** @type {any} */ it) => it?.kind === 'user' && !it.removed && Boolean(it.text?.trim()) && !it.text.startsWith('/'),
-    keys: ['text', 'removed'],
-  },
+  said: { test: personSaid, keys: ['text', 'removed'] },
   // The person’s own words (messages not taken back, and answers that aren’t the stand-in’s), for the stand-in (#2911).
   persons: { test: isPersons, keys: ['removed', 'standIn'] },
+  // What the person asked for or turned down that still stands, as the reader marked it (server/standing-reader.mjs, #2310).
+  kept: { test: (/** @type {any} */ it) => Boolean(it?.kept) && !it.removed, keys: ['kept', 'removed'] },
+  // What that reader reads: the person’s messages, and their answers to a block that aren’t the stand-in’s. Not
+  // Postbox’s own lines in their voice, such as a permission card’s answer, which have no block.
+  heard: {
+    test: (/** @type {any} */ it) => (it?.kind === 'voice' && Boolean(it.blockItemId) && !it.standIn && !it.removed) || personSaid(it),
+    keys: ['text', 'removed', 'standIn'],
+  },
   // A turn’s end marks these stalled (stallSteps).
   running: {
     test: (/** @type {any} */ it) =>
@@ -148,6 +156,17 @@ export function markedBelow(list, name, below, from, n) {
   const hi = Math.max(lo, seek(at, below));
   const start = Math.max(lo, hi - n);
   return { at: at.slice(start, hi).reverse(), more: start > lo };
+}
+
+/**
+ * The positions from `from` on of the list's items that pass the named test, oldest first, at most n, and whether more
+ * are left after them: one binary search and n reads, however long the list.
+ * @param {readonly any[]} list @param {MarkName} name @param {number} from @param {number} n
+ */
+export function markedFrom(list, name, from, n) {
+  const { at } = markedIndexOf(list, name);
+  const lo = seek(at, from);
+  return { at: at.slice(lo, lo + n), more: lo + n < at.length };
 }
 
 /** Marks position p again in one index: in it if its entry passes the test now, out of it if not. */

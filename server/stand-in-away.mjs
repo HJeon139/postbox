@@ -13,6 +13,12 @@ const answering = new WeakMap();
 /** The runtimes whose leaf is listened for. */
 const heard = new WeakSet();
 
+/**
+ * Whether an answer line is the stand-in’s: marked so, or, as it’s written and before it’s marked, one answering an
+ * item the stand-in is answering now. @param {any} rt @param {any} item
+ */
+export const standInAnswer = (rt, item) => item?.kind === 'voice' && (Boolean(item.standIn) || Boolean(answering.get(rt)?.has(item.blockItemId)));
+
 /** Keeps the leaf as the person’s messages and answers land. @param {any} rt */
 export function listenAway(rt) {
   if (heard.has(rt)) return;
