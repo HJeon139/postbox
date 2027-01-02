@@ -220,7 +220,7 @@ export function openDialog({ title, sub, body, foot, size = '', role = 'dialog',
     backdrop.remove();
     document.removeEventListener('keydown', onKey, true);
     onClose?.();
-    back?.()?.focus();
+    back?.()?.focus({ preventScroll: true }); // the page is where the person left it
   };
   const dialog = h(
     `div.dialog${size ? '.' + size : ''}`,
