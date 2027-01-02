@@ -251,7 +251,8 @@ export async function keptIfShown(app, call) {
     const reply = await call(given);
     return given.held && app.skipped?.length ? { ...reply, message: `${reply.message}${skippedText(app.skipped, app.more ?? 0)}` } : reply;
   } finally {
-    await app.settle?.(given.held === true);
+    // Once the call has answered, a file that can’t be settled is for the server’s log: the answer stands (#732).
+    await Promise.resolve(app.settle?.(given.held === true)).catch((e) => console.error(`Postbox couldn’t settle a call’s files: ${e?.message ?? e}`));
   }
 }
 
