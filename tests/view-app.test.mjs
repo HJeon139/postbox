@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
+import { agentError } from '../server/error-words.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import { STOPPED } from '../server/view-app/browser.mjs';
@@ -230,7 +231,7 @@ test('a capture that fails says so, and that the pre-display check still stands'
   const s = setup(
     fakeBrowser({
       capture: async () => {
-        throw new Error('The page couldn’t find that app to show.');
+        throw agentError('The page couldn’t find that app to show.'); // as the browser says it (browser.mjs)
       },
     }),
   );

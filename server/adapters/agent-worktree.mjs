@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
+import { codeOf } from '../error-words.mjs';
 import { storedFolder } from '../folder-path.mjs';
 import { gitPointer } from '../remote/host/agy-git-dir.mjs';
 import { gitTimeoutFor, runGit } from '../remote/host/git-run.mjs';
@@ -141,7 +142,13 @@ async function worktree(git, repo, dir, branch) {
     // git refuses to add over it, and the log says so.
     if (state === 'unfinished') await removeWorktree(git, repo, dir);
     const there = state !== 'unfinished' && (await exists(dir));
-    await mkdir(dirname(dir), { recursive: true });
+    // One that can’t be made is a refusal, as git’s is: the agent works in its own folder, and its room hears the code,
+    // since Node’s own message names the folder’s place on this computer (#732).
+    const room = await mkdir(dirname(dir), { recursive: true }).then(
+      () => null,
+      (e) => ({ why: `Postbox couldn’t make the folder for its worktrees${codeOf(e) ? `: ${codeOf(e)}` : ''}` }),
+    );
+    if (room) return room;
     // A worktree whose folder was deleted is still registered, and git refuses to add one there until its record goes.
     // Only this one’s goes: `worktree prune` would forget every worktree of the repository whose folder is missing, such
     // as the person’s own on a drive that isn’t mounted (#766). Git keeps a record someone locked.

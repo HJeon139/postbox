@@ -11,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { splitCommand } from '../shared/permission-match.mjs';
 import { cleanSaid } from '../shared/text-parts.mjs';
+import { codeOf } from './error-words.mjs';
 import { shellWords, tokensOf } from './request-words.mjs';
 
 const run = promisify(execFile);
@@ -172,7 +173,12 @@ export async function runPush({ url, branch, sha, objects }) {
       return { ok: true };
     });
   } catch (e) {
-    const said = String(e.stderr ?? e.message ?? e)
+    // Git’s own words, from its stderr; anything else by its code: Node’s message names a temp folder on this computer (#732).
+    if (typeof e?.stderr !== 'string') {
+      console.error(`Postbox couldn’t set up a push: ${e?.message ?? e}`);
+      return { ok: false, error: `Postbox couldn’t set up its push${codeOf(e) ? `: ${codeOf(e)}` : ''}` };
+    }
+    const said = String(e.stderr)
       .split('\n')
       .filter((l) => l.trim() && !/^(?:To |Done)/.test(l))
       .slice(-2)

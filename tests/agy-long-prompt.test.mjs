@@ -104,7 +104,7 @@ test('#362: a spawn that fails for another reason doesn’t blame the prompt’s
     throw errno('EAGAIN');
   });
   await assert.rejects(a.deliver({}, { kind: 'user', text: 'x'.repeat(140_000) }, turnContext()), {
-    message: 'Couldn’t start the Antigravity CLI (agy): spawn EAGAIN',
+    message: 'The Antigravity CLI couldn’t start: EAGAIN. Check that it’s installed and that you can run it, or set POSTBOX_AGY_BIN.',
   });
 });
 

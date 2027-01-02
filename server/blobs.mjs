@@ -6,6 +6,7 @@ import { createReadStream, linkSync, lstatSync, mkdirSync, statSync, unlinkSync 
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline, Transform } from 'node:stream';
+import { agentError } from './error-words.mjs';
 import { writeDraft } from './file-draft.mjs';
 
 export class Blobs {
@@ -229,7 +230,7 @@ export class Blobs {
   /** Reads bytes back and checks they still match their hash. */
   async get(sha256) {
     const buf = await readFile(this.pathOf(sha256));
-    if (createHash('sha256').update(buf).digest('hex') !== sha256) throw new Error('This file is damaged: its contents no longer match its hash.');
+    if (createHash('sha256').update(buf).digest('hex') !== sha256) throw agentError('This file is damaged: its contents no longer match its hash.');
     return buf;
   }
 }

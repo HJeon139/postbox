@@ -60,7 +60,7 @@ test('F2: putting the bytes fails: nothing is published, no draft is left, and t
   const blobs = new Blobs(join(f.dir, 'assets'), { open: async () => Promise.reject(full) });
   const r = await writeAsset(store, blobs, req({ name: 'a.md', bytes: text('one') }));
   assert.deepEqual([r.ok, r.code], [false, 'failed']);
-  assert.match(r.message, /no space left on device.*Nothing was published, and your copy is still yours/);
+  assert.match(r.message, /couldn’t store the bytes: ENOSPC\. Nothing was published, and your copy is still yours/);
   assert.equal(r.cause, full);
   assert.deepEqual(f.files(), [], 'no draft left');
   assert.deepEqual(Object.keys(store.state.assets), []);
@@ -97,7 +97,8 @@ test('F5: the log’s fsync fails: the write is not confirmed, the store closes,
   faults.sync = async () => Promise.reject(eio('fsync refused'));
   const r = await writeAsset(store, f.blobs, req({ name: 'a.md', bytes: text('one') }));
   assert.deepEqual([r.ok, r.code], [false, 'unconfirmed']);
-  assert.match(r.message, /couldn’t confirm the write was saved: .*fsync refused.*Don’t report it as published/);
+  assert.match(r.message, /couldn’t confirm the write was saved: EIO\. Don’t report it as published/);
+  assert.ok(!r.message.includes('fsync refused'), 'by its code, not Node’s message (#732)');
   assert.equal(store.writable, false, 'closed to commits');
   const after = await f.reopen();
   const kept = Object.values(after.state.assets);

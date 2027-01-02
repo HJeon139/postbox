@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { cleanSaid, tailText } from '../../shared/text-parts.mjs';
+import { agentError } from '../error-words.mjs';
 
 const IDLE_MS = 5 * 60 * 1000;
 /** How long one capture may take, from a new context to the picture. */
@@ -28,7 +29,7 @@ function within(promise, ms, what) {
   /** @type {NodeJS.Timeout|undefined} */
   let timer;
   const late = new Promise((_, no) => {
-    timer = setTimeout(() => no(Object.assign(new Error(`${what} took longer than ${ms / 1000} s.`), { late: true })), ms);
+    timer = setTimeout(() => no(Object.assign(agentError(`${what} took longer than ${ms / 1000} s.`), { late: true })), ms);
   });
   return /** @type {Promise<T>} */ (Promise.race([promise, late])).finally(() => clearTimeout(timer));
 }
@@ -156,7 +157,7 @@ export class AppBrowser {
     if (!this.starting) {
       const rev = this.pkg ? shellRevision(this.pkg) : null;
       const exe = rev ? shellIn(this.dir, rev) : null;
-      if (!exe) throw new Error('Postbox’s browser isn’t downloaded.');
+      if (!exe) throw agentError('Postbox’s browser isn’t downloaded.');
       this.starting = this.load().then(({ chromium }) =>
         chromium.launch({
           executablePath: exe,
@@ -237,11 +238,11 @@ export class AppBrowser {
       if (region) q.set('region', `${region.x},${region.y},${region.w},${region.h},${region.width},${region.height}`);
       await page.goto(`${own}/?nocheck&${q}`, { timeout: CAPTURE_MS });
       await page.waitForSelector('[data-capture="ready"], [data-capture="missing"]', { timeout: CAPTURE_MS });
-      if (await page.$('[data-capture="missing"]')) throw new Error('The page couldn’t find that app to show.');
+      if (await page.$('[data-capture="missing"]')) throw agentError('The page couldn’t find that app to show.');
       let png;
       if (region) {
         const box = await page.locator('[data-capture-item]').boundingBox();
-        if (!box) throw new Error('The page drew an empty app.');
+        if (!box) throw agentError('The page drew an empty app.');
         const slice = clipWindow(region, box.height, height);
         onSlice?.(slice);
         png = await page.screenshot({

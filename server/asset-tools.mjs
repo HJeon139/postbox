@@ -10,6 +10,7 @@ import { AgentFileError } from './agent-files.mjs';
 import { isTextBytes } from './asset-retention.mjs';
 import { searchAssets } from './asset-search.mjs';
 import { assetBlobs, headOf, roomAssets, roomOf, versionAt, writeAsset } from './assets.mjs';
+import { wordsFor } from './error-words.mjs';
 import { clipText } from './helpers.mjs';
 import { stoppedSince } from './review-change.mjs';
 
@@ -238,11 +239,13 @@ export async function readAsset(assets, room, { id, version, from = 0 } = {}) {
   const blobs = blobsOf(assets);
   /** @type {string} */
   let content;
+  if (!blobs) return refused(`${head} This Postbox keeps no data folder, so it can’t read its bytes.`);
   try {
-    if (!blobs) throw new Error('this Postbox keeps no data folder');
     content = (await blobs.get(ver.sha256)).toString('utf8');
   } catch (e) {
-    return refused(`${head} Postbox couldn’t read its bytes: ${e instanceof Error ? e.message : e}.`);
+    // By its code alone: Node’s own message names the data folder’s place on this computer (#732).
+    console.error(`read_asset couldn’t read ${ver.sha256}: ${e instanceof Error ? e.message : e}`);
+    return refused(`${head} ${wordsFor(e, 'Postbox couldn’t read its bytes', 'Tell the person; another version may still read.')}`);
   }
   return { ok: true, message: textPart(asset, ver, head, content, from) };
 }

@@ -124,7 +124,7 @@ test('the final sync fails: close() rejects with the cause and keeps the lock, s
   a.emit('thread', { id: 't1', members: [] });
   await a.running;
   faults.sync = () => Promise.reject(eio('disk sync refused'));
-  await assert.rejects(a.close(), /can’t close: its last sync failed \(EIO\): disk sync refused.*Stop the process/);
+  await assert.rejects(a.close(), /can’t close: its last sync failed \(EIO\), so the log may not be durable\. Stop the process/); // by its code (#732)
   assert.equal(a.closed, true);
   assert.ok(a.lock, 'the lock is kept');
   assert.ok((await realFs.readdir(dir)).includes(LOCK));

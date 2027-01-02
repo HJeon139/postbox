@@ -17,7 +17,7 @@ test('Retry keeps a landed commit private until a fresh descriptor syncs, then d
   store.subscribe((event) => heard.push(event));
   control.armed = true;
   try {
-    await assert.rejects(waiting(store.commit(change('once'), { opId: 'uncertain' }), 'commit rejection'), /lost sync result/);
+    await assert.rejects(waiting(store.commit(change('once'), { opId: 'uncertain' }), 'commit rejection'), /can’t write its event log \(EIO\)\./); // by its code (#732)
     const bytes = await fs.readFile(join(dir, 'events-1.jsonl'), 'utf8');
     assert.equal(eventsIn(bytes)[0].data.id, 'once', 'the rejected transaction actually landed');
     const reloaded = store.reload();
@@ -54,8 +54,8 @@ test('a failed recovery barrier leaves the old public view and epoch readable an
   control.armed = true;
   control.mode = 'reject';
   try {
-    await assert.rejects(store.commit(change('private'), { opId: 'failed-recovery' }), /lost sync result/);
-    await assert.rejects(store.reload(), /recovery sync refused/);
+    await assert.rejects(store.commit(change('private'), { opId: 'failed-recovery' }), /can’t write its event log \(EIO\)\./); // by its code (#732)
+    await assert.rejects(store.reload(), /^Error: Retry couldn’t reopen the event log \(EIO\)$/);
     assert.equal(JSON.stringify(store.state), before);
     assert.equal(store.epoch, epoch);
     assert.equal(store.writable, false);

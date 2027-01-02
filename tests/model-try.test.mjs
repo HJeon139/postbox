@@ -57,9 +57,12 @@ test('an end that says nothing of the model is unclear, says why, and leaves wha
   const cut = await trying('claude-code', cli(recorded('claude-code/block').slice(0, -1), { code: 1 }).spawn);
   assert.deepEqual(await cut.tries.try('claude-code', null, 'm-1').then((x) => [x.ended, x.ran]), ['unclear', {}], 'words said, then a failure');
 
-  const gone = await trying('claude-code', cli([], { fails: new Error('spawn claude ENOENT') }).spawn);
+  const gone = await trying(
+    'claude-code',
+    cli([], { fails: Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT', syscall: 'spawn claude' }) }).spawn,
+  );
   const never = await gone.tries.try('claude-code', null, 'm-1');
-  assert.deepEqual([never.ended, never.why, never.ran], ['unclear', 'Claude Code couldn’t run: spawn claude ENOENT', {}]);
+  assert.deepEqual([never.ended, never.why, never.ran], ['unclear', 'Claude Code isn’t installed, or isn’t on the PATH. Install it, then try again.', {}]);
 });
 
 test('Kiro tries a model through an agent file with no tools, in its spelling, and the file is gone after', async () => {

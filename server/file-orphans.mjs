@@ -198,7 +198,7 @@ async function sweep(store, blobs, warn, now) {
   } catch (e) {
     const { cause, message } = /** @type {Error & { cause?: Error }} */ (e); // the store’s own words say it stays closed
     warn(
-      `Postbox cleared the files of deleted conversations that nothing else names, but couldn’t record it: ${cause?.message ?? message}. Its next start does.`,
+      `Postbox cleared the files of deleted conversations that nothing else names, but couldn’t record it: ${(cause?.message ?? message).replace(/\.$/, '')}. Its next start does.`,
     );
     // A failed write closes the store, and this one isn’t worth that: Retry opens it again, if the disk answers.
     await store.reload().catch(() => {});

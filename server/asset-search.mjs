@@ -5,6 +5,7 @@
 import { search as bm25, buildIndex, semanticStub } from '../shared/bm25.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { headOf, roomAssets } from './assets.mjs';
+import { agentError, failedWith } from './error-words.mjs';
 
 /** How many rooms’ indexes are kept at once. */
 const ROOMS_KEPT = 8;
@@ -73,6 +74,21 @@ export function splitPassages(text, { target = 120, max = 180 } = {}) {
 }
 
 /**
+ * Refuses a search whose asset’s bytes can’t be read, by the error’s code: Node’s own message names the data folder’s
+ * place on this computer (#732). A damaged file is said in Postbox’s words (Blobs.get). @param {string} id @param {unknown} e
+ * @returns {never}
+ */
+function unread(id, e) {
+  console.error(`An asset search couldn’t read ${id}: ${/** @type {any} */ (e)?.message ?? e}`);
+  const own = /** @type {any} */ (e)?.userMessage;
+  throw agentError(
+    own
+      ? `Asset ${id}: ${own} So Postbox didn’t search. Tell the person.`
+      : failedWith(`Postbox couldn’t read the bytes of asset ${id}, so it didn’t search`, e, 'Tell the person.'),
+  );
+}
+
+/**
  * The room’s index, built from its text assets’ bytes, or the one kept if none of them changed.
  * @param {import('./asset-service.mjs').Assets} assets @param {import('./blobs.mjs').Blobs} blobs @param {string} room
  */
@@ -90,7 +106,7 @@ async function roomIndex(assets, blobs, room) {
   }
   const passages = [];
   for (const { asset, head } of live) {
-    const text = (await blobs.get(head.sha256)).toString('utf8');
+    const text = (await blobs.get(head.sha256).catch((e) => unread(asset.id, e))).toString('utf8');
     for (const p of passagesOf(text))
       passages.push({ id: `${asset.id}:${p.part}`, asset: asset.id, name: asset.name, version: head.v, where: p.where, text: p.text });
   }

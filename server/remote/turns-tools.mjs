@@ -10,6 +10,7 @@ import { REMOTE_LIMITS, takenOverText, toolRoute } from '../../shared/remote-pro
 import { cutText } from '../../shared/text-parts.mjs';
 import { AgentFileError, stageFiles } from '../agent-files.mjs';
 import { noteAnswer, notedTools } from '../empty-reply.mjs';
+import { toolFailed } from '../error-words.mjs';
 import { pictureInfo } from '../media-check.mjs';
 import { keptIfShown } from '../review-files.mjs';
 import { isSkipCode } from '../review-skips.mjs';
@@ -194,7 +195,8 @@ async function applyTool(rts, live, m) {
       text: r.results ? JSON.stringify(r.results) : String(r.message ?? ''),
     };
   } catch (e) {
-    return { ok: false, text: String(e.userMessage ?? e.message) };
+    // As a local call’s (server/mcp.mjs): only what Postbox wrote for agents passes on (#732).
+    return { ok: false, text: e instanceof AgentFileError ? e.message : toolFailed(m.name, e) };
   }
 }
 

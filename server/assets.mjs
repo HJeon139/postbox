@@ -12,6 +12,7 @@ export { roomOf } from '../shared/state-assets.mjs';
 
 import { bytesAfter, isTextBytes, prunable } from './asset-retention.mjs';
 import { Blobs } from './blobs.mjs';
+import { codeOf } from './error-words.mjs';
 import { newId } from './store.mjs';
 
 /** The blob folder assets keep their bytes in, apart from the attachments’ blobs/. @param {string} dataDir */
@@ -99,7 +100,8 @@ export function roomAssets(state, room) {
 const lookupsFor = (state, room) => ({ assets: state.assets ?? {}, index: own(state.assetRooms, room) ?? NO_ASSETS });
 
 /** An error’s own words, for a message that quotes it. @param {unknown} e */
-const said = (e) => (e instanceof Error ? e.message : String(e));
+// By its code alone: Node’s own message names the data folder’s place on this computer (#732).
+const said = (e) => codeOf(e) ?? 'the disk gave no reason';
 
 /** What the agent is told, for each refusal and failure: what happened, and what to do next. One place for the wording. */
 const SAY = {

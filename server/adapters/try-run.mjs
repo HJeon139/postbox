@@ -3,8 +3,16 @@
 // mean here what they mean for a turn. A try resolves when the model answered, and rejects with why when it didn’t.
 
 import { createInterface } from 'node:readline';
+import { codeOf, startFailed } from '../error-words.mjs';
 import { stopOnAbort, stopTurn } from './process-group.mjs';
 import { stderrTail } from './stderr-tail.mjs';
+
+/**
+ * Why a try’s CLI didn’t start, in Postbox’s words and its code: Node’s own text names the CLI’s place on this computer
+ * (#732). @param {string} name  the harness’s @param {unknown} e  the spawn’s error
+ */
+const unstartedWords = (name, e) =>
+  codeOf(e) === 'ENOENT' ? `${name} isn’t installed, or isn’t on the PATH. Install it, then try again.` : startFailed(name, e);
 
 /** What a try asks. */
 export const TRY_PROMPT = 'Reply with the word OK.';
@@ -78,7 +86,7 @@ export function runTry({ name, spawnImpl, bin, args, env = process.env, kill, li
       // Words said before it failed: the model runs, whatever went wrong after.
       reject(ctx.said.trim() ? notItsModel(error) : error);
     };
-    const unstarted = (/** @type {Error} */ e) => settle(notItsModel(new Error(`${name} couldn’t run: ${e.message}`, { cause: e })));
+    const unstarted = (/** @type {Error} */ e) => settle(notItsModel(new Error(unstartedWords(name, e))));
     /** @type {any} */
     let child;
     try {

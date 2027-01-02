@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
+import { startFailed } from '../error-words.mjs';
 import { claudeModels } from '../remote/host/harness-models.mjs';
 import { messageParts } from './attached-pictures.mjs';
 import { addDirsFor } from './claude-admit.mjs';
@@ -76,6 +77,15 @@ function readStream(ctx, child, mapper, read, line = () => {}) {
     event(text);
     line();
   });
+}
+
+/**
+ * Why Claude Code didn’t start on this computer, by its code: Node’s own text names the CLI’s place (#732).
+ * @param {any} e  the spawn’s error
+ */
+function unstarted(e) {
+  if (e.code === 'ENOENT') return 'Claude Code isn’t installed, or isn’t on the PATH. Install it, or set POSTBOX_CLAUDE_BIN.';
+  return startFailed('Claude Code', e, 'POSTBOX_CLAUDE_BIN');
 }
 
 export class ClaudeCodeAdapter {
@@ -219,7 +229,7 @@ export class ClaudeCodeAdapter {
         // On a host, cwd and env are the remote spawn’s own (remoteTurn): these are ignored there.
         child = (remote ? remote.spawnImpl : this.spawn)(this.bin, args, { cwd, env: claudeEnv(message), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
       } catch (e) {
-        reject(new Error(remote ? `Couldn’t start Claude Code on the host: ${e.message}` : `Couldn’t start Claude Code (${this.bin}): ${e.message}`));
+        reject(new Error(remote ? `Couldn’t start Claude Code on the host: ${e.message}` : startFailed('Claude Code', e, 'POSTBOX_CLAUDE_BIN')));
         return;
       }
       let finished = false;
@@ -243,17 +253,7 @@ export class ClaudeCodeAdapter {
       // A background job’s own Stop, while the CLI waits for it. Not offered on a host (stopJobUnder would refuse it
       // there too): the runtime then says the job can’t be reached, and to stop the agent.
       if (!remote) ctx.control?.({ stopJob: (job) => stopJobUnder(child, job, procs) });
-      child.on('error', (e) =>
-        reject(
-          new Error(
-            remote
-              ? `Claude Code couldn’t run on the host: ${e.message}`
-              : e.code === 'ENOENT'
-                ? 'Claude Code isn’t installed, or isn’t on the PATH. Install it, or set POSTBOX_CLAUDE_BIN.'
-                : `Claude Code couldn’t start: ${e.message}`,
-          ),
-        ),
-      );
+      child.on('error', (e) => reject(new Error(remote ? `Claude Code couldn’t run on the host: ${e.message}` : unstarted(e))));
       child.stdin.on('error', () => {});
       // Recorded once the CLI, or its host, has it (prompt-sent.mjs). An attach replays what was sent.
       const written = attach ? undefined : recordOnceWritten(ctx, child, { guide, text: prompt });

@@ -2,6 +2,8 @@
 // at its length ceiling. A module of its own, so view-app.mjs and consent.mjs can both reach it without importing each
 // other.
 
+import { agentError } from '../error-words.mjs';
+
 /** @type {WeakMap<object, import('./view-app.mjs').ViewApp>} */
 const views = new WeakMap();
 
@@ -14,6 +16,6 @@ export function attachViewApp(rt, view) {
 /** The Runtime’s ViewApp. @param {object} rt */
 export function viewOf(rt) {
   const v = views.get(rt);
-  if (!v) throw new Error('view_app isn’t set up in this Postbox.');
+  if (!v) throw agentError('view_app isn’t set up in this Postbox.');
   return v;
 }

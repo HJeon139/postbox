@@ -343,7 +343,8 @@ export async function pollChecks(rt, id, fire, read = readPr) {
     heardNow();
     return holdNews(rt, latest, found, fire);
   }
-  found = [found, ...unread.map((u) => `Postbox couldn’t read ${name}’s ${u.what}: gh said ${quoted(cleanSaid(u.why, 300))}`)].filter(Boolean).join(' ');
+  const why = (/** @type {any} */ u) => (u.own ? u.why : `gh said ${quoted(cleanSaid(u.why, 300))}`);
+  found = [found, ...unread.map((u) => `Postbox couldn’t read ${name}’s ${u.what}: ${why(u)}`)].filter(Boolean).join(' ');
   misses.delete(id);
   // Read again after the wait: a cancel, or the time limit firing, while gh ran settles it.
   const now = rt.store.pending.schedule(id);

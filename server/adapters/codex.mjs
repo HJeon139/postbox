@@ -9,6 +9,7 @@ import { agentEnv } from '../../shared/agent-env.mjs';
 import { isSubagentTurn } from '../../shared/codex-turns.mjs';
 import { cleanSaid, cleanTail } from '../../shared/text-parts.mjs';
 import { refuseCodexTurn } from '../child-codex-trust.mjs';
+import { startFailed } from '../error-words.mjs';
 import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
 import { codexApproval } from './codex-approval.mjs';
 import { codexTurnMapper } from './codex-browser-guide.mjs';
@@ -118,7 +119,7 @@ async function answerRequest(ctx, host, send, msg) {
 /** Why the app-server couldn’t start, or a host’s can’t be reached. @param {any} child @param {any} e */
 function startError(child, e) {
   if (e.code === 'ENOENT') return new Error('Codex CLI is not installed or not on PATH. Install it, or set POSTBOX_CODEX_BIN.');
-  return new Error(child.remote ? `Codex on the host stopped being reachable: ${e.message}` : `Codex app-server could not start: ${e.message}`);
+  return new Error(child.remote ? `Codex on the host stopped being reachable: ${e.message}` : startFailed('Codex', e, 'POSTBOX_CODEX_BIN'));
 }
 
 export class CodexAdapter {
