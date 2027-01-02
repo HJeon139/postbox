@@ -212,7 +212,7 @@ test('proc: listProcesses reads /proc on Linux, skipping what isn’t a PID or e
     if (!Object.hasOwn(files, p)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
     return files[p];
   };
-  assert.deepEqual(listProcesses({ platform: 'linux', readdir: () => ['10', 'self', '11', '12'], readFile }), [
+  assert.deepEqual(listProcesses({ platform: 'linux', readdir: () => ['10', 'self', '11', '12'], readFile, self: 10 }), [
     { pid: 10, ppid: 1, pgid: 10, startTime: 500 },
     { pid: 11, ppid: 10, pgid: 11, startTime: 501 },
   ]);
@@ -232,7 +232,7 @@ test('proc: listProcesses reads /proc on Linux, skipping what isn’t a PID or e
     calls.push([file, ...args]);
     return ps;
   };
-  assert.deepEqual(listProcesses({ platform: 'darwin', run }), [
+  assert.deepEqual(listProcesses({ platform: 'darwin', run, self: 176 }), [
     { pid: 1, ppid: 0, pgid: 1, startTime: Date.UTC(2026, 9, 2, 8, 9, 8) / 1000 },
     { pid: 176, ppid: 1, pgid: 176, startTime: Date.UTC(2026, 9, 22, 19, 3, 31) / 1000 },
   ]);
