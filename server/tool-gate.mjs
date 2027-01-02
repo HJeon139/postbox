@@ -19,6 +19,7 @@ export const READ_TOOLS = new Set([
   'search_assets',
   'read_app',
   'read_worktrees',
+  'read_jobs',
 ]);
 
 /**

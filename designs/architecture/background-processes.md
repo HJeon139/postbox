@@ -301,8 +301,8 @@ sequenceDiagram
 ```
 
 **What happens to it.** It’s a job Postbox keeps, as after a Stop that keeps one:
-- **After a turn it stays,** since it may be a dev server. Its row is in view with a Stop, and the agent’s next turn says it’s running, and how to end it.
-- **When it ends by itself, its agent is woken once** ([#1614](https://github.com/HJeon139/postbox/issues/1614)), as a host’s job wakes its agent (“Hosts”), since no CLI is left to report it. The wake goes to the agent that started it, as a check, and the note that it still runs is taken back. One the person stops, and one stopped as its agent leaves, wake no one. One a clean shutdown stops, or a start after a crash no longer follows, wakes its agent once after the start, and says which, as “Ending the turn at the reply” rules for every kept job.
+- **After a turn it stays,** since it may be a dev server. Its row is in view with a Stop, and the agent’s next turn says it’s running, and that `stop_job` ends it (“Stopping a job”).
+- **When it ends by itself, its agent is woken once** ([#1614](https://github.com/HJeon139/postbox/issues/1614)), as a host’s job wakes its agent (“Hosts”), since no CLI is left to report it. The wake goes to the agent that started it, as a check, and the note that it still runs is taken back. One the person stops, one its agent stops with `stop_job`, and one stopped as its agent leaves, wake no one. One a clean shutdown stops, or a start after a crash no longer follows, wakes its agent once after the start, and says which, as “Ending the turn at the reply” rules for every kept job.
 - **When its agent is deleted, it ends.** A temporary agent’s ends as it leaves, before its worktree goes, or it could still write there.
 - **Never another’s.** Only what was in the command’s own group as it ended counts. If the group’s number has gone to another process since, its leader isn’t the one it was, and it’s left alone.
 
@@ -449,9 +449,34 @@ No step adds a surface. A job already has its row under its reply, with its Stop
 
 One line changes, because it’s wrong. An agent with a job running and no turn reads “waiting on a job: …” (`jobOf` in `shared/agent-state.mjs`, `stateWords` in `app/js/agents.mjs`). That state is reached only when no turn runs, so it’s already said of a free agent on `main`, after Send now or a Stop that kept jobs. The agent isn’t waiting on anything, and a person or an agent who reads “waiting” would hold their message back. The state reads “job running: …” on every backend, in the first step’s change, which also updates the two docs that name the state: designs/rooms-at-scale.md, “Live state: what each agent is doing”, and designs/architecture/services.md, “Delivery and Turns, built as the inbox”. Where a turn is still held by a subagent or a Monitor, it keeps its running step, “Waiting for a background subagent” or “Waiting for a background job”, which is true of it.
 
-Stopping a job:
+## Stopping a job
+
+The owner decided on 1 January 2027 ([#1606](https://github.com/HJeon139/postbox/issues/1606)): “Any agent can list what the room's agents left running and who started it. An agent stops only its own, and asks the owning agent about the rest.” The room is the conversation: its agents and its temporary agents, in whichever of its threads they speak. Nothing of another conversation’s is listed.
+
 - **The person** stops any listed job with its row’s Stop.
-- **An agent** has no Postbox tool for it, and gets none. It stops a job it started the way it stops any process, with its harness’s shell tool, under its persona’s mode.
+- **Any agent** lists the room’s jobs with `read_jobs` (`server/room-jobs.mjs`): each one’s id, whose it is, its command, the turn that started it, since when, where it runs, and whether it still runs. A kept job runs while a process group still its own has something in it, the check the person’s Stop makes. The list gives no process group numbers.
+- **An agent stops its own** with `stop_job`, which goes through the person’s Stop (`stopJob` in `server/kept-jobs.mjs`), so it signals only the groups still the job’s, and a job on a host is stopped by its host. Postbox doesn’t record that the person stopped it, and doesn’t tell the agent again on its next turn.
+- **Another agent’s is refused,** with an answer that names its owner and says to ask it, before anything is listed or signaled. A temporary agent’s starter is another agent here: the decision says “only its own”, so it asks its temporary agent, or ends it with `stop_agent`, which ends its jobs as it leaves.
+
+```mermaid
+flowchart TD
+  A[stop_job id] --> B{A job of the caller’s own session?}
+  B -- no, another agent’s --> C[Refused: names its owner, says to ask it]
+  B -- no one’s --> D[Answered: it has ended, or isn’t yours]
+  B -- yes --> E{On a host?}
+  E -- yes --> F[Its host stops it]
+  E -- no --> G{Under its CLI still?}
+  G -- yes --> H[The CLI stops it]
+  G -- no, kept --> I{A group still its own is also another agent’s job?}
+  I -- yes --> C
+  I -- no --> J[Signals each group still its own; none: nothing signaled]
+```
+
+**How an agent is kept from stopping another’s.** Whose a job is comes from the session its turn’s token names, never from what the agent sends: `stop_job` looks only in that session’s own records. A record names a process group only as its adapter saw it, and the check that the group is still the job’s is the person’s Stop’s: something is in it, and its leader, if still there, is the process it was. An Antigravity command’s group number is written by a line the agent’s shell runs, so an agent could write another’s number there. Then its record and the other agent’s both name one live group, and `stop_job` refuses it rather than take its own record’s word.
+
+**What it doesn’t hold back.** An agent’s own shell can still signal any process your account runs, as on `main`; its persona’s mode and the harness’s permissions decide that, not Postbox. `read_jobs` hands no group numbers to that shell.
+
+**What a job records, by harness:** a Claude Code background command, on this computer and on a host; a Codex command its turn ends with still running; and what an Antigravity command leaves in its group (“What an Antigravity command leaves running”). Kiro reports no background jobs. A process that leaves its group, as `setsid` does, is in no record, so no agent can list it or stop it with `stop_job` (“Later, not part of #1614”).
 
 ## The guide and intent.md
 
@@ -550,7 +575,7 @@ Each later step adds its own, on the same pattern:
 
 None of these stops messages piling up behind a background job, so none is part of #1614 or blocks a step above. Each needs its own evidence and its own issue before it’s built, and the earlier draft’s detail for each is in this file at [f749d8aed](https://github.com/HJeon139/postbox/blob/f749d8aed2c3ec4062b19a5ee9e6dcc683f8439a/designs/architecture/background-processes.md).
 
-- **Whose process is this?** ([#1606](https://github.com/HJeon139/postbox/issues/1606)). Processes that escape a harness’s group, after `setsid` or as the orphan of a tool shell that led its own group, belong to no session Postbox can name. The earlier draft marked every harness process with `POSTBOX_SESSION` and `POSTBOX_TURN` in its environment and scanned for them (`ps -E` on macOS, where Apple’s own binaries hide their environment; `/proc/<pid>/environ` on Linux). That is #1606’s design to make. Until then such a process is what it is on `main`: untracked, with no wake. Ending the turn at the reply adds one small source of these: a tool shell that matches no listed job is left running at the reply, where on `main` the live CLI still owns it.
+- **Whose process is this?** ([#1606](https://github.com/HJeon139/postbox/issues/1606)). Processes that escape a harness’s group, after `setsid` or as the orphan of a tool shell that led its own group, belong to no session Postbox can name. The earlier draft marked every harness process with `POSTBOX_SESSION` and `POSTBOX_TURN` in its environment and scanned for them (`ps -E` on macOS, where Apple’s own binaries hide their environment; `/proc/<pid>/environ` on Linux). #1606 built the room’s list and each agent’s stop of its own on the jobs Postbox records (“Stopping a job”); such a process is in none of them, so it is what it is on `main`: untracked, with no wake. Ending the turn at the reply adds one small source of these: a tool shell that matches no listed job is left running at the reply, where on `main` the live CLI still owns it.
 - **Processes Postbox can see but can’t stop or wake for.** The earlier draft showed them in the room as “informational”. A row nobody can act on isn’t added (AGENTS.md, “No unactionable alarms”).
 - **Telling one job’s shell from another’s exactly.** The strict rules (one matching shell, started inside its call, no other call with the same command) would sharpen a job’s label and its Stop. They never decide whether a turn ends. Worth building only if the lenient keep is seen to stop the wrong job.
 - **An output tail in the wake.** Postbox reading a job’s output file needs the checks that keep it from reading a file the agent’s Read rules deny. The wake names the file, and the agent reads it.

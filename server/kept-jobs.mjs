@@ -95,30 +95,16 @@ async function untilGone(rt, jobs, what) {
 
 /**
  * A background job’s own Stop (#129). One Postbox kept running is signaled by its process group; one still under its
- * agent’s CLI is found there by the adapter, and the CLI reports how it ended.
+ * agent’s CLI is found there by the adapter, and the CLI reports how it ended. by: 'you', the person’s Stop, or
+ * 'agent', its own agent’s stop_job (room-jobs.mjs), which Postbox doesn’t report as the person’s.
+ * @param {any} rt @param {string} sessionId @param {string} jobId @param {'you' | 'agent'} [by]
  */
-export async function stopJob(rt, sessionId, jobId) {
+export async function stopJob(rt, sessionId, jobId, by = 'you') {
   const se = rt.session(sessionId);
   const job = (se.jobs ?? []).find((j) => j.id === jobId);
   if (!job) throw httpError(409, 'That background job already ended.');
   if (job.host) return rt.remote.stopHostJob(job);
-  if (job.kept) {
-    // Only the groups still the job’s: one that ended may have left its id to another process.
-    const procs = await rt.listProcesses().catch(() => []);
-    const stopped = new Set(liveGroups(job, procs).map((g) => g.pgid));
-    for (const pgid of stopped) stopPgid(pgid, { kill: rt.signalProcess });
-    // The kill stands; how it ended is written once writes are open, so Retry doesn’t leave it to pollKept as done.
-    whenWritable(rt, () => rt.endJob(sessionId, jobId, 'stopped', null, { by: 'you' }));
-    // Another kept job Postbox couldn’t tell apart from it shares those groups, still its own (#164): it stopped with them (#167).
-    const why = `Postbox couldn’t tell its processes from those of the background job “${job.label}”, so stopping that job stopped this one too.`;
-    // Only when every group still its own was signaled: one left running keeps the job listed, so it can be stopped.
-    // Its record waits for open writes too, as the job’s own does.
-    for (const o of keptJobs(rt)) {
-      const own = liveGroups(o, procs);
-      if (own.length && own.every((g) => stopped.has(g.pgid))) whenWritable(rt, () => rt.endJob(o.sessionId, o.id, 'stopped', why, { by: 'you' }));
-    }
-    return { ok: true };
-  }
+  if (job.kept) return stopKept(rt, job, by);
   const turn = rt.turns.get(sessionId);
   // Under the CLI still running it: the job’s own turn’s, or, with no turn running, the live process it ran on in
   // (live-process.mjs), whichever of its turns started it (#1975).
@@ -127,16 +113,49 @@ export async function stopJob(rt, sessionId, jobId) {
   let stopJob = null;
   if (turn?.id === job.turnId) stopJob = turn.control?.stopJob;
   else if (live?.outlived && !live.retiring) stopJob = live.control.stopJob;
-  if (typeof stopJob !== 'function') throw httpError(409, `Postbox can’t reach that job’s process. Stop @${se.handle} to stop it.`);
+  const instead = by === 'agent' ? 'Stop it with your harness’s own tool.' : `Stop @${se.handle} to stop it.`;
+  if (typeof stopJob !== 'function') throw httpError(409, `Postbox can’t reach that job’s process. ${instead}`);
   const mark = (stopping) =>
     rt.sessions.update(sessionId, { jobs: (rt.s.sessions[sessionId]?.jobs ?? []).map((j) => (j.id === jobId ? { ...j, stopping } : j)) });
   mark(true);
   const pgid = await stopJob({ id: job.id, command: job.command });
   if (!pgid) {
     mark(false);
-    throw httpError(409, `Postbox couldn’t find that job’s process. Stop @${se.handle} to stop it.`);
+    throw httpError(409, `Postbox couldn’t find that job’s process. ${instead}`);
   }
   return { ok: true };
+}
+
+/**
+ * Stops a job Postbox kept running, by the groups still its own: one that ended may have left its id to another
+ * process. Its agent’s stop_job signals nothing when one of those groups is also another agent’s job: only the record
+ * says whose a group is once its leader is gone, and an agent stops only its own (#1606).
+ * @param {any} rt @param {any} job @param {'you' | 'agent'} by
+ */
+async function stopKept(rt, job, by) {
+  const procs = await rt.listProcesses().catch(() => []);
+  const stopped = new Set(liveGroups(job, procs).map((g) => g.pgid));
+  const shares = (/** @type {any} */ o) => liveGroups(o, procs).some((g) => stopped.has(g.pgid));
+  const other = by === 'agent' ? keptJobs(rt).find((o) => o.sessionId !== job.sessionId && shares(o)) : null;
+  if (other) {
+    const owner = rt.store.pending.session(other.sessionId)?.handle;
+    throw httpError(409, `Its processes are @${owner}’s job ${other.id} too, so Postbox stopped nothing. Ask @${owner} to stop it.`);
+  }
+  for (const pgid of stopped) stopPgid(pgid, { kill: rt.signalProcess });
+  // The kill stands; how it ended is written once writes are open, so Retry doesn’t leave it to pollKept as done. The
+  // agent that stopped it hears so in its tool’s answer, not again on its next turn.
+  const person = by === 'you';
+  whenWritable(rt, () => rt.endJob(job.sessionId, job.id, 'stopped', null, { by: person ? 'you' : null, tell: person }));
+  // Another kept job Postbox couldn’t tell apart from it shares those groups, still its own (#164): it stopped with them (#167).
+  const why = `Postbox couldn’t tell its processes from those of the background job “${job.label}”, so stopping that job stopped this one too.`;
+  // Only when every group still its own was signaled: one left running keeps the job listed, so it can be stopped.
+  // Its record waits for open writes too, as the job’s own does.
+  for (const o of keptJobs(rt)) {
+    const own = liveGroups(o, procs);
+    if (own.length && own.every((g) => stopped.has(g.pgid)))
+      whenWritable(rt, () => rt.endJob(o.sessionId, o.id, 'stopped', why, { by: person ? 'you' : null }));
+  }
+  return { ok: true, stopped: stopped.size };
 }
 
 /**
@@ -161,7 +180,7 @@ export function keptGroupsOf(job) {
  * its id while anything is in it, but once it’s empty the id can go to another.
  * @param {{ pgid?: number, groups?: unknown, command: string }} job @param {import('./adapters/process-group.mjs').Proc[]} procs
  */
-function liveGroups(job, procs) {
+export function liveGroups(job, procs) {
   return keptGroupsOf(job).filter((g) => {
     const members = procs.filter((p) => p.pgid === g.pgid);
     const leader = members.find((p) => p.pid === g.pgid);

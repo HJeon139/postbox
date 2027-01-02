@@ -64,7 +64,7 @@ function leftOnHost(rt, turn, job) {
 
 /** Why a job runs on though its turn’s CLI is gone, for its agent. left: a command of its own left it running. @param {any} turn @param {any} j */
 function whyKept(turn, j) {
-  if (j.left) return `a command of yours left it running in the background when it ended. If it isn’t needed, end it: \`kill -- -${keptGroupsOf(j)[0]?.pgid}\``;
+  if (j.left) return `a command of yours left it running in the background when it ended. If it isn’t needed, end it with stop_job { id: "${j.id}" }`;
   return turn.stopReason === 'send-now'
     ? 'a message sent with Send now ended your last turn, but not this job'
     : 'the person stopped your last turn and kept this job running';

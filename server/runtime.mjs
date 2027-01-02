@@ -441,12 +441,12 @@ export class Runtime {
   }
 
   /** A background job’s own Stop (#129): server/kept-jobs.mjs. On a host, the daemon stops a turn as a whole (#120). */
-  async stopJob(sessionId, jobId) {
+  async stopJob(sessionId, jobId, by) {
     const se = this.session(sessionId);
     const job = (se.jobs ?? []).find((j) => j.id === jobId);
     const turn = this.turns.get(sessionId);
     if (job && !job.kept && turn?.id === job.turnId && turn.remote) throw httpError(409, `A job on a host stops with its turn. Stop @${se.handle} to stop it.`);
-    return stopJob(this, sessionId, jobId);
+    return stopJob(this, sessionId, jobId, by);
   }
 
   /**
