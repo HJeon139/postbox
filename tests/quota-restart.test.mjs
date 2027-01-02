@@ -29,11 +29,13 @@ async function until(/** @type {() => any} */ ok, /** @type {string} */ what) {
   }
   return assert.fail(`timed out waiting for ${what}`);
 }
-/** @beta’s turn is refused for quota, which is out until `at`, after `before` ran in it. */
+/** @beta’s turn is refused for quota, out until `at`, after `before` ran in it. The reset keeps its lead over the refusal:
+ * on a slow runner one dated beforehand has passed when the turn starts, which a refusal takes for a wrong time. */
 async function cutOff(/** @type {any} */ f, /** @type {number | null} */ at, text = '@beta build the report', before = async (/** @type {any} */ _c) => {}) {
+  const lead = at === null ? null : at - Date.now();
   f.adapter.next.push(async (/** @type {any} */ c) => {
     await before(c);
-    await refused(at)();
+    await refused(lead === null ? null : Date.now() + lead)();
   });
   f.rt.sendMessage(f.t.id, { text });
   await until(() => se(f).quota, 'the refusal');
@@ -182,9 +184,8 @@ test('#2344 a reset that was wrong is tried again later and later, not at once a
 
 test('#2344 a scheduled wake whose own turn was refused goes again too', async () => {
   const f = setup();
-  // Scripted before the first turn, with the reset dated when the wake is refused: a wake fires a second out at the
-  // soonest, and on a slow runner a reset dated earlier has passed by then, so the refusal takes it for a wrong time and
-  // waits a minute.
+  // Every turn is scripted before the first, and the reset is dated when the wake is refused, as in cutOff: a wake fires
+  // a second out at the soonest, and on a slow runner a reset dated a second ahead before that has passed by then.
   f.adapter.next.push(
     async (/** @type {any} */ c) => {
       await c.tools.schedule_wake({ in_minutes: 0.01, note: 'Check the run.' });
