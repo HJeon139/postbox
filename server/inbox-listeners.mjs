@@ -5,6 +5,7 @@
 // and wakes whom its replies mentioned, as its last step. Functions take the Runtime first, as waiting code does until
 // Turns is a service.
 
+import { hearNewMessage } from './ask-question.mjs';
 import { listenBusy } from './busy-nudge.mjs';
 import { listenChildren } from './child-close.mjs';
 import { mentionEntries, wakeMentioned } from './mention-entries.mjs';
@@ -84,6 +85,8 @@ export function listenInbox(rt) {
 
 /** What waited for a turn’s end goes on, then a temporary agent whose task it ended closes. @param {any} rt */
 function lastOfAll(rt) {
+  // A busy agent’s new entry ends the wait on its own question, so its turn ends and the entry starts the next (#1975).
+  rt.bus.on('entry.held', ({ sessionId }) => hearNewMessage(rt, sessionId));
   turnsOver(rt);
   listenChildren(rt);
   // An agent that has worked for long hears that someone waits for it (#2413).
