@@ -88,8 +88,9 @@ The list refines the starting point from the data:
 
 - **Owns:** the listeners for in-process signals. It calls them synchronously, in the order the root registered them, and a listener’s throw reaches the emitter, as a direct call’s does today. Nothing is persisted.
 - **Interface:** `emit(signal, data)`, `on(signal, fn)`.
-- **Signals:** `persona.updated` (Personas, after a write), `session.joined` (Sessions: a declined add lifts), `session.removing` (Sessions, before a session’s remove: host turns keep its stops still waiting on a host in that host’s record, `hostStops`, #1796; `RemoteTurns` registers this one itself, since `server/runtime.mjs` is at its ceiling), `item.added` (Threads: a side thread’s line counts the message), `item.final` (Threads, once per item, when it is first final: Delivery will turn its mentions into entries; nothing listens yet but the tests), `item.moved` (Threads, from `bringForward`: Memory moves its read markers to the stub), `app.retired` (Apps: nothing listens since the app-send cards were removed in #1488), `block.withdrawn` (Apps, from `update_block`’s withdraw: the block’s need releases), `review.turn` (`server/review-turns.mjs`, whatever moved the turn: whether it’s the person’s on a review that names its reviewers; Asks raises the need, with its notice, or ends it, #2221).
+- **Signals:** `persona.updated` (Personas, after a write), `session.joined` (Sessions: a declined add lifts), `session.removing` (Sessions, before a session’s remove: host turns keep its stops still waiting on a host in that host’s record, `hostStops`, #1796; `RemoteTurns` registers this one itself, since `server/runtime.mjs` is at its ceiling), `item.added` (Threads: a side thread’s line counts the message), `item.final` (Threads, once per item, when it is first final: Delivery will turn its mentions into entries; nothing listens yet but the tests), `item.moved` (Threads, from `bringForward`: Memory moves its read markers to the stub), `app.retired` (Apps: nothing listens since the app-send cards were removed in #1488), `block.withdrawn` (Apps, from `update_block`’s withdraw: the block’s need releases), `review.turn` (`server/review-turns.mjs`, whatever moved the turn: whether it’s the person’s on a review that names its reviewers; Asks raises the need, with its notice, or ends it, #2221); and the review picture record’s lifecycle (#2627), each heard only by its owner, `PictureLifecycle` (`server/review-picture-lifecycle.mjs`): `turn.reached` and `turn.unreached` (Turns: a turn that reached its agent ends or is stopped, or one that never did gives back what it took), `conversation.restarted` (the store’s gate, as a backend’s save starts its conversation over), `remote.sent`, `remote.reattached` and `remote.abandoned` (host turns: its files are ready, it’s attached again after a restart, Postbox gave up attaching it), `review.revised` (Apps, as a review’s new revision is written), `restart.interrupted` (the restart sweep) and `inbox.settling` (Delivery’s wake).
 - **`persona.updated`’s listeners, in this order:** host turns set Running’s awaiting-attach entries for that persona’s sessions from where it runs now (`RemoteTurns.noteAttach`): one moved off its host is cleared, and one moved back before the attach waits again; sessions drop what their last turn reported, after a change of backend or model (`Sessions.forgetReported`, #1315); tool asks settle (`settleToolAsks`); the queue of an agent moved off a host drains (`drainMovedOff`); an agent moved to another backend or computer leaves its old quota’s mark and takes the new one’s, if it’s out (`quotaMoved`, #442). Today `busyFor` computes awaiting attach from the persona as it is after the write, so a drain right after it already sees the agent free; clearing first keeps that. If the queue drained first, a moved agent’s messages would stay held.
+- **The review picture signals’ order:** each is raised where its step was called before #2627, synchronously, so the order between steps is the emitters’: `turn.reached` after `turn.settled` and before `turn.replied`; `turn.unreached` last in `takenBack`; `conversation.restarted` before the save it comes with is merged or written; `remote.sent` as the host turn’s attachments are read, before its welcome and before `allocate` saves the host turn; `remote.reattached` before the session’s remote turn names the attached turn, so it reads the turn it continues; `remote.abandoned` after the remote turn is marked interrupted and before the session fails; `review.revised` after the revision is written and before its re-review and asks; `restart.interrupted` after the dead needs settle and before Delivery starts; and `inbox.settling` after spent re-reviews drop and before `entry.waiting` or `entry.held`. Each has one listener. The three whose steps write the store (`turn.reached`, `turn.unreached`, `conversation.restarted`) wait, as before, while it can’t be written (`gated`).
 - **Depends on:** nothing.
 
 ### Running
@@ -432,7 +433,8 @@ flowchart TD
   F --> G0[Turns: skip the mirror’s tail to the end]
   G0 --> S{session still there?}
   S -->|no| Z[stop]
-  S -->|yes| G[Turns: an empty reply may set err, settle reply segments, so their mentions are entries]
+  S -->|yes| T[turn.reached — review pictures: what it carried settles, unless it never reached its agent]
+  T --> G[Turns: an empty reply may set err, settle reply segments, so their mentions are entries]
   G --> H[turn.replied — Summaries: post the summary when ok, clear the pending summary]
   H --> I{err, and not an AbortError?}
   I -->|failed| K[Turns: failed reply, notify; the session fails unless the turn was lost after the harness accepted it and wasn’t a resend]
@@ -450,6 +452,7 @@ flowchart TD
 So the signals are:
 - `turn.ending`, before Running lets the turn go (B);
 - `turn.settled`, with the final host `err` (E, F);
+- `turn.reached`, unless the backend failed it before it reached its agent (T);
 - `turn.replied` (H);
 - `turn.failed`, after Turns’ own K and L2 (J, L4);
 - `turn.ended` (M to R).
@@ -464,7 +467,7 @@ A failed reply keeps what its turn was asked ([#151](https://github.com/HJeon139
 
 ## The composition root
 
-`Runtime`’s constructor builds the services in the order above, then the waiting code and the agent tools, then binds the ports, wires the signals, and keeps a thin facade. Nothing outside `server/runtime.mjs` builds a service, except a service’s own tests and the test fixture below.
+`Runtime`’s constructor builds the services in the order above, then the waiting code and the agent tools, then binds the ports, wires the signals, and keeps a thin facade. Nothing outside `server/runtime.mjs` builds a service, except a service’s own tests and the test fixture below, and `pictureLifecycle` (`server/review-picture-lifecycle.mjs`), which the root calls to build the picture record’s owner from its services, since `server/runtime.mjs` is at its ceiling.
 
 The agent tools (`ui-tools.mjs`, `mcp.mjs` and the tool modules behind them, `server/agent-tools/` in designs/architecture/folders.md) are the agents’ facade, as the routes are the person’s. `mcp.mjs` checks a request’s turn token against the live turn (Running), finds the persona (Personas) and the app files (Assets), and calls the tool modules; it gets those services, not `rt`.
 

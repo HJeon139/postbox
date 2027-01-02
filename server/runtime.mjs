@@ -53,6 +53,7 @@ import { hostTurnsPort } from './remote/host-turns-port.mjs';
 import { Placement } from './remote/placement.mjs';
 import { RemoteTurns } from './remote/turns.mjs';
 import { retireBackends } from './retired-backends.mjs';
+import { pictureLifecycle } from './review-picture-lifecycle.mjs';
 import { checkAsks } from './review-turns.mjs';
 import { Running } from './running.mjs';
 import { armWake, cancelWakeSchedule, rearmWakes, scheduleWake } from './scheduled-wakes.mjs';
@@ -162,6 +163,7 @@ export class Runtime {
     // Sessions, one per agent per conversation; an agent the person adds lifts a decline of adding it there (#789).
     this.sessions = new Sessions({ store, bus: this.bus, threads: this.threads, personas: this.personas });
     this.bus.on('session.joined', ({ threadId, persona }) => liftDecline(this, threadId, persona.handle));
+    this.pictures = pictureLifecycle(this);
     // A conversation’s files and its agents’: assets, attachments, the files an agent reads, a review’s images.
     this.assets = new Assets({ store, sessions: this.sessions, personas: this.personas, placement: this.placement, blobs: this.blobs });
     // What the agents changed, ran and published, and the person’s `!` commands (designs/architecture/services.md,
