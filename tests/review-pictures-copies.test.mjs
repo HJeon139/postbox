@@ -42,8 +42,31 @@ async function bytesRead(path, fn) {
   }
 }
 
+/**
+ * Runs fn with each picture check in it coming as its copy was written, however slow the runner: the clock that check
+ * reads to tell whether to keep it (review-picture-bytes.mjs, noteChecked) stands at fn’s start, before the copy was
+ * written, so none is kept. Every other reader of Date.now gets the real time. @param {() => Promise<any>} fn
+ */
+async function checkedAsWritten(fn) {
+  const real = Date.now;
+  const at = real();
+  let checks = 0;
+  Date.now = () => {
+    if (!new Error().stack?.includes('noteChecked')) return real();
+    checks++;
+    return at;
+  };
+  try {
+    const out = await fn();
+    assert.ok(checks > 0, 'a copy was checked as it was written');
+    return out;
+  } finally {
+    Date.now = real;
+  }
+}
+
 test('a turn of a backend that sees a read’s images reads no copy once it has the pictures, and checks a due one once', async () => {
-  const f = await room({ 'chart.png': sized(2_621_000) });
+  const f = await checkedAsWritten(() => room({ 'chart.png': sized(2_621_000) }));
   const pic = f.asked().message.pictures.given[0];
   await sleep(SETTLED);
   const settled = await bytesRead(pic.path, () => f.during('beta', async () => {}));
@@ -64,7 +87,7 @@ test('a turn of a backend that sees a read’s images reads no copy once it has 
 });
 
 test('a backend that opens files is still let read the owed review’s copies, checked once for grant and fitting', async () => {
-  const f = await room({ 'chart.png': sized(500_000) }, { promptImages: 'files' });
+  const f = await checkedAsWritten(() => room({ 'chart.png': sized(500_000) }, { promptImages: 'files' }));
   const pic = f.asked().message.pictures.given[0];
   await sleep(SETTLED);
   const settled = await bytesRead(pic.path, () => f.during('beta', async () => {}));
