@@ -195,6 +195,19 @@ test('a job of the agent’s own on a host is stopped by its host, and another a
   await r.store.close();
 });
 
+test('stop_job on a job still running under the agent’s own host turn tells it to use its own tool, not to Stop itself', async () => {
+  const r = room();
+  arrange.setSession(r.rt, r.alpha.id, { jobs: [job(r.alpha, 'a1', { kept: false })] });
+  r.rt.turns.set(r.alpha.id, { id: 'turn_alpha', remote: true });
+  const out = await r.tools(r.alpha).stop_job({ id: 'a1' });
+  r.rt.turns.delete(r.alpha.id);
+  assert.equal(out.ok, false);
+  assert.match(out.message, /your harness’s own tool/);
+  assert.doesNotMatch(out.message, /Stop @alpha/);
+  assert.deepEqual(r.signals, []);
+  await r.store.close();
+});
+
 test('the note that a command of its own left a job running tells the agent to end it with stop_job', async () => {
   const r = room();
   const turn = { sessionId: r.alpha.id, id: 'turn_1', threadId: r.t.id, first: null, keepJobs: new Set(), keptAny: false };

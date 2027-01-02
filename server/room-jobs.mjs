@@ -55,6 +55,12 @@ export async function stopOwnJob(rt, sessionId, threadId, args) {
     if (owner) return { ok: false, message: `Job ${id} is @${owner.handle}’s, and an agent stops only its own. Ask @${owner.handle} to stop it.` };
     return { ok: false, message: `You have no job ${id} running: it has ended, or it isn’t yours. read_jobs lists what runs now.` };
   }
+  // A job still running under the agent's own host turn stops with that turn (runtime.mjs, stopJob): the agent, not the
+  // person, is asking, so it's told to use its own tool rather than to Stop itself.
+  const job = (rt.session(sessionId).jobs ?? []).find((/** @type {any} */ j) => j.id === id);
+  const turn = rt.turns.get(sessionId);
+  if (!job.kept && turn?.id === job.turnId && turn.remote)
+    return { ok: false, message: 'A job on a host stops with its turn. Stop it with your harness’s own tool.' };
   try {
     const r = await rt.stopJob(sessionId, id, 'agent');
     if (r?.stopped === 0) return { ok: true, message: `Job ${id} had ended: nothing of it was running, so Postbox signaled nothing.` };
