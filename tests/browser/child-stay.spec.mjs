@@ -86,15 +86,27 @@ test('its row’s Stop stays Stop under the pointer as its turn ends, in its pla
   app.rt.sendMessage(room.id, { text: `@${child.handle} one more` });
   const button = row.locator('.child-stop');
   await expect(button).toHaveAccessibleName(`Stop ${child.handle}`);
+  // A square, as the composer’s Stop is (#2964), in a target as large as End’s.
+  await expect(button).toHaveText('');
+  await expect(button).toHaveAttribute('title', `Stop ${child.handle}`);
+  const square = await button.evaluate((e) => {
+    const { width, height, backgroundColor } = getComputedStyle(e, '::before');
+    return { width, height, drawn: backgroundColor !== 'rgba(0, 0, 0, 0)' };
+  });
+  expect(square).toEqual({ width: '9px', height: '9px', drawn: true });
   const before = await button.boundingBox();
+  expect(Math.min(before?.width ?? 0, before?.height ?? 0)).toBeGreaterThanOrEqual(24);
   await button.hover();
   release();
   await expect(row).toContainText(/Idle since \d/);
-  await expect(button).toHaveText('Stop');
+  await expect(button).toHaveAccessibleName(`Stop ${child.handle}`);
+  await expect(button, 'still the square').toHaveClass(/\bstop\b/);
   expect(await button.boundingBox(), 'in its place, as wide').toEqual(before);
   await button.click();
   await page.mouse.move(0, 0);
   await expect(button).toHaveAccessibleName(`End ${child.handle}`);
+  await expect(button, 'End is a word: it’s another action').toHaveText('End');
+  expect(await button.boundingBox(), 'in the same place, as large').toEqual(before);
   expect(app.store.state.personas[child.id]?.child, 'it stays').toBeTruthy();
 });
 
@@ -115,7 +127,8 @@ test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; t
   expect(await button.evaluate((e) => e.matches(':focus-visible'))).toBe(true);
   release();
   await expect(row).toContainText(/Idle since \d/);
-  await expect(button).toHaveText('Stop');
+  await expect(button).toHaveAccessibleName(`Stop ${child.handle}`);
+  await expect(button, 'still the square').toHaveClass(/\bstop\b/);
   await page.keyboard.press('Enter');
   await expect(button).not.toHaveAttribute('aria-busy', 'true'); // answered
   await expect(button, 'a Stop by keyboard leaves the focus on it').toBeFocused();
