@@ -7,9 +7,10 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { REFUSE_OTHER_SESSIONS } from '../../../shared/claude-inbound.mjs';
 import { agyModelIds, claudeModelIds, isModelId, kiroModelIds, MAX_MODELS } from '../../../shared/model-ids.mjs';
-import { stopProbe } from './probe-stop.mjs';
+import { probeStopped } from './probe-stop.mjs';
 
-// Each listing takes a signal: once it aborts, as when Postbox closes, the CLI is stopped and nothing is listed.
+// Each listing takes a signal: once it aborts, as when Postbox closes, the CLI is stopped, and the listing ends empty
+// when the CLI has.
 
 /** How long a listing may take before it counts as failed. */
 export const LIST_TIMEOUT_MS = 15_000;
@@ -23,7 +24,7 @@ export const LISTING_SETTINGS = Object.freeze({ disableAllHooks: true, ...REFUSE
 
 /**
  * Claude Code’s models: `claude -p` in stream-json, asked with an initialize request and nothing else, then stopped
- * (stopProbe). Empty if it fails.
+ * (probeStopped). Empty if it fails.
  * @param {string} bin @param {{ spawnImpl?: typeof spawn, timeoutMs?: number, graceMs?: number, signal?: AbortSignal }} [opts]
  *   timeoutMs: how long it may take; graceMs: how long it has to close after SIGTERM
  * @returns {Promise<string[]>}
@@ -48,8 +49,8 @@ export function claudeModels(bin, { spawnImpl = spawn, timeoutMs = LIST_TIMEOUT_
       done = true;
       clearTimeout(timer);
       lines.close();
-      stopProbe(child, graceMs);
-      resolve(models);
+      const gone = probeStopped(child, graceMs);
+      resolve(signal?.aborted ? gone.then(() => []) : models);
     };
     const timer = setTimeout(() => finish([]), timeoutMs);
     timer.unref?.();
@@ -82,8 +83,7 @@ export function kiroModels(bin, { spawnImpl = spawn, signal } = {}) {
     let out = '';
     const p = spawnImpl(bin, ['chat', '--list-models', '--format', 'json'], { stdio: ['ignore', 'pipe', 'ignore'] });
     const stop = () => {
-      stopProbe(p);
-      resolve([]);
+      resolve(probeStopped(p).then(() => []));
     };
     const timer = setTimeout(stop, LIST_TIMEOUT_MS);
     signal?.addEventListener('abort', stop, { once: true });
@@ -118,9 +118,9 @@ export async function codexModels(bin, { spawnImpl = spawn, signal } = {}) {
     let timer;
     const finish = (models) => {
       clearTimeout(timer);
-      stopProbe(child);
+      const gone = probeStopped(child);
       rl.close();
-      resolve(models);
+      resolve(signal?.aborted ? gone.then(() => []) : models);
     };
     timer = setTimeout(() => finish([]), 15000);
     signal?.addEventListener('abort', () => finish([]), { once: true });
@@ -164,8 +164,7 @@ export function agyModels(bin, { spawnImpl = spawn, signal } = {}) {
       return resolve([]);
     }
     const stop = () => {
-      stopProbe(p);
-      resolve([]);
+      resolve(probeStopped(p).then(() => []));
     };
     const timer = setTimeout(stop, LIST_TIMEOUT_MS);
     signal?.addEventListener('abort', stop, { once: true });

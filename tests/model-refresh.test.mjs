@@ -185,6 +185,7 @@ function silentCli() {
     stopped: false,
     kill: () => {
       child.stopped = true;
+      setImmediate(() => child.emit('close', null));
       return true;
     },
   });
@@ -198,7 +199,6 @@ for (const [name, models] of Object.entries({ agyModels, claudeModels, codexMode
     const asked = models('cli', { spawnImpl: /** @type {any} */ (() => child), signal: ended.signal });
     ended.abort();
     const listed = await Promise.race([asked, new Promise((r) => setTimeout(r, 1000, 'still waiting'))]);
-    child.emit('close', null);
     assert.deepEqual([listed, child.stopped], [[], true]);
   });
 

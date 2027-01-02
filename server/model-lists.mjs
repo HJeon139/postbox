@@ -11,10 +11,13 @@ import { httpError } from './helpers.mjs';
 import { keepListsCurrent } from './model-refresh.mjs';
 import { ModelRuns } from './model-runs.mjs';
 import { ModelTries } from './model-try.mjs';
+import { PROBE_GRACE_MS } from './remote/host/probe-stop.mjs';
 import { hostModels } from './remote/hosts-models.mjs';
 
 /** How long a list is used before the harness is asked again. */
 const FRESH_MS = 60_000;
+/** How long close waits for a listing to end: past the grace its CLI has before SIGKILL. */
+const CLOSE_MS = PROBE_GRACE_MS + 1000;
 
 /** @typedef {import('./remote/hosts-models.mjs').NotListed} NotListed */
 /** Each reason a host gives no list (hosts-models.mjs); any other failure is not-listed. */
@@ -47,8 +50,8 @@ export class ModelLists {
     this.listedAt = new WeakMap();
     /** @type {WeakMap<object, Promise<string[]>>} the listing under way for each adapter */
     this.asking = new WeakMap();
-    /** @type {Set<AbortController>} what stops each listing under way here */
-    this.stops = new Set();
+    /** @type {Map<AbortController, Promise<string[]>>} each listing under way here, by what stops it */
+    this.stops = new Map();
     /** Whether Postbox has closed, after which nothing is listed here or kept (close). */
     this.closed = false;
   }
@@ -57,14 +60,21 @@ export class ModelLists {
    * Postbox is closing: a listing under way here stops its CLI, which would outlive Postbox, and none starts after. A
    * list a host gives from now on still answers its ask, but isn’t kept, since the data folder may be gone by then
    * (#1530: a test’s teardown removed it, and the late write logged an error in the next test). Resolves once the
-   * tries under way have stopped (server/model-try.mjs).
+   * listings and tries under way have stopped (server/model-try.mjs), or CLOSE_MS has passed for a listing.
    */
   async close() {
     this.closed = true;
-    for (const stop of this.stops) stop.abort();
-    const stopped = this.tries?.close();
+    const listings = [...this.stops.values()];
+    for (const stop of this.stops.keys()) stop.abort();
+    const tried = this.tries?.close();
     this.runs.close();
-    return stopped;
+    /** @type {NodeJS.Timeout | undefined} */
+    let timer;
+    const late = new Promise((r) => {
+      timer = setTimeout(r, CLOSE_MS);
+    });
+    await Promise.all([tried, Promise.race([Promise.all(listings), late])]);
+    clearTimeout(timer);
   }
 
   /**
@@ -157,7 +167,6 @@ export class ModelLists {
     let asking = this.asking.get(adapter);
     if (!asking) {
       const stop = new AbortController();
-      this.stops.add(stop);
       asking = Promise.resolve()
         .then(() => (this.closed ? [] : adapter.listModels(undefined, stop.signal)))
         // A harness that throws instead of answering couldn’t list, as one that answers nothing: the field says so.
@@ -171,6 +180,7 @@ export class ModelLists {
           this.asking.delete(adapter);
         });
       this.asking.set(adapter, asking);
+      this.stops.set(stop, asking);
     }
     const models = await asking;
     return models.length ? { models, fresh: true } : { models: last(), fresh: false };
