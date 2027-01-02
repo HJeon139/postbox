@@ -107,7 +107,8 @@ export function updatePersonaGuarded(rt, id, body) {
     },
     confirmStop === true,
   );
-  const saved = rt.updatePersona(id, patch);
+  // As it was asked: checked twice, a tier would be stored as the model it means, as if someone had named that.
+  const saved = rt.updatePersona(id, asked);
   after();
   return saved;
 }

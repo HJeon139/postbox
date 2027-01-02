@@ -8,6 +8,7 @@ import { runsOn } from '../server/child-harness.mjs';
 import { liveHooks } from '../server/live-process.mjs';
 import { endLiveProcess } from '../server/live-stop.mjs';
 import { ModelRuns } from '../server/model-runs.mjs';
+import { updatePersonaGuarded } from '../server/narrow-save.mjs';
 import { toBoilerplate } from '../server/seed.mjs';
 import { adapterContext } from '../server/turn-context.mjs';
 import { reportCallbacks } from '../server/turn-reports.mjs';
@@ -205,6 +206,17 @@ test('a temporary agent starts on its parent’s tier, or its exact model, and s
   assert.equal(tierOf(child), 'high');
   r.rt.personas.unmarkChild(child.id);
   assert.equal(tierOf(r.store.pending.persona(child.id)), 'high', 'kept as it becomes a room agent');
+});
+
+test('an agent’s form saves a tier, and changing another setting or its harness keeps it', () => {
+  const r = room();
+  const { p } = r.agent({ handle: 'gpt', model: 'gpt-7' });
+  const saved = (/** @type {any} */ body) => tierOf(updatePersonaGuarded(r.rt, p.id, body));
+  assert.equal(saved({ model: 'high' }), 'high');
+  assert.equal(saved({ description: 'Writes.' }), 'high');
+  assert.equal(saved({ backend: 'claude-code' }), 'high');
+  assert.equal(r.store.pending.persona(p.id).model, 'opus');
+  assert.equal(saved({ model: 'opus' }), null, 'a name the person typed');
 });
 
 test('a boilerplate saved from an agent on a tier starts a new agent on the tier', () => {
