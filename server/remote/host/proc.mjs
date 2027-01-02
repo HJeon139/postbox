@@ -172,29 +172,35 @@ export function lockOwnerLive(owner, { sameProcess: same = sameProcess, kill = p
 
 /**
  * Every process this host lets us see: /proc/<pid>/stat on Linux, `ps -A -o pid=,ppid=,pgid=,lstart=` on macOS (start
- * times in the same units startTime gives there). Null if the list can’t be read.
- * @param {ProcOpts & { readdir?: (path: string) => string[] }} [opts] @returns {ProcEntry[] | null}
+ * times in the same units startTime gives there). Null if the list can’t be read, or lacks `self`, the process reading
+ * it: that list isn’t this host’s, such as an empty filesystem over /proc, and would read every job as ended (#1606).
+ * @param {ProcOpts & { readdir?: (path: string) => string[], self?: number }} [opts] @returns {ProcEntry[] | null}
  */
-export function listProcesses({ readFile = readFileSync, readdir = readdirSync, run = runProgram, platform = process.platform } = {}) {
+export function listProcesses({ readFile = readFileSync, readdir = readdirSync, run = runProgram, platform = process.platform, self = process.pid } = {}) {
   try {
-    if (platform === 'darwin') return parsePs(run('/bin/ps', ['-A', '-o', 'pid=,ppid=,pgid=,lstart=']));
-    /** @type {ProcEntry[]} */
-    const out = [];
-    for (const name of readdir('/proc')) {
-      if (!/^\d{1,10}$/.test(name)) continue;
-      let text;
-      try {
-        text = readFile(`/proc/${name}/stat`, 'utf8');
-      } catch {
-        continue; // it exited between the listing and the read
-      }
-      const e = parseStat(text);
-      if (e && String(e.pid) === name) out.push(e);
-    }
-    return out;
+    const out = platform === 'darwin' ? parsePs(run('/bin/ps', ['-A', '-o', 'pid=,ppid=,pgid=,lstart='])) : readProc(readdir, readFile);
+    return out.some((p) => p.pid === self) ? out : null;
   } catch {
     return null;
   }
+}
+
+/** The processes /proc lists. @param {(path: string) => string[]} readdir @param {(path: string, enc: 'utf8') => string} readFile @returns {ProcEntry[]} */
+function readProc(readdir, readFile) {
+  /** @type {ProcEntry[]} */
+  const out = [];
+  for (const name of readdir('/proc')) {
+    if (!/^\d{1,10}$/.test(name)) continue;
+    let text;
+    try {
+      text = readFile(`/proc/${name}/stat`, 'utf8');
+    } catch {
+      continue; // it exited between the listing and the read
+    }
+    const e = parseStat(text);
+    if (e && String(e.pid) === name) out.push(e);
+  }
+  return out;
 }
 
 /** `ps -A -o pid=,ppid=,pgid=,lstart=` output, with lstart (“Fri Oct 23 19:36:46 2026”, UTC) in seconds. @param {string} text */
