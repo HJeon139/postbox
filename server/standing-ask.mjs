@@ -70,7 +70,8 @@ export function askedFor(rt, turn) {
   const list = said
     .reverse()
     .flat()
-    .filter((/** @type {any} */ it) => !given.has(it.id));
+    // Nor one the person removed for this agent before it was read (#1404).
+    .filter((/** @type {any} */ it) => !given.has(it.id) && !it.removedFor?.includes(turn.sessionId));
   const here = list.length ? rt.sessions.in(rt.threads.lineage(turn.threadId).at(-1)) : [];
   return {
     said: list.map((/** @type {any} */ it) => ({ id: it.id, text: String(it.text), to: it.to ?? [], answered: answered(rt, here, it) })),

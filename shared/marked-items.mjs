@@ -44,7 +44,10 @@ const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
   cards: { test: waits, keys: ['status', 'answered', 'block', 'question', 'dismissed', 'asks', 'asksSeen', ...REVIEW_KEYS] },
   // The person’s own messages, for server/standing-ask.mjs.
-  said: { test: (/** @type {any} */ it) => it?.kind === 'user' && Boolean(it.text?.trim()) && !it.text.startsWith('/'), keys: ['text'] },
+  said: {
+    test: (/** @type {any} */ it) => it?.kind === 'user' && !it.removed && Boolean(it.text?.trim()) && !it.text.startsWith('/'),
+    keys: ['text', 'removed'],
+  },
   // The person’s own words (messages not taken back, and answers that aren’t the stand-in’s), for the stand-in (#2911).
   persons: { test: isPersons, keys: ['removed', 'standIn'] },
   // A turn’s end marks these stalled (stallSteps).
