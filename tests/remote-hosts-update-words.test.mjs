@@ -3,12 +3,12 @@
 // try or start_agent, which agents read. ssh is never run: tests/remote-hosts-update-fixtures.mjs’s fake answers.
 
 import assert from 'node:assert/strict';
-import { chmodSync } from 'node:fs';
+import { chmodSync, writeFileSync } from 'node:fs';
 import fsp from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
-import { tokenFile } from '../server/remote/install-token.mjs';
+import { INSTANCE_FILE, tokenFile } from '../server/remote/install-token.mjs';
 import { SshFailure } from '../server/remote/ssh-failures.mjs';
 import { startFailure } from '../server/remote/start-failure.mjs';
 import { installs, rig } from './remote-hosts-update-fixtures.mjs';
@@ -72,6 +72,18 @@ test('#732: a host whose token this computer can’t read gives the caller Postb
   const r = rig({ attach: 'daemon' });
   const file = tokenFile(r.dataDir, 'h1');
   chmodSync(file, 0o000);
+  t.after(() => chmodSync(file, 0o600));
+  try {
+    inPostboxWordsOnly(r, await r.mgr.ensureWelcome('h1').catch((f) => f));
+  } finally {
+    r.done();
+  }
+});
+
+test('#732: a link whose instance file this computer can’t read gives the caller Postbox’s words, with no path of this computer', { skip: ROOT }, async (t) => {
+  const r = rig({ attach: 'daemon' });
+  const file = join(r.dataDir, INSTANCE_FILE);
+  writeFileSync(file, `${'c'.repeat(32)}\n`, { mode: 0o000 });
   t.after(() => chmodSync(file, 0o600));
   try {
     inPostboxWordsOnly(r, await r.mgr.ensureWelcome('h1').catch((f) => f));
