@@ -36,6 +36,8 @@ export function commandLeftovers(ctx, { list }) {
     const names = (await readdir(dir).catch(() => [])).filter((n) => !seen.has(n));
     if (!names.length) return;
     const procs = await list();
+    // Empty when ps failed, as a real list never is: they wait for a later look, not read as commands that left nothing (#1606).
+    if (!procs.length) return;
     for (const name of names) {
       const pgid = Number(await readFile(join(dir, name), 'utf8').catch(() => ''));
       if (!Number.isInteger(pgid) || pgid < 2) continue; // not written whole yet
