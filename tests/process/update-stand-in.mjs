@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tempDir } from '../temp-dirs.mjs';
 
@@ -75,9 +75,14 @@ process.exit(await runStarter({ ...o, after }));
 /** Writes a stand-in build. @param {string} folder @param {string} version @param {{ log: string, does?: string, next?: string, nested?: string, leaves?: boolean }} o  leaves: the store’s files alone */
 function writeBuild(folder, version, o) {
   mkdirSync(join(folder, 'bin'), { recursive: true });
-  writeFileSync(join(folder, 'package.json'), JSON.stringify({ version, type: 'module' }));
-  writeFileSync(join(folder, 'does.json'), JSON.stringify(o));
-  writeFileSync(join(folder, 'bin', 'postbox.mjs'), BUILD);
+  // Each in one step: a test changes a build that the starter may be starting right then.
+  const put = (/** @type {string} */ name, /** @type {string} */ text) => {
+    writeFileSync(join(folder, `${name}.new`), text);
+    renameSync(join(folder, `${name}.new`), join(folder, name));
+  };
+  put('package.json', JSON.stringify({ version, type: 'module' }));
+  put('does.json', JSON.stringify(o));
+  put(join('bin', 'postbox.mjs'), BUILD);
   return folder;
 }
 
