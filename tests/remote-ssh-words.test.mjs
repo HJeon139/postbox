@@ -4,12 +4,14 @@
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { closeElsewhere } from '../server/child-move.mjs';
 import { closeAt, folderAt } from '../server/child-places.mjs';
 import { startAgent } from '../server/children.mjs';
 import { askPlace } from '../server/remote/hosts-places.mjs';
 import { classifyExit, SshFailure } from '../server/remote/ssh-failures.mjs';
+import { receiveFile } from '../server/remote/transfers.mjs';
 import { trying } from './model-try-fixture.mjs';
 import { HOST, rig, running, settled } from './remote-turns-helpers.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -187,10 +189,28 @@ test('#732: a temporary agent’s branch that can’t come back from a host, or 
     assert.match(String(untaken.why), /couldn’t come back/);
     assert.ok(untaken.why?.includes(HOST), untaken.why);
     assert.doesNotMatch(String(untaken.why), HERE_PATH);
+    // Its branch’s bundle can’t be read from its own host once the close there has answered.
+    const bundled = { ...closed, bundle: { transfer: 'tf_1', size: 10, sha256: 'b'.repeat(64) } };
+    const unread = await closeElsewhere(ends({ answer: () => bundled, reachable: 1 }), { at: 'h1', place, back, message: 'x' });
+    assert.match(String(unread.why), /couldn’t come back/);
+    assert.ok(unread.why?.includes(HOST), unread.why);
+    assert.doesNotMatch(String(unread.why), HERE_PATH);
     // Its own host can’t be reached to close it: the close throws, and its words are logged.
     const unclosed = await closeElsewhere(ends(), { at: 'h1', place, back, message: 'x' }).catch((e) => e);
     assert.ok(unclosed instanceof Error);
     assert.ok(unclosed.message.includes(HOST), unclosed.message);
     assert.doesNotMatch(unclosed.message, HERE_PATH);
+  }
+});
+
+test('#732: a file from a host that can’t be reached fails in Postbox’s words', async (t) => {
+  daysPass(t);
+  const to = join(tempDir('pb-ssh-words-'), 'in.bundle');
+  for (const failure of FAILURES()) {
+    const e = await receiveFile(hostsFailing(failure), 'h1', { transfer: 'tf_1', size: 10, sha256: 'b'.repeat(64) }, to, { againMs: 1 }).catch((err) => err);
+    assert.ok(e instanceof Error && !(e instanceof SshFailure), 'a plain Error, as before');
+    assert.match(e.message, /^Nothing moved for \d+ min: /);
+    assert.ok(e.message.includes(HOST), e.message);
+    assert.doesNotMatch(e.message, HERE_PATH);
   }
 });
