@@ -1,0 +1,83 @@
+// Which Codex shell is a job’s when another job’s shell also matches its words (server/adapters/job-shells.mjs, #1606):
+// the one that runs its command exactly, or none.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { codexShellsOf } from '../server/adapters/job-shells.mjs';
+import { stopJobUnder, stopTurn } from '../server/adapters/process-group.mjs';
+
+const CLI = 515_100;
+const own = (/** @type {number} */ pid, /** @type {string} */ command) => ({ pid, ppid: CLI, pgid: pid, command, leads: true });
+const FIRST = { id: 'exec-45', command: 'sleep 45; true' };
+const SECOND = { id: 'exec-46', command: 'sleep 46; true' };
+// As ps shows Codex’s shells, the second job’s listed first: each ends in ` true`, the first job’s last words.
+const PS = [
+  { pid: CLI, ppid: 1, pgid: CLI, command: 'codex app-server --listen stdio://', leads: true },
+  own(746, '/bin/zsh -lc sleep 46; true'),
+  own(745, '/bin/zsh -lc sleep 45; true'),
+];
+
+/** A kill that records each signal, and whose CLI group is gone once signaled. */
+function recorder() {
+  const killed = /** @type {any[]} */ ([]);
+  let up = true;
+  const kill = /** @type {any} */ (
+    (/** @type {number} */ pid, /** @type {any} */ sig) => {
+      if (sig === 0 && pid === -CLI && !up) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+      if (sig !== 0) killed.push([pid, sig]);
+      if (pid === -CLI && sig !== 0) up = false;
+      return true;
+    }
+  );
+  return { killed, kill };
+}
+
+test('#1606 a Codex job’s own Stop signals the shell that runs its command, not another job’s listed first', async () => {
+  const { killed, kill } = recorder();
+  assert.equal(await stopJobUnder({ pid: CLI }, FIRST, { kill, list: async () => PS, find: codexShellsOf }), 745);
+  assert.deepEqual(killed, [[-745, 'SIGINT']]);
+});
+
+test('#1606 once a Codex job’s shell is gone, its Stop signals nothing, not another job’s shell that ends in its words', async () => {
+  const { killed, kill } = recorder();
+  const list = async () => PS.filter((p) => p.pid !== 745);
+  assert.equal(await stopJobUnder({ pid: CLI }, FIRST, { kill, list, find: codexShellsOf }), null);
+  assert.deepEqual(killed, []);
+});
+
+test('#1606 of two Codex shells that match a job’s words equally, its Stop takes neither', async () => {
+  const { killed, kill } = recorder();
+  const list = async () => [PS[0], own(700, '/bin/sh ./j.sh'), own(710, '/bin/sh ./j.sh')];
+  assert.equal(await stopJobUnder({ pid: CLI }, { command: './j.sh > a.log 2>&1' }, { kill, list, find: codexShellsOf }), null);
+  assert.deepEqual(killed, []);
+  const two = [
+    { id: 'a', command: './j.sh > a.log 2>&1' },
+    { id: 'b', command: './j.sh > b.log 2>&1' },
+  ];
+  const { found } = codexShellsOf((await list()).slice(1), two);
+  assert.deepEqual(
+    found.map((f) => f.shell),
+    [null, null],
+    'nor does a turn’s Stop that keeps both: each is kept with both groups',
+  );
+  const one = codexShellsOf([own(700, '/bin/sh ./j.sh')], two).found;
+  assert.deepEqual(
+    one.map((f) => f.shell),
+    [null, null],
+    'and one shell that matches both jobs’ words is neither’s',
+  );
+});
+
+test('#1606 a turn’s Stop that keeps both Codex jobs keeps each one’s own group', async () => {
+  const { killed, kill } = recorder();
+  const { kept, gone } = await stopTurn({ pid: CLI }, { keep: [FIRST, SECOND], exited: Promise.resolve(), kill, list: async () => PS, find: codexShellsOf });
+  await gone;
+  assert.deepEqual(
+    kept.map((k) => [k.id, k.pgid]),
+    [
+      ['exec-45', 745],
+      ['exec-46', 746],
+    ],
+  );
+  assert.deepEqual(killed, [[-CLI, 'SIGKILL']]);
+});
