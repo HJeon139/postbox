@@ -6,7 +6,7 @@ import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { picturesFollowLine } from '../shared/remote-protocol-parts.mjs';
 import { answersWithImages, pictureOpener } from './adapters/tool-pictures.mjs';
 
-import { leftLines, picturesAgain, picturesAt, showAgain, UNKEPT } from './adapters/turn-pictures.mjs';
+import { leftLines, notFoundLines, picturesAgain, picturesAt, showAgain, UNKEPT } from './adapters/turn-pictures.mjs';
 import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
 import { carriable, comesAgain, fitWithin, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
@@ -174,6 +174,12 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   const naming = at.live ? picturesAt(it.id, it.revision, due) : `read_message { id: "${it.id}", pictures: ${JSON.stringify(due)} }`;
   const more = at.named && due.length ? naming : again;
   lines.push(...leftLines(left, { per: 'a read', of: '', again: more, opener: openerFor(rt, se) }));
+  lines.push(
+    ...notFoundLines(
+      { itemId: it.id, revision: it.revision, past: Boolean(at.live) },
+      filed.map((name) => ({ name })),
+    ),
+  );
   return note(lines, parts.length ? { images: parts } : {});
 }
 

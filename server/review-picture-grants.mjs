@@ -7,7 +7,7 @@ import { readdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { reviewFolder } from './review-folders.mjs';
-import { typedName } from './review-picture-files.mjs';
+import { typedName } from './review-picture-name.mjs';
 
 /** @typedef {import('./review-picture-files.mjs').Copy} Copy */
 
@@ -136,8 +136,8 @@ export async function tidyTyped(store, threadId, itemId) {
   const names = folder ? await readdir(folder).catch(() => []) : [];
   const item = store.pending.item(threadId, itemId);
   if (!folder || !item || !names.length) return;
-  const shown = new Set((item.files ?? []).filter((/** @type {any} */ f) => f.sha256).map((/** @type {any} */ f) => typedName(f.sha256)));
-  const unshown = names.filter((n) => !shown.has(n.slice(0, 32)));
+  const shown = new Set((item.files ?? []).filter((/** @type {any} */ f) => f.sha256).map((/** @type {any} */ f) => typedName(item, f.sha256)));
+  const unshown = names.filter((n) => !shown.has(n.split('.')[0]));
   // A draft belongs to the same hold as the copy it will become (writtenCopy).
   const busy = (/** @type {string} */ name) => {
     const path = join(folder, name.replace(/\.[a-f0-9]{12}\.tmp$/, ''));

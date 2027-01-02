@@ -6,18 +6,20 @@ import { excerptOf, splitLines } from '../shared/review-diff.mjs';
 import { places } from '../shared/review-follow.mjs';
 import { regionClashes, sameRegion } from '../shared/review-regions.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { howToPlace } from './review-picture-place.mjs';
 
 /**
  * Why a comment doesn’t fit this block: a line it doesn’t have, a quote that isn’t the text there, an app review
  * without an anchor, a region on a review that isn’t of an app, or a thread it doesn’t have.
  * @param {any} b @param {any} c @param {number} i @param {() => string[]} [linesOf]  the draft’s, split once for many comments
+ * @param {number[]} [shown]  the lines that show the picture its anchor names
  */
-export function placeError(b, c, i, linesOf = () => splitLines(b.content)) {
+export function placeError(b, c, i, linesOf = () => splitLines(b.content), shown = []) {
   if (!c || typeof c !== 'object') return [];
   if (c.threadId !== undefined) return (b.threads ?? []).some((t) => t.id === c.threadId) ? [] : [`comments[${i}]: there’s no thread ${c.threadId} on it.`];
   if (b.format === 'app') return c.anchor === undefined ? [`comments[${i}]: an app review’s comment names a part of the app as anchor.`] : [];
   if (c.region !== undefined) return [`comments[${i}]: only a comment on an app marks a region; a ${b.format} review’s comment is on a line.`];
-  if (c.line === undefined) return [`comments[${i}]: a ${b.format} review’s comment is on a line.`];
+  if (c.line === undefined) return [`comments[${i}]: a ${b.format} review’s comment is on a line. ${howToPlace(c, shown)}`];
   const lines = linesOf();
   if (c.line > lines.length || (c.endLine ?? c.line) > lines.length) return [`comments[${i}]: the draft has ${lines.length} lines.`];
   if (c.quote === undefined) return [];

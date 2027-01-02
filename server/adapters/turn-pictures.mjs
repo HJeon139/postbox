@@ -113,6 +113,7 @@ export function picturesNote(message, pathOf) {
             ]
           : []),
         ...leftLines(left, { per: 'a turn', of: ` of ${t.itemId}`, again: again(t, due(left)), opener: pics.opener }),
+        ...notFoundLines(t, [...(pics.as === 'files' ? came : []), ...left.filter((l) => l.path)], pics.readable !== false),
         ...earlier,
         ...beforeLines(t, [...came, ...left, ...(t.earlier ?? [])]),
       ];
@@ -134,6 +135,18 @@ export const showAgain = (names, { own = false } = {}) => {
 
 /** The read that gives these pictures as an earlier revision of a review showed them. @param {string} id @param {number} revision @param {string[]} names */
 export const picturesAt = (id, revision, names) => `read_message { id: "${id}", version: ${revision}, pictures: ${JSON.stringify(names)} }`;
+
+/**
+ * What follows the paths a turn or a read gives, for an agent that types one again to open it (review-pictures.md, “A
+ * path an agent can copy”): none where it gives no path. @param {{ itemId: string, revision: number, past?: boolean }} t
+ * @param {{ name: string }[]} filed  the pictures it gives by path @param {boolean} [readable]  whether a read gives its agent the paths again
+ */
+export function notFoundLines(t, filed, readable = true) {
+  const names = filed.map((p) => p.name);
+  const naming = t.past ? picturesAt(t.itemId, t.revision, names) : `read_message { id: "${t.itemId}", pictures: ${JSON.stringify(names)} }`;
+  const back = readable ? `${naming} gives the paths again` : 'check it against the one above and try again';
+  return names.length ? [`Give each path exactly as it’s written. If one isn’t found, ${back}.`] : [];
+}
 
 /** A sentence with its first letter a capital. @param {string} s */
 const capital = (s) => `${s[0].toUpperCase()}${s.slice(1)}`;
