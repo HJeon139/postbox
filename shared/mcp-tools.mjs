@@ -88,7 +88,8 @@ export const TOOL_DEFS = [
         code: { type: 'string' },
         codePath: { type: 'string', description: 'A file in your folder with the new code, in place of code.' },
         files: { type: 'array', items: FILE_SCHEMA },
-        permissions: APP_PERMISSIONS,
+        // show_app’s words, said once: every request of every agent carries the list (#1319).
+        permissions: { ...APP_PERMISSIONS, description: 'As show_app’s.' },
         summary: { type: 'string' },
       },
       required: ['id'],
