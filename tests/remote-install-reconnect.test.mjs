@@ -18,9 +18,9 @@ import { HOST, rig, settled } from './remote-turns-helpers.mjs';
 /** The label, as the reply’s button says it (shared/install-offer.mjs). */
 const LABEL = 'Install this Postbox and reconnect';
 
-/** The person’s click, as the page sends it: the reply’s install route, with nothing in the body. */
-const click = (/** @type {any} */ rt, /** @type {string} */ threadId, /** @type {string} */ itemId) =>
-  hostsRoute(rt, `/api/threads/${threadId}/items/${itemId}/install`, 'POST', {});
+/** The person’s click, as the page sends it: the reply’s install route, with nothing in the body unless `body` says. */
+const click = (/** @type {any} */ rt, /** @type {string} */ threadId, /** @type {string} */ itemId, body = {}) =>
+  hostsRoute(rt, `/api/threads/${threadId}/items/${itemId}/install`, 'POST', body);
 
 /** The thread’s failed replies. @param {any} p */
 const failedIn = (p) => p.store.items(p.threadId).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed');
@@ -191,6 +191,42 @@ test('#732: a Retry that got there first still answers the install as done, and 
       return true;
     });
     assert.equal(p.host.runs.length, 1, 'one install');
+  } finally {
+    await p.done();
+  }
+});
+
+test('#732: a click that names another host installs on the host the reply recorded, never the one it names', async () => {
+  const { p, it } = await failedTurn();
+  try {
+    const other = p.rt.addHost({ name: 'other.example.com' });
+    const installHost = p.rt.installHost.bind(p.rt);
+    /** @type {string[]} */
+    const on = [];
+    p.rt.installHost = (/** @type {string} */ id) => {
+      on.push(id);
+      return installHost(id);
+    };
+    const r = await click(p.rt, p.threadId, it.id, { hostId: other.id });
+    assert.equal(r?.status, 200);
+    assert.deepEqual(on, [p.hostId], 'installed on the reply’s host alone');
+    assert.equal(p.store.item(p.threadId, it.id).remote.hostId, p.hostId, 'the host the reply recorded');
+  } finally {
+    await p.done();
+  }
+});
+
+test('#732: an item that isn’t an agent’s reply has nothing to install, whatever it records', async () => {
+  const p = postbox();
+  try {
+    const { id } = p.rt.threads.addItem(p.threadId, {
+      kind: 'user',
+      text: 'count the lines',
+      status: 'failed',
+      remote: { hostId: p.hostId, failure: 'not-installed' },
+    });
+    await assert.rejects(click(p.rt, p.threadId, id), (/** @type {any} */ e) => e.status === 409 && /nothing to install/.test(e.message));
+    assert.equal(p.host.runs.length, 0, 'nothing installed');
   } finally {
     await p.done();
   }
