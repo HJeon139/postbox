@@ -6,14 +6,15 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { modelFor } from '../harness-model.mjs';
 import { guardHere } from '../uat/github-guard.mjs';
 import { talk } from './talk.mjs';
 
-/** The harnesses the checks run on, each with its low tier model and where its raw stream is recorded. */
+/** The harnesses the checks run on, each on its low tier (../harness-model.mjs), and where its raw stream is recorded. */
 export const HARNESSES = Object.freeze({
-  'claude-code': { name: 'Claude Code', model: 'claude-haiku-5-5', record: 'POSTBOX_CLAUDE_RECORD' },
-  codex: { name: 'Codex', model: 'gpt-6-luna', record: 'POSTBOX_CODEX_RECORD' },
-  'antigravity-cli': { name: 'Antigravity', model: 'gemini-4-hydrogen-medium', record: 'POSTBOX_AGY_RECORD' },
+  'claude-code': { name: 'Claude Code', model: 'low', record: 'POSTBOX_CLAUDE_RECORD' },
+  codex: { name: 'Codex', model: 'low', record: 'POSTBOX_CODEX_RECORD' },
+  'antigravity-cli': { name: 'Antigravity', model: 'low', record: 'POSTBOX_AGY_RECORD' },
 });
 
 const pause = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
@@ -124,7 +125,7 @@ class Room {
 export async function openRoom({ harness, model, port, dir, info }) {
   const backend = info ?? HARNESSES[harness];
   if (!backend) throw new Error(`No harness information for ${harness}.`);
-  const modelName = model ?? backend.model;
+  const modelName = await modelFor(harness, model ?? backend.model);
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'postbox-harness-')));
   const streams = join(dir, 'streams', harness);
   mkdirSync(streams, { recursive: true });

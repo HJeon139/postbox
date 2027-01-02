@@ -85,7 +85,10 @@ export const SCHEMA = {
           type: 'string',
           description: 'agent_panel: the backend to pick, as the sheet names it (Claude Code, Codex, Kiro CLI, Antigravity CLI).',
         },
-        model: { type: 'string', description: 'agent_panel: the model to type into the Model field, such as claude-sonnet-5-5.' },
+        model: {
+          type: 'string',
+          description: 'agent_panel: the model to type into the Model field: high, medium or low for the newest of that tier, or a model’s id.',
+        },
         add: { type: 'string', description: 'members: the handle of the agent to add to the open conversation.' },
         remove: { type: 'string', description: 'members: the handle of the agent to remove from the open conversation.' },
         effort: { type: 'string', description: 'agent_panel: the effort to pick: low, medium, high, xhigh or max.' },

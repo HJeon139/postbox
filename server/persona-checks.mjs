@@ -33,7 +33,7 @@ export function checkEffort(effort) {
  */
 export function checkModel(model) {
   if (String(model).startsWith('-'))
-    throw httpError(422, 'A model can’t start with -, since its harness would read it as an option. Type the model’s ID, such as claude-opus-5-5.');
+    throw httpError(422, 'A model can’t start with -, since its harness would read it as an option. Type the model’s ID as its harness lists it.');
 }
 /** A persona’s optional Codex context-window override (#2118): null for Codex’s default, else an integer in range. */
 export function checkContextWindow(contextWindow, { backend }) {

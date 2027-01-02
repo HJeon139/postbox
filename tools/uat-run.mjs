@@ -10,6 +10,7 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { launch, sleep } from './browser.mjs';
+import { modelFor } from './harness-model.mjs';
 import { parseMaxCost, runBudget } from './uat/budget.mjs';
 import { lastCheckPass, MID_TURN, runChecks } from './uat/checks.mjs';
 import { dollarFolders, streamResults } from './uat/cost.mjs';
@@ -76,11 +77,12 @@ const { values: opt } = parseArgs({
     // The most agent turns, and minutes, a run takes on any harness (tools/uat/run-bound.mjs): 150 and 45 by default.
     'max-turns': { type: 'string' },
     'max-minutes': { type: 'string' },
-    'tester-model': { type: 'string', default: 'claude-sonnet-5-5' },
+    // A tier (low, medium or high) is the newest model Claude Code lists of it as the run starts (tools/harness-model.mjs).
+    'tester-model': { type: 'string', default: 'medium' },
     // The agents’ model and effort. A pass checks that Postbox works, and a fast model shows that as well as the
     // default one does. Scenarios that measure what agents choose say `- models: persona`, and `persona` here keeps
     // personas.json’s settings for every scenario.
-    'agent-model': { type: 'string', default: 'claude-haiku-5-5' },
+    'agent-model': { type: 'string', default: 'low' },
     'agent-effort': { type: 'string', default: 'low' },
     'force-agent-model': { type: 'boolean', default: false },
     recheck: { type: 'string' },
@@ -105,7 +107,12 @@ const { values: opt } = parseArgs({
 });
 
 // What verifying and filing need from here (tools/uat/review.mjs).
-const REVIEW = { root: ROOT, testerModel: opt['tester-model'] };
+const reviewWith = () => ({ root: ROOT, testerModel: opt['tester-model'] });
+
+/** Puts a model in each option that names a tier, once, so a run keeps one model and its record names it. */
+async function settleModels() {
+  for (const name of ['tester-model', 'agent-model']) opt[name] = await modelFor('claude-code', String(opt[name]));
+}
 
 // ── Run ────────────────────────────────────────────────────────────────────────────────────
 
@@ -283,7 +290,7 @@ async function main({ name, hosts, placement, scenario, phases, gate, stamp, dir
       const all = [...findings.values()];
       presetFindings(all, { root: ROOT, commit: gitInfo(ROOT).commit });
       const verify = opt.verify !== 'no';
-      const review = { ...REVIEW, dir, scenario, findings: all, timeline, log, verify, file: opt.file !== 'no' };
+      const review = { ...reviewWith(), dir, scenario, findings: all, timeline, log, verify, file: opt.file !== 'no' };
       const shoot = (label, file) => d.shotItem(keys.get(label), file);
       await endRun({
         refresh: () => Object.assign(facts, readSpend(paths)),
@@ -519,6 +526,11 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   // run does: it’s said, and exits 1.
   /** @type {ReturnType<typeof planRun> | null} */
   let plan = null;
-  const run = opt.recheck ? recheck(opt.recheck, { root: ROOT, opt, review: REVIEW }) : Promise.resolve().then(() => main((plan = planRun())));
+  const start = async () => {
+    if (!opt.recheck) plan = planRun();
+    await settleModels();
+    return plan ? main(plan) : recheck(String(opt.recheck), { root: ROOT, opt, review: reviewWith() });
+  };
+  const run = start();
   exitWhenSettled(run, () => plan?.dir ?? null);
 }

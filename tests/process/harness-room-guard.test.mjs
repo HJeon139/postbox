@@ -11,7 +11,7 @@ test('#2748 a harness check’s room opens with the guard on its process', async
   process.env.POSTBOX_BACKENDS = 'mock';
   process.env.MADE_UP_2748_TOKEN = 'made-up';
   process.env.SSH_AUTH_SOCK = '/nonexistent/made-up-2748-agent.sock';
-  const room = await openRoom({ harness: 'claude-code', port: await freeHighPort(), dir: tempDir('postbox-harness-guard-') });
+  const room = await openRoom({ harness: 'claude-code', model: 'haiku', port: await freeHighPort(), dir: tempDir('postbox-harness-guard-') });
   try {
     assert.ok(!('MADE_UP_2748_TOKEN' in process.env));
     assert.equal(process.env.SSH_AUTH_SOCK, '');

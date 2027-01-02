@@ -42,7 +42,7 @@ export function createSyntheticState(itemsCount = 1000) {
   return {
     version: 1,
     seq: itemsCount,
-    settings: { model: 'claude-haiku-5-5' },
+    settings: { model: 'haiku' },
     projects: { pr_bench: { id: 'pr_bench', name: 'Benchmark', folder: '/tmp/bench' } },
     personas: { researcher: { id: 'pe_researcher', handle: 'researcher', backend: 'claude-code' } },
     threads: { th_bench: { id: 'th_bench', projectId: 'pr_bench', title: 'Benchmark Room' } },
