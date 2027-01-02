@@ -130,7 +130,7 @@ GitHub signs with a key that exists for minutes, and the certificate for that ke
 | A harmful version of an action the signing job uses | **No.** Each is pinned to a commit |
 | GitHub or Sigstore itself is broken into | **No** |
 
-**What it leaves out** of what `gh attestation verify` does: it doesn’t check that the certificate is in Sigstore’s certificate log, or the log entry’s place in its tree. Both would catch Sigstore’s own authority or log misbehaving, and would take a good deal more code.
+**What it leaves out** of what `gh attestation verify` does: it doesn’t check that the certificate is in Sigstore’s certificate log, or the log entry’s place in its tree. Both would catch Sigstore’s own authority or log misbehaving, and would take a good deal more code. Sigstore’s [bundle format](https://github.com/sigstore/protobuf-specs/blob/main/protos/sigstore_bundle.proto) expects the second one, so leaving it out is our choice and not the format’s. It also trusts the authority’s intermediate certificate directly, with no chain up to Sigstore’s root, and doesn’t check that the run’s certificate is marked for signing code: only that authority can issue under it, and the fields above say which run it’s for.
 
 **When Sigstore changes its keys.** The authority’s certificate runs to October 2031. Sigstore has a [newer log](https://blog.sigstore.dev/rekor-v2-ga/) in another format, and the release workflow’s pinned action decides which one is used. So Postbox learns a new key or format in one release, and the workflow moves to it in a later one. Someone further behind than that sees “Check failed” beside the version (“Looking for a release”), and updates by hand once.
 
