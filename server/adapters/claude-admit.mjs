@@ -51,6 +51,7 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
     headroom: ctx.headroom,
     running: ctx.running,
     places: ctx.places,
+    browser: ctx.browser,
     picks: ctx.picks,
     project: ctx.project,
     brief: session?.brief,

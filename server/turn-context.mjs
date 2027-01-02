@@ -16,6 +16,7 @@ import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
 import { wakeForLostWork, wakeForUncommittedWork } from './live-wakes.mjs';
+import { localBrowser } from './local-browser.mjs';
 import { editedSince, openedPicture } from './opened-pictures.mjs';
 import { blankWaits, callMade, placeStep, replySegment, startsReply, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
@@ -96,6 +97,8 @@ function whatTheTurnIs(rt, se0, turn) {
     /** The places free for temporary agents on each computer (#2650), counted as the turn starts, for one that can start them. */
     places: startsAgents(persona) ? placesText(freePlaces(rt, persona)) : '',
     picks: !persona.child && picksFor(rt, persona),
+    /** A browser here that takes a page’s picture, for an agent on this computer (local-browser.mjs). */
+    browser: turn.remote ? '' : localBrowser(),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch, turn),
