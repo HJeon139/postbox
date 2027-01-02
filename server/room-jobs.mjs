@@ -12,7 +12,7 @@ const roomSessions = (rt, threadId) => rt.sessions.in(rt.threads.lineage(threadI
 // A process that leaves its command’s group is in no record (background-processes.md, “Whose process is this?”), so an
 // agent reading an empty list would tell the person nothing runs: every answer says what it can’t see.
 const UNLISTED =
-  'This lists only the jobs Postbox recorded. A process that detached from the command that started it isn’t among them, so an empty list doesn’t mean nothing runs: look for one by its command’s name in `ps -eo pid,pgid,ppid,command`.';
+  'This lists only the jobs Postbox recorded. A process that detached from the command that started it isn’t among them, so an empty list doesn’t mean nothing runs: look for one by its command’s name, with `ps -eo pid,pgid,ppid,command | grep <name>`.';
 
 /**
  * read_jobs: each job of the room’s agents, whose it is, the command and turn that started it, since when, where, and

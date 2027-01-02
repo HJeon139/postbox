@@ -79,7 +79,7 @@ test('read_jobs lists every job the conversation’s agents left running, who st
 test('read_jobs says a process that detached from its command isn’t listed, and how to look for one, whatever it lists', async () => {
   const r = room();
   const said = async () => JSON.stringify((await r.tools(r.alpha).read_jobs({})).results);
-  const detached = /detached from the command.*isn’t among them.*doesn’t mean nothing runs.*`ps -eo pid,pgid,ppid,command`/;
+  const detached = /detached from the command.*isn’t among them.*doesn’t mean nothing runs.*`ps -eo pid,pgid,ppid,command \| grep <name>`/;
   assert.match(await said(), detached, 'an empty list');
   arrange.setSession(r.rt, r.alpha.id, { jobs: [job(r.alpha, 'a1')] });
   assert.match(await said(), detached, 'a detached process can run beside a listed job');
