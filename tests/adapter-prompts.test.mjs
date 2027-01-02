@@ -249,7 +249,12 @@ test('#2650 Codex, Kiro and Antigravity each give the free places in the turn th
 });
 
 /** The guide’s rule that a claim carries its evidence (#2978), as each backend is given it. */
-const EVIDENCE = [/Link the words of a claim a decision rests on to what shows it/, /Repeating isn’t evidence/, /Check a blocker again before you repeat it\./];
+const EVIDENCE = [
+  /Link the words of a claim a decision rests on to what shows it, if it has an https address/,
+  /else write its file and line, command or message ID beside them/,
+  /Repeating isn’t evidence/,
+  /Check a blocker again before you repeat it\./,
+];
 
 test('#2978 Codex, Kiro and Antigravity each give the rule that a claim carries its evidence in the guide they pass', async () => {
   /** @type {any[]} */

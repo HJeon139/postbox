@@ -203,7 +203,8 @@ test('a host turn its daemon refuses to start records no prompt', async () => {
 
 test('#2978 Claude Code gives the rule that a claim carries its evidence, on this computer and in a host turn', async () => {
   const evidence = [
-    /Link the words of a claim a decision rests on to what shows it/,
+    /Link the words of a claim a decision rests on to what shows it, if it has an https address/,
+    /else write its file and line, command or message ID beside them/,
     /Repeating isn’t evidence/,
     /Check a blocker again before you repeat it\./,
   ];
