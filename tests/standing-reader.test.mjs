@@ -167,3 +167,42 @@ test('a long message is read in parts that end where a sentence does, nothing cu
   assert.deepEqual(keptOf(items), { it_long: { as: 'request', sentence: last } });
   assert.equal(thread.standingCursor.upTo, text.length);
 });
+
+test('a room drop is ignored while the kept set is within its places', async () => {
+  const items = /** @type {any[]} */ ([]);
+  add(
+    items,
+    [0, 1, 2, 3, 4].map((i) => ({ ...said(`it_k${i}`, `Item ${i} says this.`), kept: { as: 'request', sentence: `Item ${i} says this.` } })),
+  );
+  add(items, [said('it_new', 'How is it going?')]);
+  const { rt } = room(items, [{ drop: [{ id: 'it_k2', why: 'room' }] }]);
+  await readStanding(rt, 'th');
+  assert.deepEqual(Object.keys(keptOf(items)), ['it_k0', 'it_k1', 'it_k2', 'it_k3', 'it_k4'], '5 kept of 12 places: nothing needs the room');
+});
+
+test('an answer that comes after the store changed epoch is not applied, and the cursor stays', async () => {
+  const items = /** @type {any[]} */ ([]);
+  add(items, [said('it_ask', ASK)]);
+  const { rt, thread } = room(items, []);
+  rt.standing = async () => {
+    rt.store.epoch += 1; // a reload during the call
+    return { text: JSON.stringify({ keep: [{ id: 'it_ask', as: 'request', sentence: ASK }] }), costUsd: 0.002 };
+  };
+  assert.deepEqual(await readStanding(rt, 'th'), { read: 0, more: false, failed: true });
+  assert.deepEqual(keptOf(items), {}, 'nothing kept');
+  assert.equal(thread.standingCursor, undefined, 'the cursor didn’t move');
+});
+
+test('a thread with no cursor is read from the first of the person’s newest 20 items, not its whole history', async () => {
+  const items = /** @type {any[]} */ ([]);
+  add(
+    items,
+    Array.from({ length: 50 }, (_, i) => said(`it_${i}`, `Note ${i}: keep going.`)),
+  );
+  const { rt } = room(items, [{ keep: [] }]);
+  assert.deepEqual(await readStanding(rt, 'th'), { read: 20, more: false });
+  assert.deepEqual(
+    readIn(rt.prompts[0]),
+    Array.from({ length: 20 }, (_, i) => `it_${30 + i}`),
+  );
+});

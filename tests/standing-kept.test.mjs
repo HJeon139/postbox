@@ -85,3 +85,16 @@ test('with more than 12 kept, rules and rejections stay while a request is left 
   assert.ok(ids.includes('it_r0') && ids.includes('it_r1'));
   assert.ok(!ids.includes('it_q0') && !ids.includes('it_q1'), 'the two oldest requests make way');
 });
+
+test('in a topic thread with more than 4 of its own kept, a turn carries 4 of them, its oldest requests making way, and 8 of the conversation’s', () => {
+  const conv = Array.from({ length: 12 }, (_, i) => said(`it_c${i}`, i % 3 ? 'request' : 'rule'));
+  const kinds = ['request', 'rule', 'request', 'request', 'rejection', 'request'];
+  const topic = kinds.map((as, i) => said(`it_t${i}`, as));
+  const ids = keptIds(askedText(askedFor(room(conv, topic), turn('tp'))));
+  assert.deepEqual(
+    ids.filter((id) => id.startsWith('it_t')),
+    ['it_t1', 'it_t3', 'it_t4', 'it_t5'],
+    'the thread’s own 4: its two oldest requests make way',
+  );
+  assert.equal(ids.filter((id) => id.startsWith('it_c')).length, 8, 'and 8 of the conversation’s');
+});
