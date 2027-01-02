@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.98.1 (2027-01-02)
+
+### Fixes
+
+- **checks:** bound the line mapping on huge sources, and drop the lint's 9,999 cap
+- **checks:** map a long diagram's lines in one pass, and name lines past 9,999
+- **blocks:** refuse an invalid block before its diagrams are parsed
+- **checks:** say a diagram went unchecked, not late, when its parser died
+- **checks:** give the semicolon hint as a maybe, and only with text after it
+- **blocks:** say what a broken diagram shows in each field it's refused for
+- **children:** cap how long a temporary agent's close waits for its diagrams
+- **checks:** name the source line mermaid means, past front matter and comments
+- **children:** tell a starter of a broken diagram in its agent's last reply
+- **blocks:** refuse a card whose diagram Mermaid can't parse
+
 ## 5.98.0 (2027-01-02)
 
 ### Features
