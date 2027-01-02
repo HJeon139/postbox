@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.92.0 (2027-01-02)
+
+### Features
+
+- **guide:** name a browser an agent can look at its page with
+- **rooms:** show the pictures an agent opened under its reply
+- **backends:** send a tool's pictures to Codex and Antigravity
+
+### Fixes
+
+- **hosts:** leave a review's pictures the room opened ones would take
+- **rooms:** keep an agent's screenshots whose names it built, and past its tests
+- **rooms:** show only the pictures an agent made and knows are shown
+- **rooms:** give the person's pictures before the ones agents opened
+
 ## 5.91.1 (2027-01-02)
 
 ### Fixes
