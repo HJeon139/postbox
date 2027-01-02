@@ -11,6 +11,7 @@ import { closeAt, folderAt } from '../server/child-places.mjs';
 import { startAgent } from '../server/children.mjs';
 import { askPlace } from '../server/remote/hosts-places.mjs';
 import { classifyExit, SshFailure } from '../server/remote/ssh-failures.mjs';
+import { START_FAILURE_KINDS } from '../server/remote/start-failure.mjs';
 import { receiveFile } from '../server/remote/transfers.mjs';
 import { trying } from './model-try-fixture.mjs';
 import { HOST, rig, running, settled, until } from './remote-turns-helpers.mjs';
@@ -137,11 +138,26 @@ test('#732: a link that gives up mid-turn leaves a reply with none of ssh’s wo
     const reply = r.store.items(r.t.id).find((i) => i.kind === 'agent');
     assert.ok(reply?.error, 'the reply says what happened');
     assert.ok(reply.error.includes(HOST), reply.error);
-    assert.ok(reply.error.split('Settings › Hosts').length <= 2, `it names the place once: ${reply.error}`);
+    assert.equal(reply.error.split('Settings › Hosts').length, 2, `it names the place once: ${reply.error}`);
     noSshWords(JSON.stringify(reply), failure, 'none on the stored reply');
     noSshWords(JSON.stringify(r.store.state), failure, 'nor in the state');
     noSshWords(JSON.stringify(events), failure, 'nor in any event the store’s log keeps');
     assert.equal(`${failure.message}|${failure.next}`, said, 'the link’s own failure, the host’s status, keeps ssh’s words');
+    r.rt.remote.close();
+  }
+});
+
+test('#732: a link that gives up mid-turn names Settings › Hosts once, for every failure kind, where its host is reconnected', async () => {
+  const kinds = [...START_FAILURE_KINDS.map((kind) => ({ kind, changed: false })), { kind: 'host-key', changed: true }];
+  for (const { kind, changed } of kinds) {
+    const r = rig();
+    await running(r);
+    r.link.destination = HOST;
+    r.link.connected = false;
+    r.link.emit('error', new SshFailure(kind, 'ssh said so', 'ssh says to', { code: 255, signal: null, changed }));
+    await settled(r);
+    const reply = r.store.items(r.t.id).find((i) => i.kind === 'agent');
+    assert.equal(reply?.error?.split('Settings › Hosts').length, 2, `${kind}: once, ${reply?.error}`);
     r.rt.remote.close();
   }
 });

@@ -6,9 +6,13 @@ import { SshFailure } from './ssh-failures.mjs';
 
 /**
  * What a caller didn’t do, as a clause after “so” (`so`), and what to do once the host is put right, after “then”
- * (`andThen`), such as `this turn didn’t start` and `press Retry`.
- * @typedef {{ so: string, andThen: string }} After
+ * (`andThen`), such as `this turn didn’t start` and `press Retry`. `where`, for a kind whose sentence names no place
+ * for that, says where it’s done, such as `from its card in Settings › Hosts`.
+ * @typedef {{ so: string, andThen: string, where?: string }} After
  */
+
+/** Where the next step is done, after it, or nothing. @param {string | undefined} where */
+const there = (where) => (where ? ` ${where}` : '');
 
 /**
  * What Postbox says of a host’s failure, by its kind (FAILURE_KINDS, ssh-failures.mjs): what happened, and what to do
@@ -17,9 +21,9 @@ import { SshFailure } from './ssh-failures.mjs';
  * @type {Readonly<Record<string, (name: string, how: string, changed: boolean, after: After) => [string, string]>>}
  */
 const SAID = Object.freeze({
-  'sign-in': (name, _how, _changed, { so, andThen }) => [
+  'sign-in': (name, _how, _changed, { so, andThen, where }) => [
     `Postbox couldn’t sign in to ${name}, so ${so}.`,
-    `Sign in to it once in a terminal with ssh, then ${andThen}.`,
+    `Sign in to it once in a terminal with ssh, then ${andThen}${there(where)}.`,
   ],
   'host-key': (name, _how, changed, { so, andThen }) =>
     changed
@@ -31,9 +35,9 @@ const SAID = Object.freeze({
           `ssh doesn’t know ${name}’s host key yet, and won’t accept a new one without asking, so ${so}.`,
           `Open ${name} in Settings › Hosts to see how to check and accept it, then ${andThen}.`,
         ],
-  unreachable: (name, _how, _changed, { so, andThen }) => [
+  unreachable: (name, _how, _changed, { so, andThen, where }) => [
     `Postbox couldn’t reach ${name}, so ${so}.`,
-    `Check that it’s running and that this computer can reach its network, then ${andThen}.`,
+    `Check that it’s running and that this computer can reach its network, then ${andThen}${there(where)}.`,
   ],
   'not-installed': (name, _how, _changed, { so, andThen }) => [
     `This Postbox’s host program isn’t installed on ${name}, so ${so}.`,
@@ -55,13 +59,13 @@ const SAID = Object.freeze({
     `Another Postbox is using ${name}, so ${so}.`,
     `Take over ${name} from its card in Settings › Hosts, then ${andThen}.`,
   ],
-  'no-node': (name, _how, _changed, { so, andThen }) => [
+  'no-node': (name, _how, _changed, { so, andThen, where }) => [
     `Postbox’s host program needs Node 22 or later on ${name}, and didn’t find it, so ${so}.`,
-    `Install Node 22 or later there, or set its Node path in ${name}’s settings, then ${andThen}.`,
+    `Install Node 22 or later there, or set its Node path in ${name}’s settings, then ${andThen}${there(where)}.`,
   ],
-  settings: (name, _how, _changed, { so, andThen }) => [
+  settings: (name, _how, _changed, { so, andThen, where }) => [
     `Postbox can’t connect to ${name} with its settings, so ${so}.`,
-    `Change them in ${name}’s settings, then ${andThen}.`,
+    `Change them in ${name}’s settings, then ${andThen}${there(where)}.`,
   ],
   ended: (name, _how, _changed, { so, andThen }) => [
     `The Postbox daemon on ${name} closed the connection, so ${so}.`,
