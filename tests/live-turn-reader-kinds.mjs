@@ -53,7 +53,7 @@ export const KINDS = {
   'live-process.mjs': [
     [
       '<top>:rt.turns.has',
-      'processGone:rt.turns.has',
+      'processGone:rt.turns.get',
       'processGone:rt.turns.has',
       'processGone:running.executionOf',
       'recheckWaiting:running.executionOf',

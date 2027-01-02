@@ -61,12 +61,14 @@ const OPENS_PERIOD = 'claude-code';
 /**
  * A turn in a live process settled: it takes the period open before it, whose items its end records with its own
  * (turn.period, ledger.mjs recordPublishes), and a new period opens in its thread while a Claude Code process runs on.
- * A turn whose message the process never took didn’t run there, and leaves the period as it was.
+ * Its thread is noted, where the exit stalls the steps held since (processGone). A turn whose message the process never
+ * took didn’t run there, and leaves the period as it was.
  * @param {any} rt @param {any} turn @param {any} err
  */
 export function settlePeriod(rt, turn, err) {
   const execution = rt.running.executionOf(turn.sessionId);
   if (!execution || !sameToken(execution.token, turn.token) || err?.notTaken) return;
+  (execution.threads ??= new Set()).add(turn.threadId);
   turn.period = execution.period ?? null;
   endPeriod(turn.period);
   const opens = execution.outlived && !execution.retiring && execution.backend === OPENS_PERIOD;

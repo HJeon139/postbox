@@ -14,7 +14,7 @@ import { endPeriod } from './background-period.mjs';
  *   control: { stop?: (keep: any[]) => unknown, stopJob?: (job: any) => unknown, admit?: (session: any, message: any, ctx: any) => any, free?: () => void,
  *     holding?: () => { subagents: number, ids?: string[], looping: boolean, owed?: number, woke?: boolean, working?: boolean },
  *     grant?: (session: any, ...ctxs: any[]) => { now: string[], next: string[][] } }, atLimit?: { jobs: any[], held: any }, before?: any, asker?: any,
- *   period?: any }} Execution
+ *   period?: any, threads?: Set<string> }} Execution
  *   a live process that can outlive its turn: its token; whether a turn has ended in it while it ran on (outlived); what
  *   waits for it to exit (held, as a turn’s pending); its exit (gone, settled by exit()); what reaches it with no turn;
  *   the jobs it ran when the limit ended it (atLimit), whose stop wakes the agent at the exit (live-wakes.mjs); what held it

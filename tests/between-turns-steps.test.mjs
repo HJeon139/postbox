@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { settlePeriod } from '../server/background-period.mjs';
 import { between, call, HELD, progress, STREAM, SUBAGENT } from './between-turns-room.mjs';
 import { until } from './live-process-room.mjs';
 
@@ -56,4 +57,31 @@ test('#2146 a step a background period showed stalls, with the agent told, at th
   assert.equal(ends[1].step, 'stalled', 'it stalls at that turn’s end, not later at the exit');
   assert.deepEqual(ends[1].told, ['steps-left-running'], 'and the agent is told, in that turn’s lint turn');
   assert.equal(step(), 'stalled');
+});
+
+test('#2146 a step a background period showed in another thread than the process’s first turn stalls at the exit', { timeout: 15_000 }, async () => {
+  const r = await between();
+  const root = r.rt.threads.addItem(r.t.id, { kind: 'user', text: 'Elsewhere.' });
+  const topic = r.rt.startTopic(r.t.id, root.id).threadId;
+  // As a later turn written into the process from the topic does: its end settles there, and its period opens there.
+  settlePeriod(r.rt, { id: 'tu_topic', sessionId: r.se.id, threadId: topic, token: r.token }, null);
+  const shown = await call(r.rt, r.se.id, 'show_block', { block: progress('bk_topic') }, r.token);
+  assert.equal(shown.result?.isError, false, shown.result?.content[0].text);
+  const told = /** @type {string[]} */ ([]);
+  const tell = r.rt.sessions.tell.bind(r.rt.sessions);
+  r.rt.sessions.tell = (/** @type {string} */ id, /** @type {string} */ text) => {
+    told.push(text);
+    tell(id, text);
+  };
+  const [child] = r.children;
+  child.stdout.end();
+  child.emit('exit', null, 'SIGKILL');
+  child.emit('close', null, 'SIGKILL');
+  await until(() => !r.rt.running.executionOf(r.se.id), 'the process exited');
+  const item = r.store.items(topic).find((/** @type {any} */ i) => i.block?.id === 'bk_topic');
+  assert.equal(item.block.steps[0].state, 'stalled', 'its running step stalls at the exit');
+  assert.ok(
+    told.some((t) => /^Your background work ended while progress steps were running:\n- Block “Sweep” \(id bk_topic\)/.test(t)),
+    `and the agent is told: ${JSON.stringify(told)}`,
+  );
 });
