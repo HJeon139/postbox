@@ -19,9 +19,10 @@ const LIMIT_MS = 30 * 60_000;
 
 /**
  * What the page shows. major: a new major version; oneWay: it raises the data format, so this version can’t open the
- * conversations again; why: download, verify, unpack, node or start; again: whether it can be tried again.
+ * conversations again; why: changed (this copy), download, verify, unpack, node or start; said: what
+ * the starter said of a start; again: whether it can be tried again.
  * @typedef {{ state: 'offered', version: string, major: boolean, oneWay: boolean } | { state: 'getting' | 'finishing' | 'closing', version: string }
- *   | { state: 'failed', version: string, why: string, again: boolean } | { state: 'unverified' } | null} Shown
+ *   | { state: 'failed', version: string, why: string, said?: string, again: boolean } | { state: 'unverified' } | null} Shown
  */
 
 const parts = (/** @type {string} */ version) => version.split('.').map(Number);
@@ -52,15 +53,15 @@ export class Updates {
 
   /**
    * @param {{ rt: any, root: string, builds: string, version: string, format: number, startNext: (folder: string) => Promise<unknown>,
-   *   bye: () => unknown, failed?: import('./channel.mjs').Failed | null, source?: import('./release-source.mjs').Source,
+   *   bye: (last: () => unknown) => unknown, failed?: import('./channel.mjs').Failed | null, source?: import('./release-source.mjs').Source,
    *   trust?: import('./signed-statement.mjs').Trust, limitMs?: number, everyMs?: number, may?: () => Promise<boolean> }} o
-   *   root, version, format: this build’s; startNext, bye: ask the starter for a build, and close; failed: what didn’t start
+   *   root, version, format: this build’s; startNext: asks the starter for a build; bye: closes, and does one thing last; failed: what didn’t start
    *   before this; may: whether this copy can be updated now; source, trust, limitMs, everyMs: tests pass theirs
    */
   constructor({ source = RELEASES, trust = SIGSTORE, limitMs = LIMIT_MS, failed = null, may = async () => true, ...o }) {
     this.o = { ...o, source, trust, limitMs, may };
     this.failedVersion = failed?.version ?? null;
-    if (failed) this.#shown = { state: 'failed', version: failed.version, why: 'start', again: false };
+    if (failed) this.#shown = { state: 'failed', version: failed.version, why: 'start', said: failed.why, again: false };
   }
 
   get shown() {
@@ -85,6 +86,14 @@ export class Updates {
     next(FIRST_LOOK_MS);
   }
 
+  /** What didn’t start can be tried again once its release is known to be there. @param {Shown} found */
+  #stays(found) {
+    const failed = this.#shown?.state === 'failed' ? this.#shown : null;
+    if (!failed || (found?.state === 'offered' && found.version !== failed.version)) return false;
+    if (this.#offered.has(failed.version)) this.#show({ ...failed, again: true });
+    return true;
+  }
+
   /** Asks GitHub for the newest release. What can’t be reached says nothing, and leaves what is shown. */
   async look() {
     const { source, builds, root, may } = this.o;
@@ -98,8 +107,7 @@ export class Updates {
     }
     const found = this.#judge(text);
     if (this.#going || this.#stopped) return; // a click came first
-    if (this.#shown?.state === 'failed' && !(found?.state === 'offered' && found.version !== this.#shown.version)) return;
-    this.#show(found);
+    if (!this.#stays(found)) this.#show(found);
   }
 
   /** What a statement is worth showing as. @param {Buffer | null} text @returns {Shown} */
@@ -108,8 +116,9 @@ export class Updates {
     const { version, format, trust } = this.o;
     try {
       const release = readRelease(text.toString('utf8'), { trust });
-      if (!newer(release.version, version) || release.version === this.failedVersion) return null;
-      if (!this.#offered.has(release.version)) this.#offered.set(release.version, release);
+      if (!newer(release.version, version)) return null;
+      if (!this.#going) this.#offered.set(release.version, release); // signed again, it’s the last one that’s there
+      if (release.version === this.failedVersion) return null;
       return this.#offer(release, format);
     } catch {
       const claimed = claimedVersion(text.toString('utf8'));
@@ -158,6 +167,7 @@ export class Updates {
     this.#stopped = true;
     clearTimeout(this.#timer);
     this.#going?.abort();
+    if (this.#shown?.state !== 'closing') this.#show(null);
   }
 
   /** Lets go of the update under way, and opens the inboxes if they were held. */
@@ -172,8 +182,9 @@ export class Updates {
 
   /** @param {import('./release.mjs').Release} release @param {AbortController} going */
   async #run(release, going) {
-    const { rt, limitMs, everyMs, startNext, bye } = this.o;
+    const { rt, limitMs, everyMs, startNext, bye, may } = this.o;
     try {
+      if (!(await may())) throw Object.assign(new Error('This copy of Postbox was changed since.'), { step: 'changed' });
       const folder = await this.#get(release, going.signal);
       if (going.signal.aborted) return;
       this.#show({ state: 'finishing', version: release.version });
@@ -181,8 +192,8 @@ export class Updates {
       await finishTurns(rt, { everyMs, until: () => going.signal.aborted || performance.now() >= end });
       if (going.signal.aborted || rt.closing) return;
       this.#show({ state: 'closing', version: release.version });
-      await startNext(folder);
-      await bye();
+      // The starter is asked last, since asking can’t be taken back and a stop may still come while this closes.
+      await bye(() => this.#stopped || startNext(folder));
     } catch (e) {
       if (going.signal.aborted) return;
       console.warn(`Postbox couldn’t update to v${release.version}: ${e instanceof Error ? e.message : e}`);
@@ -197,7 +208,7 @@ export class Updates {
     const bytes = await download(source.packageOf(release), { from: source, signal, ...PACKAGE });
     if (!isPackageOf(release, bytes)) throw Object.assign(new Error('What came isn’t the package that was signed.'), { code: 'UNVERIFIED' });
     try {
-      const folder = await unpackBuild(bytes, { release, builds, root });
+      const folder = await unpackBuild(bytes, { release, builds, root, signal });
       clearBuilds(builds, root, folder);
       return folder;
     } catch (e) {

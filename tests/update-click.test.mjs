@@ -2,7 +2,7 @@
 // “The click”): the build, the turns, the starter, and going on as before when it can’t or is canceled.
 
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { held, sleep } from './side-threads-fixture.mjs';
@@ -36,7 +36,7 @@ test('a click gets the build, lets turns end, then asks for it and closes', asyn
   assert.deepEqual(r.did, []);
   work.release();
   await until(() => r.did.length === 2);
-  assert.deepEqual(r.did, [`start ${join(r.builds, readdirSync(r.builds)[0])}`, 'bye']);
+  assert.deepEqual(r.did, ['bye', `start ${join(r.builds, readdirSync(r.builds)[0])}`], 'the starter is asked last');
   assert.equal(r.updates.shown?.state, 'closing');
   assert.throws(() => r.updates.cancel(), { status: 409 });
 });
@@ -49,7 +49,7 @@ test('it installs the version it showed, though a newer one came meanwhile', asy
   await r.updates.look();
   r.updates.start('5.93.0');
   await until(() => r.did.length === 2);
-  assert.match(r.did[0], /postbox-5\.93\.0-/);
+  assert.match(r.did[1], /postbox-5\.93\.0-/);
 });
 
 test('cancel opens the inboxes again, and what waited is given once', async () => {
@@ -156,12 +156,61 @@ test('once `postbox --finish` was asked for, an update under way starts nothing,
   r.updates.start('5.93.0');
   await until(() => r.updates.shown?.state === 'finishing');
   r.updates.stop();
+  assert.equal(r.updates.shown, null, 'the page offers nothing it would refuse');
   work.release();
   await sleep(50);
   assert.deepEqual(r.did, []);
   assert.equal(r.rt.running.finishing, true, 'the command’s own finish goes on');
   assert.throws(() => r.updates.start('5.93.0'), { status: 409 });
   assert.throws(() => r.updates.cancel(), { status: 409 });
+});
+
+test('asked to stop for good while it closes for an update, it starts nothing', async () => {
+  let closed = () => {};
+  const r = room({
+    bye: async (/** @type {() => unknown} */ last) => {
+      await new Promise((done) => (closed = () => done(undefined)));
+      await last();
+    },
+  });
+  released('5.93.0');
+  await r.updates.look();
+  r.updates.start('5.93.0');
+  await until(() => r.updates.shown?.state === 'closing');
+  r.updates.stop();
+  closed();
+  await sleep(20);
+  assert.deepEqual(r.did, []);
+});
+
+test('canceled while it unpacks and tried again at once, it gets there', async () => {
+  const r = room();
+  const files = Array.from({ length: 300 }, (_, i) => ({ name: `package/app/f${i}`, body: 'x' }));
+  released('5.93.0', { bytes: pack([...build(), ...files]) });
+  await r.updates.look();
+  for (let i = 0; i < 3; i++) {
+    r.updates.start('5.93.0');
+    await until(() => existsSync(r.builds) && readdirSync(r.builds).some((n) => n.endsWith('.part')));
+    r.updates.cancel();
+  }
+  r.updates.start('5.93.0');
+  await until(() => r.did.length === 2);
+  const [folder] = readdirSync(r.builds);
+  assert.equal(readdirSync(join(r.builds, folder, 'app')).length, 300);
+  await sleep(20);
+  assert.deepEqual(readdirSync(r.builds), [folder], 'what was canceled left nothing');
+});
+
+test('a copy changed since the last look isn’t updated', async () => {
+  let may = true;
+  const r = room({ may: async () => may });
+  released('5.93.0');
+  await r.updates.look();
+  may = false;
+  r.updates.start('5.93.0');
+  await until(() => r.updates.shown?.state === 'failed');
+  assert.equal(/** @type {any} */ (r.updates.shown).why, 'changed');
+  assert.deepEqual(r.did, []);
 });
 
 test('what it would stop: the jobs on this computer, not those on a host', () => {

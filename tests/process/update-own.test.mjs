@@ -25,6 +25,7 @@ function clone() {
   git('commit', '-qm', 'one');
   const root = join(tempDir('pb-clone-'), 'postbox');
   git('clone', '-q', from, root);
+  gitIn(root)('remote', 'set-url', 'origin', 'https://github.com/HJeon139/postbox.git');
   return { root, git: gitIn(root) };
 }
 
@@ -54,10 +55,34 @@ test('one at a release’s tag looks, wherever its branch is, and at another tag
   const { root, git } = clone();
   git('switch', '-q', '--detach');
   assert.equal(await asReleased(root), false);
-  git('tag', 'mine');
+  git('tag', 'v-mine');
   assert.equal(await asReleased(root), false);
   git('tag', 'v5.93.0');
   assert.equal(await asReleased(root), true);
+});
+
+test('a fork doesn’t, whatever its main has', async () => {
+  const { root, git } = clone();
+  git('remote', 'set-url', 'origin', 'git@github.com:someone/postbox.git');
+  assert.equal(await asReleased(root), false);
+  git('remote', 'set-url', 'origin', 'git@github.com:HJeon139/postbox');
+  assert.equal(await asReleased(root), true);
+});
+
+test('looking fetches nothing, so it runs no program the clone names for that', async () => {
+  const { root, git } = clone();
+  const ran = join(root, '..', 'ran');
+  const program = join(root, '..', 'run.sh');
+  writeFileSync(program, `#!/bin/sh\ntouch ${ran}\n`, { mode: 0o755 });
+  git('remote', 'set-url', 'origin', join(root, '..', 'HJeon139', 'postbox'));
+  git('config', 'core.repositoryFormatVersion', '1');
+  git('config', 'extensions.partialClone', 'origin');
+  git('config', 'remote.origin.promisor', 'true');
+  git('config', 'remote.origin.uploadpack', program);
+  writeFileSync(join(root, '.git', 'packed-refs'), '');
+  writeFileSync(join(root, '.git', 'refs', 'remotes', 'origin', 'main'), `${'1'.repeat(40)}\n`);
+  assert.equal(await asReleased(root), false);
+  assert.equal(existsSync(ran), false);
 });
 
 test('looking runs nothing the clone’s config names', async () => {

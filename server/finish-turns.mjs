@@ -1,6 +1,6 @@
 // Postbox finishes before it stops (#2898; designs/architecture/live-update.md): the turns under way end by themselves,
 // and no agent starts another from its inbox, so the next start gives what waits there and cuts nothing off. Asked for by
-// `postbox --finish` (server/finish-command.mjs); Ctrl-C and SIGTERM still stop Postbox at once.
+// `postbox --finish` (server/finish-command.mjs) and by an update (server/update/updates.mjs); Ctrl-C and SIGTERM still stop Postbox at once.
 
 /** How often it looks whether the turns have ended, ms. */
 const LOOK_MS = 250;

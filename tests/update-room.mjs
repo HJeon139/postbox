@@ -61,7 +61,10 @@ export function room(o = {}) {
     trust,
     everyMs: 5,
     startNext: async (/** @type {string} */ folder) => void did.push(`start ${folder}`),
-    bye: async () => void did.push('bye'),
+    bye: async (/** @type {() => unknown} */ last) => {
+      did.push('bye');
+      await last();
+    },
     ...o,
   });
   after(() => updates.stop());

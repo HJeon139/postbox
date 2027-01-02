@@ -49,10 +49,13 @@ export const installedCopy = (root) => ({ root: realpathSync(root), ...buildInfo
 /** @param {string} builds @param {Installed} installed */
 export const recordOf = (builds, { root }) => join(builds, `${createHash('sha256').update(root).digest('hex').slice(0, 16)}.json`);
 
+/** For git to ask no other repository for what this one lacks: the clone’s config can name a program for that. */
+export const LOCAL = { env: { GIT_ALLOW_PROTOCOL: 'none' } };
+
 /** Whether a clone’s files are the ones its commit has. An installed package isn’t a clone. @param {string} root */
 export async function unchanged(root) {
   if (!existsSync(join(root, '.git'))) return true;
-  const { code, stdout } = await runGit(root, ['status', '--porcelain', '--untracked-files=no']);
+  const { code, stdout } = await runGit(root, ['status', '--porcelain', '--untracked-files=no'], LOCAL);
   return code === 0 && stdout === '';
 }
 

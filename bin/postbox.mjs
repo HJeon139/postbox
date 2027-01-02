@@ -44,14 +44,18 @@ const SECOND_TRY_MS = 1000;
 /**
  * What Ctrl-C does: the first signal closes Postbox and exits, and every later one joins that close, since a second close
  * would exit before the first had ended the kept jobs (designs/architecture/background-processes.md, “Shutdown and
- * restart”). The first second try is told what the close waits for. @param {{ close: () => Promise<void> }} app
+ * restart”). The first second try is told what the close waits for. A close for an update gives what it does last, which
+ * any later ask to stop takes back. @param {{ close: () => Promise<void> }} app
  */
 function closesOnce(app) {
   /** @type {number | null} */
   let since = null;
   let told = false;
-  return async () => {
+  /** @type {(() => unknown) | null} */
+  let last = null;
+  return async (/** @type {unknown} */ then = null) => {
     if (since !== null) {
+      last = null;
       if (told || performance.now() - since < SECOND_TRY_MS) return;
       told = true;
       console.log(
@@ -60,6 +64,7 @@ function closesOnce(app) {
       return;
     }
     since = performance.now();
+    if (typeof then === 'function') last = /** @type {() => unknown} */ (then); // a signal gives its name
     // A close that can’t finish (a disk that isn’t answering) says so and keeps its lock: the exit releases it.
     const code = await app.close().then(
       () => 0,
@@ -68,6 +73,7 @@ function closesOnce(app) {
         return 1;
       },
     );
+    await last?.();
     process.exit(code);
   };
 }

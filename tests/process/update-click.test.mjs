@@ -3,7 +3,7 @@
 // where releases are and whose keys count are the test’s, written into the old build’s own constants: nothing else can.
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -104,12 +104,12 @@ async function running(root) {
     const res = await fetch(origin + path, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return { status: res.status, body: /** @type {any} */ (await res.json()) };
   };
+  const ended = new Promise((r) => child.once('exit', r));
   const stop = async () => {
-    const ended = new Promise((r) => child.once('exit', r));
     child.kill('SIGTERM');
     return ended;
   };
-  return { origin, home, until, write, stop, out: () => out };
+  return { origin, home, child, ended, until, write, stop, out: () => out };
 }
 
 test('a click on a signed release brings the new build up on the same conversations', async () => {
@@ -137,6 +137,26 @@ test('a signed release that doesn’t start leaves the old build, which says so'
   await p.write('/api/update', { version: NEW });
   const s = await p.until((x) => x.store.update?.state === 'failed', 'the old build says what happened');
   assert.equal(s.config.build.version, OLD);
-  assert.deepEqual(s.store.update, { state: 'failed', version: NEW, why: 'start', again: false }, p.out());
+  const { said, again, ...shown } = s.store.update;
+  assert.deepEqual(shown, { state: 'failed', version: NEW, why: 'start' }, p.out());
+  assert.match(said, /exited|stopped/);
   await p.stop();
+});
+
+test('a stop sent to the old build while it closes for the update stops Postbox for good', async () => {
+  const root = installed(await github(packed()));
+  // Its close takes a while, as one with a job that’s slow to end does.
+  const bin = join(root, 'bin/postbox.mjs');
+  const was = readFileSync(bin, 'utf8');
+  const slow = was.replace('app.close().then(', 'new Promise((r) => setTimeout(r, 1500)).then(() => app.close()).then(');
+  assert.notEqual(slow, was);
+  writeFileSync(bin, slow);
+  const p = await running(root);
+  await p.until((s) => s.store.update?.state === 'offered', 'the release is offered');
+  await p.write('/api/update', { version: NEW });
+  await p.until((s) => s.store.update?.state === 'closing', 'it closes');
+  const build = Number(execFileSync('pgrep', ['-P', String(p.child.pid)], { encoding: 'utf8', timeout: 5000 }).trim());
+  process.kill(build, 'SIGTERM');
+  assert.equal(await p.ended, 0, p.out());
+  assert.ok(!p.out().includes(NEW), p.out());
 });

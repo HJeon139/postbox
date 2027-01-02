@@ -2,7 +2,7 @@
 // under package/ and nothing else, or nothing at all.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
@@ -23,8 +23,9 @@ test('a package becomes a build of its own, with its files as they were', async 
   assert.equal(statSync(join(folder, 'bin/postbox.mjs')).mode & 0o777, 0o755);
   assert.equal(statSync(join(folder, 'package.json')).mode & 0o777, 0o644);
   assert.equal(statSync(at.builds).mode & 0o777, 0o700);
-  assert.equal(await unpack(pack(build()), at), folder, 'again, in place of what was there');
-  assert.deepEqual(readdirSync(folder).sort(), ['bin', 'package.json']);
+  const again = await unpack(pack(build()), at);
+  assert.notEqual(again, folder, 'each in a folder of its own: another Postbox may run the first');
+  assert.ok(existsSync(join(folder, 'app/js/a_b-c.1.mjs')));
 });
 
 const wrong = {
@@ -87,6 +88,20 @@ test('a builds folder that isn’t the person’s alone is refused', async () =>
   const at = place();
   symlinkSync(tempDir('pb-elsewhere-'), at.builds);
   await assert.rejects(unpack(pack(build()), at), /is a link/);
+});
+
+test('an old build that can’t be deleted doesn’t stop the others', { skip: process.getuid?.() === 0 }, () => {
+  const { builds } = place();
+  for (const name of ['postbox-5.1.0-a', 'postbox-5.2.0-a']) {
+    mkdirSync(join(builds, name, 'bin'), { recursive: true });
+    for (const file of ['package.json', 'bin/postbox.mjs']) writeFileSync(join(builds, name, file), '{}');
+    utimesSync(join(builds, name), 1, 1);
+  }
+  const stuck = join(builds, 'postbox-5.1.0-a', 'bin');
+  chmodSync(stuck, 0o500);
+  clearBuilds(builds);
+  chmodSync(stuck, 0o700);
+  assert.equal(existsSync(join(builds, 'postbox-5.2.0-a')), false);
 });
 
 test('builds unused for a week go, and never one a copy moved to, one in use, or what isn’t a build', () => {

@@ -2,10 +2,12 @@
 // a release”).
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { publicStatus } from '../server/public-state.mjs';
-import { github, released, room, source } from './update-room.mjs';
+import { build, pack } from './tar-fixture.mjs';
+import { github, released, room, source, until } from './update-room.mjs';
 
 test('a newer signed release is offered, and the page’s status says so', async () => {
   const r = room();
@@ -68,13 +70,13 @@ test('a release that can’t be verified is said, unless it’s no newer by its 
   assert.throws(() => r.updates.start('5.93.0'), { status: 409 });
 });
 
-test('a version that didn’t start isn’t offered again, and the next one is', async () => {
-  const r = room({ failed: { version: '5.93.0', why: 'It exited while it was starting.' } });
-  assert.deepEqual(r.updates.shown, { state: 'failed', version: '5.93.0', why: 'start', again: false });
+test('a version that didn’t start says why and can be tried again, and the next one is offered', async () => {
+  const why = 'It exited while it was starting.';
+  const r = room({ failed: { version: '5.93.0', why } });
+  assert.deepEqual(r.updates.shown, { state: 'failed', version: '5.93.0', why: 'start', said: why, again: false });
   released('5.93.0');
   await r.updates.look();
-  assert.equal(r.updates.shown?.state, 'failed');
-  assert.throws(() => r.updates.start('5.93.0'), { status: 409 });
+  assert.deepEqual(r.updates.shown, { state: 'failed', version: '5.93.0', why: 'start', said: why, again: true });
   released('5.94.0');
   await r.updates.look();
   assert.deepEqual(r.updates.shown, { state: 'offered', version: '5.94.0', major: false, oneWay: false });
@@ -91,6 +93,17 @@ test('a copy that can’t be updated now asks nothing, and shows nothing', async
   await r.updates.look();
   assert.equal(r.updates.shown, null);
   assert.deepEqual(github.asked, []);
+});
+
+test('a version signed again is installed as it was signed last', async () => {
+  const r = room();
+  released('5.93.0');
+  await r.updates.look();
+  released('5.93.0', { bytes: pack([...build('5.93.0'), { name: 'package/again' }]) });
+  await r.updates.look();
+  r.updates.start('5.93.0');
+  await until(() => r.did.length === 2);
+  assert.ok(existsSync(join(r.builds, readdirSync(r.builds)[0], 'again')));
 });
 
 test('nothing is in the builds folder after a look', async () => {
