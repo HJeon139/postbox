@@ -359,6 +359,15 @@ test('#93 Summarize back clicked twice posts one summary; the button waits, and 
   await panel(page, t, threadId);
   const button = page.locator('.sidepanel .sp-head .btn.sm', { hasText: /^Summar/ });
   await expect(button).toHaveText('Summarize back');
+  // The summary’s turn waits for the second request’s answer: on a slow runner it could end first, and a request after
+  // a finished summary is rightly taken.
+  const mock = rt.adapters.get('mock');
+  const { deliver } = mock;
+  const answered = Promise.withResolvers();
+  mock.deliver = async (/** @type {any[]} */ ...args) => {
+    await answered.promise;
+    return deliver.apply(mock, args);
+  };
   await button.click({ clickCount: 2 });
   await expect(button).toHaveText('Summary requested…');
   await expect(button, 'disabled while the summary is pending').toBeDisabled();
@@ -369,6 +378,8 @@ test('#93 Summarize back clicked twice posts one summary; the button waits, and 
     threadId,
   );
   expect(second, 'the server refuses a second request, as from another tab').toBe(409);
+  mock.deliver = deliver;
+  answered.resolve();
   await expect(button, 'the button comes back').toHaveText('Summarize back', { timeout: 15_000 });
   await expect(button).toBeEnabled();
   const shared = store.items(t.id).filter((i) => i.kind === 'shared');
