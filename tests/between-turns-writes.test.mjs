@@ -209,3 +209,34 @@ test('#2146 an update_app between turns moves the app under the background perio
   go();
   await until(() => !rt.running.executionOf(se.id), 'the process exited');
 });
+
+/**
+ * A turn’s end that mustn’t take the period: the period stays open where it was, and a write lands in it, recorded once
+ * by the turn that does take it. @param {(r: any, topic: string) => void} ends  the turn’s end, in a topic thread
+ */
+async function periodStays(ends) {
+  const r = await between();
+  const recorded = publishes(r.rt);
+  const root = r.rt.threads.addItem(r.t.id, { kind: 'user', text: 'Elsewhere.' });
+  const topic = r.rt.startTopic(r.t.id, root.id).threadId;
+  const period = r.rt.running.executionOf(r.se.id).period;
+  ends(r, topic);
+  assert.equal(r.rt.running.executionOf(r.se.id).period, period, 'the period is as it was');
+  assert.equal(period.abort.signal.aborted, false, 'and still takes writes');
+  const shown = await call(r.rt, r.se.id, 'show_block', { block: progress('bk_stays') }, r.token);
+  assert.equal(shown.result?.isError, false, shown.result?.content[0].text);
+  const item = r.store.items(r.t.id).find((/** @type {any} */ i) => i.block?.id === 'bk_stays');
+  assert.equal(item?.turnId, `${r.lastTurn}:bg`, 'in the last turn’s thread, under its period');
+  r.go();
+  await until(() => !r.rt.running.executionOf(r.se.id), 'the process exited');
+  assert.equal(recorded.filter((e) => e.itemId === item.id).length, 1, 'recorded once, by the turn that took the period');
+}
+
+test('#2146 a turn that didn’t run in the process, holding another token, doesn’t take its period', { timeout: 15_000 }, async () => {
+  await periodStays((r, topic) => settlePeriod(r.rt, { id: 'tu_elsewhere', sessionId: r.se.id, threadId: topic, token: 'another-token' }, null));
+});
+
+test('#2146 a turn whose message the process never took doesn’t take its period', { timeout: 15_000 }, async () => {
+  const notTaken = Object.assign(new Error('The agent’s process ended before it took the message.'), { name: 'AbortError', notTaken: true });
+  await periodStays((r, topic) => settlePeriod(r.rt, { id: 'tu_untaken', sessionId: r.se.id, threadId: topic, token: r.token }, notTaken));
+});
