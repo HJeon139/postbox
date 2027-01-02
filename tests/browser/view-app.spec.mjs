@@ -4,7 +4,7 @@
 // any pane, and the theme follow the person’s open tab. A page that tries to write, or to reach another host, during a
 // capture gets nothing through.
 
-import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -15,6 +15,7 @@ import { SCANS } from '../../tools/uat/doc-query-probe.mjs';
 import * as arrange from '../arrange.mjs';
 import { playwrightBrowsers } from '../fixtures/playwright-browsers.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { allowBrowser, ownPlaywright } from './view-browser.mjs';
 
 const CHART = `<h2 style="margin:8px 0">Orders fall as price rises</h2><div id="c"></div><script>
 postbox.ready.then(async () => {
@@ -41,15 +42,7 @@ async function project() {
 }
 test.beforeAll(async () => {
   app = await startPostbox('view-app');
-  // The headless shell the specs already installed stands in for Postbox’s own download, and the person agreed.
-  const dir = arrange.viewDir(app.rt);
-  const shell = new AppBrowser({ dir: playwrightBrowsers() });
-  test.skip(shell.status() !== 'ready', 'Playwright’s headless shell isn’t installed');
-  await mkdir(dir, { recursive: true });
-  const { browsers } = JSON.parse(await (await import('node:fs/promises')).readFile(join(shell.pkg ?? '', 'browsers.json'), 'utf8'));
-  const rev = browsers.find((b) => b.name === 'chromium-headless-shell').revision;
-  await symlink(join(playwrightBrowsers(), `chromium_headless_shell-${rev}`), join(dir, `chromium_headless_shell-${rev}`));
-  await writeFile(join(dir, 'consent.json'), JSON.stringify({ answer: 'allowed', at: Date.now() }));
+  test.skip(!(await allowBrowser(app.rt)), 'Playwright’s headless shell isn’t installed');
 });
 test.afterAll(async () => {
   await app?.stop();
@@ -216,7 +209,7 @@ test('a capture lets through only GETs to its own origin', async () => {
     </script>`,
   );
   const got = own.got;
-  const b = new AppBrowser({ dir: playwrightBrowsers() });
+  const b = new AppBrowser({ dir: playwrightBrowsers(), load: ownPlaywright });
   try {
     const port = own.port;
     const png = await b.capture({ origin: `http://127.0.0.1:${port}`, threadId: 't', itemId: 'i', width: 800, height: 600, theme: 'light' });
@@ -255,8 +248,8 @@ test('a person who hasn’t answered sees the download card, and Not now is kept
     expect.soft(r.waiting, r.message).toBe(true);
     await page.goto(`${app.origin}/#/t/${t.id}`);
     await synced(page, app);
-    const card = page.getByRole('group', { name: '@researcher asks to see its app' });
-    await expect(card).toContainText('Download Chromium (about 200 MB on disk) so agents can see their apps?');
+    const card = page.getByRole('group', { name: '@researcher asks to see what it shows' });
+    await expect(card).toContainText('Download Chromium (about 200 MB on disk) so agents can see their apps and cards?');
     await card.getByRole('button', { name: 'Not now' }).click();
     await expect(card).toContainText('Not downloaded. Agents can’t see their apps.');
     expect.soft(answerIn(arrange.viewDir(rt))).toBe('declined');
@@ -286,12 +279,15 @@ test('#954 once the person presses Download, the agent stops saying it needs the
     await arrange.viewApp(rt, se.id, { appId: shown.appId }, { threadId: () => t.id, endSegment() {}, images: true });
     const card = rt.store.items(t.id).find((x) => x.kind === 'viewask');
     // Its turn ended waiting on the card, as the UAT’s events show.
-    arrange.setSession(rt, se.id, { needs: { kind: 'viewask', itemId: card.id, text: '@researcher asks to see its app: download Chromium?' }, state: 'needs' });
+    arrange.setSession(rt, se.id, {
+      needs: { kind: 'viewask', itemId: card.id, text: '@researcher asks to see what it shows: download Chromium?' },
+      state: 'needs',
+    });
     await page.goto(`${app.origin}/#/t/${t.id}`);
     await synced(page, app);
     const state = page.locator(`#agent-row-${se.id} .agent-state`);
     await expect(state).toHaveText(' · needs you');
-    const shownCard = page.getByRole('group', { name: '@researcher asks to see its app' });
+    const shownCard = page.getByRole('group', { name: '@researcher asks to see what it shows' });
     await shownCard.getByRole('button', { name: 'Download Chromium' }).click();
     await expect(shownCard).toContainText('Downloading Chromium. The agent hears when it’s ready.');
     await expect(state, 'the person answered, so the agent no longer needs them').toHaveText(' · idle');

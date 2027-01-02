@@ -77,7 +77,7 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
   if (it.kind === 'toolask' && it.status === 'open')
     return { kind: 'toolask', itemId: it.id, text: `@${se.handle} asks you to turn on “${it.label}”`, ...where };
   if (it.kind === 'viewask' && it.status === 'open')
-    return { kind: 'viewask', itemId: it.id, text: `@${se.handle} asks to see its app: download Chromium?`, ...where };
+    return { kind: 'viewask', itemId: it.id, text: `@${se.handle} asks to see what it shows: download Chromium?`, ...where };
   return ask;
 }
 

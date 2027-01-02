@@ -11,9 +11,13 @@ export function attachViewApp(rt, view) {
   return view;
 }
 
-/** The Runtime’s ViewApp. @param {object} rt */
-export function viewOf(rt) {
+/**
+ * The Runtime’s ViewApp. With ifAny, null for one that has none, as a test’s. @template {boolean} [T=false]
+ * @param {object} rt @param {{ ifAny?: T }} [o] @returns {T extends true ? import('./view-app.mjs').ViewApp | null : import('./view-app.mjs').ViewApp}
+ */
+export function viewOf(rt, { ifAny } = {}) {
   const v = views.get(rt);
+  if (!v && ifAny) return /** @type {any} */ (null);
   if (!v) throw new Error('view_app isn’t set up in this Postbox.');
-  return v;
+  return /** @type {any} */ (v);
 }

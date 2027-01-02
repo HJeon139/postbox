@@ -15,6 +15,8 @@ const count = (n) => n.toLocaleString('en-US');
  * message-pictures.mjs gives the pictures of that item, so a read’s text and pictures are of one revision (#2581).
  */
 export const READ_ITEM = Symbol('read item');
+/** On the answer to a read of any other card: it and its thread, for its picture (card-pictures.mjs). */
+export const READ_CARD = Symbol('read card');
 
 /**
  * read_message: one item in full, by its id (the history and read_conversation give it where they cut one) or by
@@ -54,7 +56,8 @@ export function readMessage(memory, se, { id, from = 0, version, cursor } = {}) 
   if (app) return readApp(memory, se, it, app, { from, version });
   // The item as it is now: an update while its journal is read changes what the store holds.
   const now = { threadId, item: { ...it } };
-  const read = (/** @type {any} */ r) => (r.ok && (it.block?.type === 'review' || attachedFor(it, se)) ? Object.assign(r, { [READ_ITEM]: now }) : r);
+  const pictured = it.block?.type === 'review' || attachedFor(it, se);
+  const read = (/** @type {any} */ r) => (r.ok && (pictured || it.block) ? Object.assign(r, { [pictured ? READ_ITEM : READ_CARD]: now }) : r);
   return it.review
     ? memory.reviewRead(se, it, threads, cursor).then((full) => read(inParts(it, full, from, cursor)), unread)
     : read(inFull(memory, se, it, from));

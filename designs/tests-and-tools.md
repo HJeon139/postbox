@@ -80,7 +80,7 @@ server/       Node server, runtime, store, blobs, assets, MCP, sandbox pages
   adapters/   mock, Claude Code, Kiro CLI, Antigravity CLI, Codex, the shared guide and stream mapper, the terminal mirror
   remote/     remote hosts: the ssh link, install, and host/, the daemon and turn runner that run there
   personas/   the seeded agents’ instructions
-  view-app/   view_app: a picture of an agent’s app, in a pinned headless browser
+  view-app/   view_app: a picture of an agent’s app or card, in a pinned headless browser
   narration/  the Kokoro narrator and its worker process
   mock/       the mock agent’s apps
   demo-assets/ the notes --demo publishes as assets

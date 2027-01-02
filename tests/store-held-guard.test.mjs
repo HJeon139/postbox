@@ -13,6 +13,8 @@ const PUBLISHED = {
   'amended-line.mjs': ['amendedLine'], // the line another agent reads of an amendment (#212): the message it names, as read_conversation reads it
   'app-notes.mjs': ['clickEvent'], // the app’s lines in your voice this last minute, for the page’s click event (#1488)
   'blocks.mjs': ['act'], // the person’s answer to a block they see
+  'card-capture.mjs': ['captureOf'], // whether a card is still what its picture drew, before it’s kept: the page draws the published card (#2983)
+  'card-pictures.mjs': ['cardCalled'], // the card view_app names, to draw as the person sees it: the picture leaves the process (#2983)
   'card-needs.mjs': ['dismissFailed'], // the person’s Dismiss on a failed reply they see (#883)
   'copied-line.mjs': ['copiedLine'], // a line an agent copied (#1370): the item it was given, as read_conversation reads it
   'turn-run.mjs': ['retry'], // the person’s Retry of a failed reply they see

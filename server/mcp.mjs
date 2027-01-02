@@ -9,6 +9,7 @@ import { answersWithImages } from './adapters/tool-pictures.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { periodFor } from './background-period.mjs';
 import { offersBring } from './bring.mjs';
+import { withCardPicture } from './card-pictures.mjs';
 import { noteAnswer, notedTools } from './empty-reply.mjs';
 import { callBy } from './mcp-call-by.mjs';
 import { callerOf } from './mcp-caller.mjs';
@@ -107,7 +108,7 @@ async function callTool(rt, sessionId, msg, turnToken, gone, { reply, fail }) {
     // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
     const late = () => refusedLate(rt, { sessionId, turnToken, turn, period, name, args: app.args, by });
     const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given, by)), gone, turn);
-    return reply(await answerOf(rt, sessionId, { name, r, turn }));
+    return reply(await answerOf(rt, sessionId, { name, r, args: app.args, turn }));
   } catch (e) {
     if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
     return reply({ content: [{ type: 'text', text: e.userMessage ?? e.message }], isError: true });
@@ -200,13 +201,15 @@ function ownTools(rt, sessionId, turn, period) {
 
 /**
  * A tool’s answer as its agent reads it, once what the call wrote is on disk (tool-gate.mjs, unsaved).
- * @param {any} rt @param {string} sessionId @param {{ name: string, r: any, turn: any }} did  turn: the one that made the call
+ * @param {any} rt @param {string} sessionId @param {{ name: string, r: any, args: any, turn: any }} did  turn: the one that made the call
  */
-async function answerOf(rt, sessionId, { name, r, turn }) {
-  const refused = r.ok === false && !r.waiting;
-  const lost = refused ? null : await unsaved(rt, name, r);
+async function answerOf(rt, sessionId, { name, r: did, args, turn }) {
+  const refused = did.ok === false && !did.waiting;
+  const lost = refused ? null : await unsaved(rt, name, did);
   // A read that couldn’t save what it asked for still gives what it read, with why its promise may not hold.
   if (lost && !READ_TOOLS.has(name)) return { content: [{ type: 'text', text: lost }], isError: true };
+  // After the write, as the page draws only what’s saved.
+  const r = refused || lost ? did : await withCardPicture(rt, sessionId, { name, args, r: did, turn });
   // An urgent note for the agent comes first (#229): this is how it hears one mid-turn.
   const said = r.results ? JSON.stringify(r.results) : r.message;
   const text = withUrgent(rt, sessionId, lost ? `${said}\n\n${lost}` : said, turn);

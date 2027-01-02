@@ -174,6 +174,7 @@ Each is one line: the decision, why, and where its detail is.
 | [remote-hosts.md](architecture/remote-hosts.md) | The daemon, its protocol, the shim, turn states, the SSH connection, security and keeping a host up to date |
 | [remote-protocol.md](architecture/remote-protocol.md) | The remote protocol, a child of remote-hosts.md: the JSON lines Postbox, its daemon and a turn’s shim speak, their versions and tokens, and the layout of a turn’s folder on the host |
 | [view-app.md](architecture/view-app.md) | An agent sees its app, in a pinned headless browser |
+| [card-pictures.md](architecture/card-pictures.md) | An agent sees a card as it’s drawn: its author, its reviewers and its readers |
 | [code-quality.md](architecture/code-quality.md) | The linters and checks, and how an exception is written |
 | [code-size.md](architecture/code-size.md) | Length ceilings, what a split is for, what a move may change, and which module owns which state |
 | [folders.md](architecture/folders.md) | Folders by concern: the rule, the map and the move plan |
