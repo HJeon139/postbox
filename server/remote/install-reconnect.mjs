@@ -1,8 +1,8 @@
 // Install this Postbox and reconnect (#732; designs/architecture/remote-hosts.md, “Keeping a host up to date”): the
 // person’s click on a reply whose turn failed because this Postbox’s version isn’t on its host, after the install
 // confirm. It installs as Settings › Hosts’ Install… does, which reconnects, then Retries the reply, so its messages go
-// once more, labeled as sent again; a Retry refused then still answers the install as done. A failed install stays on
-// the reply as its kind, in Postbox’s own words (install-refusal.mjs), and goes no further.
+// once more, labeled as sent again; a Retry refused or failed then still answers the install as done. A failed install
+// stays on the reply as its kind, in Postbox’s own words (install-refusal.mjs), and goes no further.
 
 import { offersInstall } from '../../shared/install-offer.mjs';
 import { answeredAlready, httpError } from '../helpers.mjs';
@@ -51,9 +51,11 @@ async function installOnce(rt, threadId, itemId) {
   try {
     await rt.retry(threadId, itemId);
   } catch (e) {
-    // Installed all the same: Retry refused it, most often since the person’s Retry or another tab sent it meanwhile.
-    if (!(/** @type {any} */ (e)?.status)) throw e;
-    return { ...result, retried: false, notRetried: String(/** @type {any} */ (e).message) };
+    // Installed all the same, and recorded so: Retry refused it, most often since the person’s Retry or another tab sent
+    // it meanwhile, in words for the person. Any other error can name a path here, so it goes to the log alone.
+    if (/** @type {any} */ (e)?.status) return { ...result, retried: false, notRetried: String(/** @type {any} */ (e).message) };
+    console.error(`Postbox installed from a reply, then couldn’t retry it: ${/** @type {any} */ (e)?.stack ?? e}`);
+    return { ...result, retried: false, notRetried: 'Postbox couldn’t send the reply again from here. Press Retry to send it.' };
   }
   return { ...result, retried: true };
 }

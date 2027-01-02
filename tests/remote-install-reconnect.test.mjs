@@ -250,3 +250,29 @@ test('#732: a reply installed from, whose Retry was refused, offers no second in
     await p.done();
   }
 });
+
+test('#732: a Retry that throws after the install answers it as installed, not sent again, and logs why', async () => {
+  const { p, it } = await failedTurn();
+  const error = console.error;
+  /** @type {string[]} */
+  const logged = [];
+  console.error = (/** @type {any} */ m) => logged.push(String(m));
+  try {
+    p.rt.retry = async () => {
+      throw new TypeError('/Users/someone/postbox/server/x.mjs broke');
+    };
+    const r = await click(p.rt, p.threadId, it.id);
+    assert.equal(r?.status, 200, 'the install worked');
+    assert.equal(r.body.retried, false);
+    assert.match(r.body.notRetried, /Retry/, 'says to send it again with Retry');
+    assert.doesNotMatch(r.body.notRetried, /Users|broke/, 'in Postbox’s words');
+    assert.ok(
+      logged.some((l) => /broke/.test(l)),
+      'the cause is in the server’s log',
+    );
+    assert.equal(typeof p.store.item(p.threadId, it.id).remote.install.installedAt, 'number');
+  } finally {
+    console.error = error;
+    await p.done();
+  }
+});
