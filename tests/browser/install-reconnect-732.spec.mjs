@@ -106,3 +106,28 @@ test('an install that fails shows the installer’s reason on the reply, which s
   await expect(replyOf(page, r.missing).getByRole('button', { name: LABEL })).toHaveCount(1);
   expect(app.store.item(r.t.id, r.missing.id).status).toBe('failed');
 });
+
+test('an install whose reply was retried meanwhile says it installed, and why the reply wasn’t sent again from it', async ({ page }) => {
+  const r = room('Retried meanwhile');
+  const install = fake.install;
+  // The person’s Retry, in another tab, sends the reply while Postbox installs.
+  fake.install = async (/** @type {string} */ id) => {
+    const done = await install.call(fake, id);
+    await app.rt.retry(r.t.id, r.missing.id);
+    return done;
+  };
+  try {
+    await page.goto(`${app.origin}/#/t/${r.t.id}`);
+    await synced(page, app);
+    await replyOf(page, r.missing).getByRole('button', { name: LABEL }).click();
+    const confirm = page.getByRole('alertdialog', { name: `Install Postbox on ${NAME}?` });
+    await confirm.locator('#ho-install-go').click();
+    await expect(confirm).toBeHidden();
+    await expect(page.getByText(`Installed Postbox on ${NAME}`)).toBeVisible();
+    await expect(page.getByText('That reply is already being retried.', { exact: false })).toBeVisible();
+    await expect(replyOf(page, r.missing)).toContainText('Retried below');
+    expect(app.store.item(r.t.id, r.missing.id).status).toBe('retried');
+  } finally {
+    fake.install = install;
+  }
+});

@@ -44,7 +44,7 @@ function installGo(host, result, close, reply) {
           doneWith(go, close);
           toast({
             title: r.installed === false ? `This Postbox was already on ${host.name}` : `Installed Postbox on ${host.name}`,
-            text: reply ? 'Postbox reconnected and sent the failed turn’s messages again.' : 'Postbox connects when an agent’s turn there needs it.',
+            text: afterInstall(reply, r),
           });
         } catch (e) {
           ended(host.id);
@@ -60,6 +60,18 @@ function installGo(host, result, close, reply) {
   );
   return waitForStep(host.id, go);
 }
+
+/**
+ * What the toast says after an install: from a reply, that it was sent again, or why not (its Retry got there first);
+ * the install worked either way. @param {Reply | null} reply @param {any} r  the route’s answer
+ */
+const afterInstall = (reply, r) => {
+  const connects = 'Postbox connects when an agent’s turn there needs it.';
+  if (!reply) return connects;
+  return r.retried === false
+    ? `${r.notRetried ?? 'The reply wasn’t sent again from here.'} ${connects}`
+    : 'Postbox reconnected and sent the failed turn’s messages again.';
+};
 
 /** @typedef {{ threadId: string, itemId: string }} Reply  a failed reply that offers Install this Postbox and reconnect */
 

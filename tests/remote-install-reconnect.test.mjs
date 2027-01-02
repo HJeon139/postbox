@@ -167,3 +167,31 @@ test('#732: an install that fails here, not in the installer, leaves no path of 
     await p.done();
   }
 });
+
+test('#732: a Retry that got there first still answers the install as done, and a later click says the reply was retried', async () => {
+  const { p, it } = await failedTurn();
+  try {
+    const retry = p.rt.retry.bind(p.rt);
+    // The person pressed Retry, or another tab’s click retried it, while Postbox installed.
+    p.rt.retry = async (/** @type {string} */ t, /** @type {string} */ i) => {
+      await retry(t, i);
+      return retry(t, i);
+    };
+    const r = await click(p.rt, p.threadId, it.id);
+    assert.equal(r?.status, 200, 'the install worked');
+    assert.equal(r.body.installed, true);
+    assert.equal(r.body.retried, false, 'not sent again by the install');
+    assert.match(r.body.notRetried, /already being retried/);
+    await until(() => starts(p).length === 1, 'the Retry’s turn to start on the host', 4000);
+    assert.equal(p.store.item(p.threadId, it.id).status, 'retried');
+    await assert.rejects(click(p.rt, p.threadId, it.id), (/** @type {any} */ e) => {
+      assert.equal(e.status, 409);
+      assert.match(e.message, /already retried/);
+      assert.doesNotMatch(e.message, /didn’t fail/);
+      return true;
+    });
+    assert.equal(p.host.runs.length, 1, 'one install');
+  } finally {
+    await p.done();
+  }
+});
