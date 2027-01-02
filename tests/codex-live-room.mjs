@@ -29,8 +29,9 @@ export const JOB = 'exec-1';
  * App-servers for the room: the first plays the recording’s turns, the second turn only as far as its start when
  * `secondWaits`, and later ones answer at once. The command’s shell is process 700, in a group of its own.
  * @param {boolean} secondWaits @param {string[]} [opening]  the first turn’s lines
+ * @param {{ pid: number, command: string }[]} [shells]  the tool shells ps lists under the first app-server
  */
-function appServers(secondWaits, opening = FIRST) {
+function appServers(secondWaits, opening = FIRST, shells = [{ pid: 700, command: '/bin/sh ./j.sh' }]) {
   const servers = /** @type {any[]} */ ([]);
   const killed = /** @type {any[]} */ ([]);
   const spawnImpl = () => {
@@ -75,15 +76,18 @@ function appServers(secondWaits, opening = FIRST) {
     servers[0] && !servers[0].ended
       ? [
           { pid: servers[0].pid, ppid: 1, pgid: servers[0].pid, command: 'codex app-server' },
-          { pid: 700, ppid: servers[0].pid, pgid: 700, command: '/bin/sh ./j.sh', leads: true },
+          ...shells.map((s) => ({ ...s, ppid: servers[0].pid, pgid: s.pid, leads: true })),
         ]
       : [{ pid: 700, ppid: 1, pgid: 700, command: '/bin/sh ./j.sh', leads: true }];
   return { servers, killed, spawnImpl: /** @type {any} */ (spawnImpl), kill: /** @type {any} */ (kill), listProcesses };
 }
 
-/** A room with @gpt on Codex, on those app-servers. @param {{ secondWaits?: boolean, opening?: string[] }} [o] */
-export function room({ secondWaits = false, opening = undefined } = {}) {
-  const { servers, killed, spawnImpl, kill, listProcesses } = appServers(secondWaits, opening);
+/**
+ * A room with @gpt on Codex, on those app-servers.
+ * @param {{ secondWaits?: boolean, opening?: string[], shells?: { pid: number, command: string }[] }} [o]
+ */
+export function room({ secondWaits = false, opening = undefined, shells = undefined } = {}) {
+  const { servers, killed, spawnImpl, kill, listProcesses } = appServers(secondWaits, opening, shells);
   const store = new Store(null);
   const adapter = new CodexAdapter({
     workRoot: tempDir('pb-codex-live-'),
