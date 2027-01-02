@@ -172,3 +172,16 @@ test('an ignored draft whose name goes beyond ASCII keeps its starter’s path, 
   const task = `Read ${top}/scratch/café.md, ${top}/scratch/草稿.md and fix ${top}/app/a.txt.`;
   assert.equal(await childsTask(task, place), `Read ${top}/scratch/café.md, ${top}/scratch/草稿.md and fix ${place.dir}/app/a.txt.`);
 });
+
+test('a path inside a submodule becomes the copy’s, and the task’s other ignored paths are still each decided', async () => {
+  const { top } = repo();
+  run(top, 'init', '-q', '-b', 'main', 'sub');
+  writeFileSync(join(top, 'sub', 'x.txt'), 'x\n');
+  run(join(top, 'sub'), 'add', '-A');
+  run(join(top, 'sub'), 'commit', '-q', '-m', 'sub');
+  run(top, 'add', 'sub');
+  run(top, 'commit', '-q', '-m', 'a submodule');
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('tall-fern') }));
+  const task = `Read ${top}/sub/x.txt and ${top}/scratch/draft.md; fix ${top}/app/a.txt.`;
+  assert.equal(await childsTask(task, place), `Read ${place.dir}/sub/x.txt and ${top}/scratch/draft.md; fix ${place.dir}/app/a.txt.`);
+});

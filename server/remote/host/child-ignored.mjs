@@ -31,10 +31,7 @@ export async function ignoredOf({ repo, repos, dir }, paths, git = defaultGit) {
     asked.set(rel, [...(asked.get(rel) ?? []), path]);
   }
   if (!asked.size) return [];
-  // Unquoted, so a name with a letter past ASCII is given back as it was asked; one git still quotes matches none.
-  const r = await git(repo, ['-c', 'core.quotePath=false', 'check-ignore', '--', ...asked.keys()]);
-  if (r.code !== 0) return []; // 1: git ignores none of them; anything else, git can’t say, and the paths are rewritten as before
-  const ignored = r.stdout.split('\n').filter((rel) => asked.has(rel));
+  const ignored = await ignoredBy(git, repo, [...asked.keys()]);
   // A path the copy has is the copy’s, whatever git says, and so is one its parent’s folder hasn’t: each asked without
   // following a link at its end.
   const has = async (/** @type {string} */ top, /** @type {string} */ rel) => Boolean(await lstat(join(top, rel)).catch(() => null));
@@ -54,4 +51,20 @@ async function upToLink(top, rel) {
     if (st.isSymbolicLink()) return parts.slice(0, i).join('/');
   }
   return rel;
+}
+
+/**
+ * Those of `rels` git ignores in `repo`. Git refuses a whole ask for one path it can’t judge, such as one inside a
+ * submodule, so then each is asked alone. None when git can’t say, so the paths are rewritten as before.
+ * @param {Git} git @param {string} repo @param {string[]} rels @returns {Promise<string[]>}
+ */
+async function ignoredBy(git, repo, rels) {
+  // Unquoted, so a name with a letter past ASCII is given back as it was asked; one git still quotes matches none.
+  const r = await git(repo, ['-c', 'core.quotePath=false', 'check-ignore', '--', ...rels]);
+  if (r.code === 0) return r.stdout.split('\n').filter((rel) => rels.includes(rel));
+  if (r.code === 1 || rels.length === 1) return []; // 1: git ignores none of them
+  /** @type {string[]} */
+  const each = [];
+  for (const rel of rels) each.push(...(await ignoredBy(git, repo, [rel])));
+  return each;
 }
