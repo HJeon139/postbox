@@ -16,8 +16,11 @@ import { trying } from './model-try-fixture.mjs';
 import { HOST, rig, running, settled, until } from './remote-turns-helpers.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
-/** What ssh’s words can carry here: a path of this computer, a line of ssh’s stderr, or Postbox’s quote of one. */
-const SSH_WORDS = /\/Users\/|known_hosts|Load key|ssh said|terminating|Offending|bad permissions|Permission denied|connect to host|Connection refused/;
+/**
+ * What ssh’s words can carry here: the path the failures name (a recorded turn’s own text names another of this
+ * computer’s), a line of ssh’s stderr, or Postbox’s quote of one.
+ */
+const SSH_WORDS = /\/Users\/someone|known_hosts|Load key|ssh said|terminating|Offending|bad permissions|Permission denied|connect to host|Connection refused/;
 
 /**
  * Each of ssh’s failures, ssh exiting 255: a bad ~/.ssh/config, a changed host key whose known_hosts line goes in
