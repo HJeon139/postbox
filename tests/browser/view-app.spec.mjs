@@ -15,7 +15,7 @@ import { SCANS } from '../../tools/uat/doc-query-probe.mjs';
 import * as arrange from '../arrange.mjs';
 import { playwrightBrowsers } from '../fixtures/playwright-browsers.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
-import { allowBrowser } from './view-browser.mjs';
+import { allowBrowser, ownPlaywright } from './view-browser.mjs';
 
 const CHART = `<h2 style="margin:8px 0">Orders fall as price rises</h2><div id="c"></div><script>
 postbox.ready.then(async () => {
@@ -209,7 +209,7 @@ test('a capture lets through only GETs to its own origin', async () => {
     </script>`,
   );
   const got = own.got;
-  const b = new AppBrowser({ dir: playwrightBrowsers() });
+  const b = new AppBrowser({ dir: playwrightBrowsers(), load: ownPlaywright });
   try {
     const port = own.port;
     const png = await b.capture({ origin: `http://127.0.0.1:${port}`, threadId: 't', itemId: 'i', width: 800, height: 600, theme: 'light' });
