@@ -2,7 +2,6 @@
 // runs as it runs any other, in a session and a worktree of its own, and its result wakes its parent once.
 
 import { inHostsCopy } from './adapters/hosts-copy.mjs';
-import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
 import { startBatch } from './child-batch.mjs';
 import { grantsOf, narrowed } from './child-grants.mjs';
@@ -63,8 +62,6 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
   if (runs.no) return refused(runs.no);
   const { backend, where, at } = runs;
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));
-  // Each start is one agent setting another to work, so it counts as a wake does, and the same guard ends a loop of them.
-  if (atCap(conv)) return stopChain(rt, conv);
   const home = homeOf(rt, turn, conv.id, args.thread, parent);
   if (home.no) return refused(home.no);
   const low = quotaFirst(rt, backend, at, { sessionId, turnId: turn.id, task: text });
@@ -258,7 +255,6 @@ function begin(
   const child = rt.sessions.ensure(conv.id, persona.id, {
     brief: `${se.handle} started you for one task, in the thread of the message it started you from. You can update its review blocks, unless you review them: settle their threads, and post revisions, though not who must approve them.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave. What git ignores isn’t committed: as you leave, Postbox moves the files of it that ${se.handle}’s folder lacks to a folder it names to ${se.handle}. Publish a file the room should have, such as a report or a figure, with write_asset.` : inTheirs}${endText(se.handle, stay, Boolean(parent.child))}`,
   });
-  rt.threads.patch(conv.id, (/** @type {any} */ t) => ({ hops: (t.hops ?? 0) + 1 }));
   // It sees its task, not what the room or the thread said before it came.
   const seen = { seenItem: rt.store.pending.items(conv.id).at(-1)?.id ?? null, seenIn: { [threadId]: line.id } };
   rt.sessions.update(child.id, {

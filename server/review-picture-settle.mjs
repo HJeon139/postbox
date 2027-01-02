@@ -21,6 +21,30 @@ const filedBy = (mine, id, missing) => [
 ];
 
 /**
+ * How a turn that carried a review for its ask left it: names still owed, any given, any it had no room for, those
+ * lost as it was sent, and whether one of these was lost for the first time.
+ * @param {PictureRecord} r @param {Held[]} mine @param {string[]} owed @param {string[]} delivered
+ */
+function leftBy(r, mine, owed, delivered) {
+  const gone = owed.filter((n) => mine.some((h) => h.carried.includes(n) && !delivered.includes(n)));
+  return {
+    owing: owed.length > 0,
+    got: delivered.length > 0,
+    short: owed.some((n) => mine.some((h) => h.later?.includes(n))),
+    gone,
+    fresh: gone.some((n) => !r.ask?.went?.includes(n)),
+  };
+}
+
+/**
+ * Whether a turn short of room starts another for the rest, judged over every review it carried for an ask, as they
+ * share its room: it gave a picture, lost none as it was sent, asked for or not, or lost one asked for for the first
+ * time. Each leaves fewer, so pictures lost every time don’t start turns without end (#2903).
+ * @param {{ got: boolean, fresh: boolean }[]} after @param {Set<string>} missing
+ */
+const wentOn = (after, missing) => after.some((a) => a.got || a.fresh) || !missing.size;
+
+/**
  * The turn reached its agent (turn-finish.mjs, turn-stop.mjs): what it delivered of each review, named with why, or
  * named as had at an earlier revision is the agent’s, and an ask loses those names. A host turn that may still be
  * attached settles nothing yet (attachable). One still owing names starts the next turn, unwoken, when this one
@@ -34,7 +58,7 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
   pastSettled(rt, sessionId, turn, se);
   if (!turn?.id || !holds(se, turn.id) || (turn.remote && attachable(se, turn.id))) return;
   const missing = missingOf(turn);
-  /** @type {{ itemId: string, revision: number, next: boolean, gone: string[] }[]} */
+  /** @type {(ReturnType<typeof leftBy> & { itemId: string, revision: number })[]} */
   const after = [];
   rt.sessions.update(sessionId, (/** @type {any} */ now) => {
     /** @type {Record<string, PictureRecord>} */
@@ -61,6 +85,8 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
       );
       const gave = new Set([...names, ...filed, ...named.map((o) => o.name)]);
       const owed = (r.ask?.names ?? []).filter((n) => !gave.has(n));
+      const left = leftBy(r, mine, owed, delivered);
+      const went = [...(r.ask?.went ?? []).filter((n) => !left.gone.includes(n)), ...left.gone]; // the last lost, last
       const { held: _, ask, named: _n, filed: _f, ...rest } = r;
       out[id] = {
         ...rest,
@@ -69,18 +95,17 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
         ...(named.length ? { named } : {}),
         ...(Object.keys(shas).length ? { shas } : {}),
         ...(held.length ? { held } : {}),
-        ...(ask ? { ask: { ...ask, names: owed } } : {}),
+        ...(ask ? { ask: { ...ask, names: owed, ...(went.length ? { went } : {}) } } : {}),
       };
       if (!mine.some((h) => h.asked)) continue;
-      const gone = owed.filter((n) => mine.some((h) => h.carried.includes(n) && !delivered.includes(n)));
-      const room = owed.some((n) => mine.some((h) => h.later?.includes(n)));
-      after.push({ itemId: id, revision: r.revision, next: owed.length > 0 && (delivered.length > 0 || room), gone });
+      after.push({ itemId: id, revision: r.revision, ...left });
     }
     return { reviewPictures: kept(out) };
   });
+  const on = wentOn(after, missing);
   for (const a of after) {
     supersededDropped(rt.delivery, sessionId, a.itemId);
-    if (a.next && !stopped) followUp(rt, sessionId, a.itemId, { wake: false });
+    if (a.owing && (a.got || (a.short && on)) && !stopped) followUp(rt, sessionId, a.itemId, { wake: false });
     else if (a.gone.length) tellWaiting(rt, sessionId, { itemId: a.itemId, revision: a.revision, names: a.gone });
   }
 }

@@ -174,7 +174,7 @@ The conversation’s own rules and added folders are the parent’s too, read at
 
 **Starting one needs no card.** intent.md already says so of subagents: they “run with their parent’s tools”.
 
-**What bounds it.** Each start counts toward the room’s loop guard, as a wake does, and the count holds while a child is in the room, since its result wakes its parent. So agents that start agents without end are stopped by the same guard, one after another too. Besides that there are three levels: at the third, `start_agent` is refused, and says to do the work itself or hand it back. A run clock on the parent stops its children with it.
+**What bounds it.** No start is refused for number ([#2903](https://github.com/HJeon139/postbox/issues/2903)); past four at once on a computer, a first turn waits for a place (“A cap on children at once”). There are three levels: at the third, `start_agent` is refused, and says to do the work itself or hand it back. A run clock on the parent stops its children with it.
 
 ## A message handed over
 
@@ -311,7 +311,6 @@ On 17 December 2026 the owner chose four features of Claude Managed Agents’ mu
 - **Each child’s line says how the batch stands:** “2 of 5” after its own state, as each ends. No phases: a line already says a child started, is at work or waits, and how it ended, which is what Managed Agents’ `created`, `phase_started` and the end of completed, stopped or error say.
 - **`stop_agent` ends one child of the batch,** and the batch still waits for the rest. Stop on the parent ends them all and wakes no one, as for one child. What had already ended still reaches it, as a notice its next turn reads, as each would have reached it alone.
 - **A batch can’t take a waiting `message`:** each answer of a handed message goes to who wrote it, not to the parent.
-- Each start counts toward the room’s loop guard, as one does now.
 
 ### An advisor
 

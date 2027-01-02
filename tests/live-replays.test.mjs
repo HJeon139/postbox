@@ -60,7 +60,7 @@ test('Delivery.accepted narrowed to entries marks only those the turn took', () 
   store.emit('session', { id: 'se_b', handle: 'beta', personaId: 'p_beta', threadId: 'th_c', state: 'idle' });
   const running = new Running();
   running.begin({ sessionId: 'se_b' });
-  const delivery = new Delivery({ store, bus: new Bus(), running, chainHeld: () => false, sizeOf: () => 0 });
+  const delivery = new Delivery({ store, bus: new Bus(), running, sizeOf: () => 0 });
   const a = delivery.send({ sessionId: 'se_b', threadId: 'th_c', source: 'mention', itemId: 'it_1', from: 'alpha' });
   const b = delivery.send({ sessionId: 'se_b', threadId: 'th_c', source: 'mention', itemId: 'it_2', from: 'alpha' });
   delivery.takeOne('se_b', a.id, 'tu_1');

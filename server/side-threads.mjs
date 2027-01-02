@@ -1,12 +1,10 @@
-// Agents waking agents, in the conversation where the person reads (#372): the chain’s loop guard, who answers for a persona
+// Agents waking agents, in the conversation where the person reads (#372): who answers for a persona
 // in a topic thread or an old side thread (its one session in the conversation: no forks, #228), the card that asks to
 // add an agent the conversation doesn’t have, and the lines of side threads from before #372. Functions take the
 // Runtime first (designs/architecture/code-size.md, “What a move may change”).
 
-import { HOP_LIMIT } from '../shared/limits.mjs';
 import { endFixes } from './apps.mjs';
 import { askMarks } from './asked-report.mjs';
-import { atCap, stopChain } from './chain-stop.mjs';
 import { isChild, noCard } from './child-asks.mjs';
 import { joinConversation } from './conversation-join.mjs';
 import { clip } from './helpers.mjs';
@@ -15,8 +13,6 @@ import { dropScheduledWake } from './scheduled-wakes.mjs';
 import { askToAdd, closeOwnCard, dropHeld } from './wake-cards.mjs';
 
 export { resolveHop } from './wake-cards.mjs';
-// The chain’s cap, 1,000 wakes in a row unless POSTBOX_CHAIN_LIMIT sets another (#1623: no room sets its own).
-export { HOP_LIMIT };
 
 // ── Agents waking agents ───────────────────────────────────────────────────────────
 
@@ -27,24 +23,22 @@ export const SUMMARY_WAKES_NO_ONE = 'A summary for the conversation wakes no one
  * An agent wakes another by an @-mention in what it said (itemId, that message), as an entry in its inbox (#110, #228,
  * #372). `bounce`: a reply going back on its own (reply-back.mjs). An add card and the entry keep its mark, so a turn
  * only such replies woke may end quietly (designs/rooms-at-scale.md, “A reply that names no one”, #1543). `wake: false`
- * stores it for the end of the waker’s turn to wake (mention-entries.mjs). Past HOP_LIMIT wakes in a row without the
- * person, the chain stops: the wake doesn’t go, and the room says so once (#1623).
+ * stores it for the end of the waker’s turn to wake (mention-entries.mjs). No number of wakes stops the next one
+ * (designs/intent.md, “Attention and wakes”).
  */
-
 export function agentWake(
   rt,
   fromSessionId,
   handle,
   text,
   {
-    confirmed = false,
     replyIn = undefined,
     fromTurnId = rt.turns.get(fromSessionId)?.id,
     itemId = null,
     prose = false,
     wake = true,
     retryId = undefined,
-    bounce = false,
+    bounce = false, // whether it’s a reply that goes back, not a mention its agent wrote
   } = {},
 ) {
   // Checked here, not in each tool, so no path that wakes from a turn gets around it (#225, #637). The turn is the one the
@@ -57,11 +51,11 @@ export function agentWake(
   // Retired, it can’t be answered: a reply would have nowhere to go.
   if (from.retiredFork) return { ok: false, message: 'Your session was retired, so it can’t wake anyone.' };
   // The conversation: every session lives in one. A fork from before #228 wakes from the conversation it came from.
-  // Read pending, as all this decides on: its hop count decides the limit (#796); an agent joined then is woken (#623).
+  // Read pending, as all this decides on: an agent joined behind a held commit is woken (#623).
   const parent = rt.store.pending.thread(rt.threads.conversationToWrite(from.threadId));
   const target = rt.sessions.pendingIn(parent.id).find((x) => x.personaId === p.id && !x.retiredFork);
   if (target?.id === from.id) return { ok: false, message: `@${p.handle} is you: just carry on.` };
-  // A host turn’s replay after a restart posts a mention it already handed over (#1138’s class): stored once, counted once.
+  // A host turn’s replay after a restart posts a mention it already handed over (#1138’s class): stored once.
   if (target && retryId && rt.delivery.inbox(target.id).some((/** @type {any} */ e) => e.retryId === retryId)) return { ok: true, itemId };
   // Where the waker speaks now: a topic thread it’s in, else the conversation. Agents talk where the person reads,
   // never in a side thread of their own (#372); a turn still in an old side thread hands off in the conversation.
@@ -74,17 +68,9 @@ export function agentWake(
   // A bounce keeps its mark on the card, so what is held is told as a reply, not a mention (#1518).
   const card = { text, replyIn: at === parent.id ? null : at, fromTurnId, itemId, ...(bounce ? { bounce } : {}) };
   if (!target) return wakeAbsent(rt, from, parent, p, card, prose);
-  // A loop guard, not a limit to manage (#1623): no card and nothing for the person, who sees one line. The person’s
-  // Allow on an add card is their acting, which started the count again.
-  if (!confirmed && atCap(parent)) return stopChain(rt, parent);
-  const hop = (parent.hops ?? 0) + 1;
-  rt.threads.patch(parent.id, { hops: hop });
-  // A mention is already the waker’s message there, so the wake’s number in the chain (#114) goes on the
-  // turn’s first item: it marks the turn, not necessarily the paragraph with the mention. One message can wake several
-  // agents, so each wake’s number is kept (wakes); hop stays the first. A wake with no message of its own (a test’s, a card’s from before) posts one as the waker’s.
+  // A mention is already the waker’s message there. A wake with no message of its own (a test’s, a card’s from before) posts one as the waker’s.
   const said = itemId ? rt.store.pending.item(at, itemId) : null;
-  if (said) rt.threads.patchItem(at, said.id, { hop: said.hop ?? hop, wakes: [...(said.wakes ?? (said.hop ? [said.hop] : [])), hop] });
-  const message = { kind: 'agent', sessionId: from.id, personaId: from.personaId, handle: from.handle, text, status: 'done', hop, wakes: [hop], fromTurnId };
+  const message = { kind: 'agent', sessionId: from.id, personaId: from.personaId, handle: from.handle, text, status: 'done', fromTurnId };
   const it = said ?? rt.threads.addItem(at, message);
   recordAgentMessage(rt, from.id, 'to', p.handle, text);
   recordAgentMessage(rt, target.id, 'from', from.handle, text);
@@ -110,27 +96,6 @@ const replyInOf = (rt, se) => {
   const at = rt.turns.get(se.id)?.threadId;
   return at && at !== se.threadId ? at : null;
 };
-
-/** The sources of entries one agent makes for another, which a chain of wakes is made of. */
-const CHAINED = new Set(['mention', 'review', 'rereview', 'task', 'result']);
-
-/**
- * When the last agent working in a conversation ends its turn with nothing left to answer, the chain of wakes has ended,
- * as when an agent acks a hand-off without waking anyone, so its count starts again (#492): separate chains don’t add up
- * to the cap, and a chain the cap stopped can start again. A wake waiting on an add card keeps it, until you answer.
- * @param {any} rt @param {string} threadId  where the turn that ended spoke
- */
-export function endChain(rt, threadId) {
-  const conv = rt.threads.conversationToWrite(threadId);
-  if (!rt.store.pending.thread(conv)?.hops) return;
-  if (rt.sessions.pendingIn(conv).some((se) => rt.turns.has(se.id) || rt.exiting.has(se.id))) return;
-  // A temporary agent’s result is still to come, and wakes the agent that started it (child-close.mjs).
-  if (rt.sessions.pendingIn(conv).some((se) => rt.store.pending.persona(se.personaId)?.child)) return;
-  // A mention, a review or a re-review still waiting in an inbox there is the chain going on (designs/rooms-at-scale.md, “Delivery”).
-  if (rt.sessions.pendingIn(conv).some((se) => rt.delivery.waiting(se.id).some((e) => CHAINED.has(e.source)))) return;
-  if (rt.store.pending.items(conv).some((x) => x.kind === 'hop' && x.status === 'open')) return;
-  rt.threads.patch(conv, { hops: 0 });
-}
 
 /**
  * The person stopped an agent, or removed it (#228): agents’ messages waiting for it are stopped, since a waiting

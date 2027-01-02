@@ -82,9 +82,6 @@ export const CHILD_PENDING = {
     'agentWake',
     'agentWake',
     'agentWake',
-    'endChain', // the conversation’s hops and queued wakes, maybe held behind a commit (#796)
-    'endChain', // whether a temporary agent is there, maybe started behind a held commit
-    'endChain',
     'dropWakes', // Stop’s stopped entries name the message each sender sent, maybe settled behind a held commit
     // the thread’s members and sessions, so a second mention behind a held commit finds the session the first made
     'threadPersona',

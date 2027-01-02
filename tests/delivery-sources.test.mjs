@@ -16,7 +16,7 @@ function rig(state = 'idle') {
   const bus = new Bus();
   const woke = [];
   bus.on('entry.waiting', ({ sessionId }) => woke.push(sessionId));
-  const delivery = new Delivery({ store, bus, running: new Running(), chainHeld: () => false, sizeOf: () => 0 });
+  const delivery = new Delivery({ store, bus, running: new Running(), sizeOf: () => 0 });
   return { delivery, woke };
 }
 

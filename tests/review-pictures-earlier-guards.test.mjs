@@ -91,17 +91,6 @@ test('#2731 an ask for another earlier revision replaces the one before it', asy
   });
 });
 
-test('#2731 past the turns Postbox starts for a session’s reads in an hour, an earlier revision’s ask starts none', async () => {
-  const f = await revisedRoom(FILES);
-  const now = Date.now();
-  f.rt.sessions.update(f.sb.id, () => ({ pictureWakes: Array.from({ length: 12 }, () => now) }));
-  const before = f.turnsOf('beta').length;
-  const out = await readIn(f, 'beta', f.sb, { id: 'viz', version: 1, pictures: ['chart.png'] });
-  assert.match(textOf(out), /Postbox starts no turn for these just now; your next turn’s message carries them, whatever starts it: chart\.png\./);
-  await f.idle();
-  assert.equal(f.turnsOf('beta').length, before + 1, 'no turn but the one that read');
-});
-
 test('#2731 a turn says of an earlier revision’s pictures what returns each, apart from the current revision’s, and no hint of its own', () => {
   const left = [
     { name: 'a.png', itemId: 'it_1', why: 'room', past: true },

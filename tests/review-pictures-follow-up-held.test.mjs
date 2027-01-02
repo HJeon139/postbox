@@ -1,11 +1,11 @@
 // The turn a read’s ask starts, while its session can’t start one (#2581, server/review-picture-asks.mjs): paused by its
-// run clock, out of quota, failed and waiting for the person, past FOLLOW_UPS.perHour; and an ask is saved before the
+// run clock, out of quota, failed and waiting for the person; and an ask is saved before the
 // read’s answer promises that turn.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as arrange from './arrange.mjs';
-import { checks, FOLLOW_UPS, hostRead, names, open, promised, reads, replies, roomOf, turnsUpTo } from './review-pictures-asks-room.mjs';
+import { checks, hostRead, names, open, promised, replies, roomOf, turnsUpTo } from './review-pictures-asks-room.mjs';
 
 test('a reader paused by its run clock keeps the ask’s turn waiting, says so, and gets it once the clock lets it', async () => {
   const f = await roomOf(undefined);
@@ -29,16 +29,6 @@ test('a reader paused by its run clock keeps the ask’s turn waiting, says so, 
   await turnsUpTo(f, before + 2);
   assert.deepEqual(f.turnsOf('alpha').slice(before).map(names), [[], ['chart.png']]);
   assert.deepEqual(open(f), []);
-});
-
-test(`a session’s reads start at most FOLLOW_UPS.perHour (${FOLLOW_UPS.perHour}) turns in an hour, whichever reviews they read`, async () => {
-  const f = await roomOf(undefined);
-  const lately = Array.from({ length: FOLLOW_UPS.perHour }, (_, i) => Date.now() - 1000 * (i + 1));
-  arrange.setSession(f.rt, f.sa.id, { pictureWakes: lately });
-  const past = await reads(f, 1, 0);
-  assert.match(past.texts[0], new RegExp(`Postbox starts no turn for these, as it started ${FOLLOW_UPS.perHour} for your reads in the last hour`));
-  assert.deepEqual(past.turns, [[]]);
-  assert.deepEqual(open(f), ['chart.png']);
 });
 
 for (const [label, failure, back] of /** @type {const} */ ([

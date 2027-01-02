@@ -16,7 +16,7 @@ function rig(sizes) {
   const running = new Running();
   running.begin({ sessionId: 'se_b' });
   const sizeOf = (/** @type {any} */ e) => sizes[e.itemId ?? e.text] ?? 0;
-  return new Delivery({ store, bus: new Bus(), running, chainHeld: () => false, sizeOf });
+  return new Delivery({ store, bus: new Bus(), running, sizeOf });
 }
 
 test('a notice that arrived first and fills the budget doesn’t leave out the entry that starts the turn', () => {

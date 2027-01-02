@@ -1,5 +1,5 @@
 // The delivery scenario’s triggers (#508, tests/uat/e2e/scenarios/delivery.md, designs/508/testing-strategy.md):
-// wakes held behind a card and released by its answer, a chain stopped at its cap, a mention past the catch-up cap, an edit while a delivery
+// wakes held behind a card and released by its answer, a mention past the catch-up cap, an edit while a delivery
 // waited, a turn that failed before any output, and a labeled resend. tools/uat/triggers.mjs adds them to TRIGGERS.
 // Each reads only what `main` records (tools/uat/room-delivery.mjs), and names the requirements it serves.
 
@@ -14,7 +14,7 @@ const prompts = (f, to) => (inputsOf(f, to) ?? []).filter((x) => x.kind === 'pro
 
 /**
  * Two pairs’ wakes waiting behind one open card at once: its own, and one held on it from another pair (#439). Since
- * #1623 that card is an add card: past the chain’s cap the chain stops (chainStopped), with no card to hold anything.
+ * #1623 that card is an add card.
  */
 function heldBehindCard(f) {
   const out = [];
@@ -43,16 +43,15 @@ function heldReleased(f) {
   return out;
 }
 
-/**
- * The chain stopped at the cap the run’s Postbox enforces (`- chain-limit:`, tools/uat/scenario.mjs), as #1623 has it:
- * the room said so in one line, and no wake card asked the person to allow the next wake.
- */
-function chainStopped(f) {
-  const items = itemsOf(f);
-  if (items.some((it) => it.kind === 'hop' && !it.join)) return [];
-  return items
-    .filter((it) => it.kind === 'system' && it.variant === 'chain-stopped')
-    .map((it) => ({ at: it.at ?? null, evidence: `The room said once that agents stopped waking each other after ${it.wakes} wakes, with no card.` }));
+/** Six or more replies by agents in a row, with nothing from the person between them and no card about a wake. */
+function agentsWentOn(f) {
+  const out = [];
+  let run = 0;
+  for (const it of itemsOf(f)) {
+    if (it.kind === 'user' || it.kind === 'hop') run = 0;
+    if (it.kind === 'agent' && ++run === 6) out.push({ at: it.at ?? null, evidence: `Six replies by agents in a row, up to ${it.id}, with no card.` });
+  }
+  return out;
 }
 
 /** A mention with CATCH_UP_ITEMS or more items after it before its agent’s next turn, which still reached it. */
@@ -147,12 +146,12 @@ export const DELIVERY_TRIGGERS = {
     recorded: reads,
     run: heldReleased,
   },
-  'chain-stopped': {
-    issue: 1623,
+  'agents-went-on': {
+    issue: 2903,
     requirements: ['AT-5'],
-    says: 'a chain at its cap stopped with one line, and no card',
+    says: 'agents answered each other six times in a row, with no card and nothing from you',
     recorded: reads,
-    run: chainStopped,
+    run: agentsWentOn,
   },
   'mention-past-cap': {
     issue: 484,

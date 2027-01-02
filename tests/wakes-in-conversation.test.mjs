@@ -29,8 +29,7 @@ test('#372, #1518: an @-mention wakes the agent in the conversation, its reply p
       ['beta', 'The 1st and 3rd.'],
     ],
   );
-  // The mention is the wake’s message: it carries its number in the chain, and no copy is posted.
-  assert.equal(said[0].hop, 1);
+  // The mention is the wake’s message, and no copy is posted.
   assert.equal(sides(store).length, 0, 'no side thread');
   assert.equal(
     store.items(t.id).some((x) => x.kind === 'sidelink'),
@@ -68,25 +67,15 @@ test('#372 a hand-off that needs the waker to act wakes it exactly once', async 
   const approved = store.items(t.id).find((x) => x.kind === 'agent' && x.text === 'Re-reviewed abc123: approved.');
   assert.deepEqual(approved.wentBack, ['beta']);
   assert.equal(store.items(t.id).findLast((x) => x.kind === 'agent').text, 'Re-reviewed abc123: approved.');
-  // Two wakes chained, then alpha’s answer going back to beta, which reacted and ended the chain (#1523), so its count
-  // starts again (#492).
-  assert.deepEqual(
-    store
-      .items(t.id)
-      .filter((x) => x.kind === 'agent' && x.hop)
-      .map((x) => x.hop),
-    [1, 2, 3],
-  );
-  assert.equal(store.state.threads[t.id].hops, 0);
 });
 
-test('#372 a wake with a message of its own posts it in the conversation as the waker’s, with its number in the chain', async () => {
+test('#372 a wake with a message of its own posts it in the conversation as the waker’s', async () => {
   const { store, rt, adapter, t, alpha, beta } = setup();
   const r = rt.agentWake(alpha.id, 'beta', 'Which editions?');
   assert.equal(r.ok, true);
   await settle(rt);
   const msg = store.items(t.id).find((x) => x.kind === 'agent' && x.handle === 'alpha');
-  assert.deepEqual([msg.text, msg.hop, msg.sessionId], ['Which editions?', 1, alpha.id]);
+  assert.deepEqual([msg.text, msg.sessionId], ['Which editions?', alpha.id]);
   assert.deepEqual(
     turnsOf(adapter, beta.id).map((c) => [c.thread, c.message.itemId]),
     [[t.id, msg.id]],

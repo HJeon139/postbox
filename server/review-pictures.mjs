@@ -214,16 +214,20 @@ async function fitOne(rt, se, out, { where, it: live }, room, { remote, checks }
   // had: a reader that names a picture no longer has it, even one unchanged since an earlier revision.
   const again = AGAIN.get(out)?.get(it.id);
   const mine = again && (again.it.revision ?? 1) === it.revision ? again.names : [];
-  const owed = [...new Set([...(openAsk(sessionOf(rt, se), it.id)?.names ?? []), ...mine])];
+  const ask = openAsk(sessionOf(rt, se), it.id);
+  // One lost as a turn was sent goes after the rest, the last lost at the end, so it can’t keep them waiting.
+  const last = (/** @type {string} */ n) => ask?.went?.indexOf(n) ?? -1;
+  const owed = [...new Set([...(ask?.names ?? []), ...mine])].sort((a, b) => last(a) - last(b));
   const all = picturesOf(rt.assets, where, it).filter((p) => !got.has(p.name) || owed.includes(p.name));
-  const list = [...all.filter((p) => owed.includes(p.name)), ...all.filter((p) => !owed.includes(p.name))];
+  const list = [...owed.flatMap((n) => all.filter((p) => p.name === n)), ...all.filter((p) => !owed.includes(p.name))];
   // Here, a picture no turn carries gets a file the agent may open; on a host there’s none.
   const { given, left } = list.length ? await fitWithin(rt.store, where, it, list, room, { files: !remote, checks }) : { given: [], left: [] };
   out.given.push(...given);
   out.left.push(...left);
   // What it has of the review after this turn: the pictures given, and those named with all there is of them; one left
   // out for room comes with its next turn. One with none is noted too, so it isn’t looked at again until its next revision.
-  const later = left.filter((l) => comesAgain(l.why)).map((l) => l.name);
+  // Only what a fuller turn had no room for: one that couldn’t be read would start turn after turn with nothing in it.
+  const later = left.filter((l) => l.why === 'room').map((l) => l.name);
   // Those unchanged since an earlier revision aren’t sent again: the turn names them as given then, but for those owed.
   const earlier = earlierOf(recordOf(sessionOf(rt, se), it.id), it, scopeOf(rt, se)).filter((e) => !owed.includes(e.name));
   out.taken.push({

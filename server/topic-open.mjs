@@ -37,7 +37,6 @@ export function startTopic(rt, threadId, itemId) {
     woke: null,
     members: [],
     lastSpeaker: null,
-    hops: 0,
     queue: [],
     createdAt: Date.now(),
   });

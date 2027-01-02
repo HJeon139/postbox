@@ -1,5 +1,5 @@
 // #1591: a failed uncommitted-work step at the end of a turn is marked postbox: true and reported once per refusal,
-// so two Antigravity agents exchanging “Thanks, noted.” while staying uncommitted still end their exchange.
+// so an Antigravity agent with nothing to add still ends an exchange quietly while its worktree stays uncommitted.
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { Runtime } from '../../server/runtime.mjs';
 import { Store } from '../../server/store.mjs';
 import { git, project } from './agent-worktree-fixture.mjs';
 
-test('#1591 two agents whose worktrees stay uncommitted end a “Thanks, noted.” exchange instead of looping', async () => {
+test('#1591 a turn with nothing to add ends quietly though Postbox couldn’t commit its worktree', async () => {
   const { project: p, workRoot } = await project('two-uncommitted');
   const store = new Store(null);
   const calls = [];
@@ -25,14 +25,13 @@ test('#1591 two agents whose worktrees stay uncommitted end a “Thanks, noted.�
     fork() {},
     async deliver(_session, message, ctx) {
       calls.push({ handle: ctx.persona.handle, text: message.text ?? '' });
-      if (calls.length > 20) return;
       const dir = await agentWorktree(ctx.persona, ctx.project, workRoot);
-      if (calls.filter((c) => c.handle === ctx.persona.handle).length === 1) {
-        git(dir, ['checkout', '-q', '-b', `own-${ctx.persona.handle}`]);
+      if (calls.length === 1) ctx.text('@beta please check');
+      else if (calls.length === 2) ctx.text('Looks good.');
+      else if (calls.length === 3) {
+        // alpha has nothing to add, and its worktree, on a branch of its own, can’t be committed for it.
+        git(dir, ['checkout', '-q', '-b', 'own-alpha']);
         writeFileSync(join(dir, 'wip.txt'), 'uncommitted\n');
-        ctx.text(`@${ctx.persona.handle === 'alpha' ? 'beta' : 'alpha'} please check`);
-      } else {
-        ctx.text('Thanks, noted.');
       }
       await commitTurnAndReport(dir, ctx, workRoot, { log: () => {} });
     },
@@ -50,12 +49,16 @@ test('#1591 two agents whose worktrees stay uncommitted end a “Thanks, noted.�
   rt.sendMessage(t.id, { text: '@alpha start' });
   for (let i = 0; i < 2000 && rt.turns.size; i++) await new Promise((r) => setTimeout(r, 2));
   await new Promise((r) => setTimeout(r, 20));
-  assert.ok(calls.length < 10, `expected exchange to end early, got ${calls.length} turns`);
-  const failedSteps = store
-    .items(t.id)
-    .flatMap((i) => i.activity?.steps ?? [])
-    .filter((s) => s.id === 'postbox-uncommitted-work');
-  assert.equal(failedSteps.length, 2, 'each agent’s refusal shows once, not on every reply');
+  assert.deepEqual(
+    calls.map((c) => c.handle),
+    ['alpha', 'beta', 'alpha', 'alpha'],
+    'the last is the notice of what stayed uncommitted',
+  );
+  assert.deepEqual(
+    store.items(t.id).filter((i) => i.status === 'failed'),
+    [],
+    'Postbox’s own step isn’t the agent’s work, so the turn owes no reply',
+  );
   await store.close();
 });
 
