@@ -1,9 +1,11 @@
 // This spec checks the transcript window’s W5 (#866) at the top of what the page has loaded: Alt+↑ one press at a time
-// keeps focus on each item above as the load there lands and draws the first loaded item again, and a jump to that
-// item keeps focus there too. Beside window-w5.spec.mjs, which is at its size.
+// keeps focus on each item above as the load there lands and draws the first loaded item again, a jump to that item
+// keeps focus there too, and Alt+↑ waits on the load above while items arrive, then every mounted item’s place is
+// right. Beside window-w5.spec.mjs, which is at its size.
 
 import { expect, test } from '@playwright/test';
 import { seedBigRoom } from '../../tools/uat/big-room.mjs';
+import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, settled, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -33,6 +35,20 @@ const ids = () => app.store.items(room).map((/** @type {any} */ it) => it.id);
 const focusedKey = (page) => page.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement?.closest('#main > [data-key]'))?.dataset.key);
 /** @param {any} page @param {string} key */
 const item = (page, key) => page.locator(`#main > [data-key="${key}"]`);
+
+/** Every mounted article says its place among all the conversation’s items, and how many there are. @param {any} page */
+async function expectPlaces(page) {
+  const all = ids();
+  const index = new Map(all.map((k, i) => [k, i]));
+  const rows = await page
+    .locator('#main > [role="article"]:not([hidden])')
+    .evaluateAll((ns) => ns.map((n) => ({ key: n.getAttribute('data-key'), at: n.getAttribute('aria-posinset'), of: n.getAttribute('aria-setsize') })));
+  expect(rows.length, 'articles are mounted').toBeGreaterThan(0);
+  for (const r of rows) {
+    expect.soft(r.at, `${r.key}’s place`).toBe(String((index.get(r.key ?? '') ?? -2) + 1));
+    expect.soft(r.of, `${r.key}’s set size`).toBe(String(all.length));
+  }
+}
 
 /** The id of the first item the page has loaded. @param {any} page */
 const firstLoaded = (page) => page.evaluate((t) => import('/app/js/client.mjs').then((m) => m.itemsOf(t)[0].id), room);
@@ -94,4 +110,23 @@ test('#866 Alt+↑ one press at a time through the top of what’s loaded keeps 
     await expect.poll(() => focusedKey(page), { message: `press ${k + 1} reaches the item ${k} above it` }).toBe(all[at - k]);
     await settled(page);
   }
+});
+
+test('#866 Alt+↑ past what’s loaded waits for the load above, and items that arrive meanwhile leave every place right (RV1)', async ({ page }) => {
+  await open(page);
+  const loaded = await firstLoaded(page);
+  const above = ids()[ids().indexOf(loaded) - 1];
+  // Every load above what the page holds waits until the items below have arrived.
+  const hold = await holdLoadsAbove(page);
+  await jumpTo(page, loaded);
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(() => hold.held, { message: 'Alt+↑ waits on a load above' }).toBeGreaterThan(0);
+  for (let k = 1; k <= 3; k++) arrange.post(app.rt, room, { kind: 'user', text: `Arrived while loading, ${k}.` });
+  await synced(page, app);
+  expect(await focusedKey(page), 'focus waits on the item until the load lands').toBe(loaded);
+  hold.release();
+  await expect.poll(() => focusedKey(page), { message: 'Alt+↑ reaches the item above, once loaded' }).toBe(above);
+  await expect(item(page, above)).toBeInViewport();
+  await settled(page);
+  await expectPlaces(page);
 });
