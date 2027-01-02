@@ -11,6 +11,7 @@ import { otherNeeds } from './other-needs.mjs';
 import { openPalette } from './palette.mjs';
 import { openPlaces } from './places-menu.mjs';
 import { railHidden, railShown, toggleRail } from './rail-collapse.mjs';
+import { directMessages } from './rail-dms.mjs';
 import { refreshRows, row, stripItem, updateRow } from './rail-row.mjs';
 import { ringFor } from './ring.mjs';
 import { roomLineEl } from './room-line-view.mjs';
@@ -212,6 +213,8 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
   // Kept between repaints: it follows its own agents.
   const agents = threadId ? agentsSection(threadId) : null;
   const others = otherNeeds(openSettings);
+  const projectOf = () => S().threads[threadId]?.projectId ?? pid ?? Object.keys(S().projects)[0];
+  const direct = directMessages(threadId, () => openNewThread(projectOf()));
   const paint = () => {
     // fill() re-appends the kept Agents section, which drops focus inside it; give it back to the same node (F1).
     const had = el.contains(document.activeElement) ? document.activeElement : null;
@@ -219,8 +222,7 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
     if (had instanceof HTMLElement && had.isConnected && document.activeElement !== had) had.focus({ preventScroll: true });
   };
   const paintRail = () => {
-    const t = threadId ? S().threads[threadId] : null;
-    const projectId = t?.projectId ?? pid ?? Object.keys(S().projects)[0];
+    const projectId = projectOf();
     const threads = threadsOf(projectId);
     others.paint(projectId);
     fill(
@@ -228,12 +230,8 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
       others.el,
       threadsRow(projectId, view === 'threads'),
       agents?.el,
-      h(
-        'div.rail-sec',
-        h('span.label', 'Direct messages'),
-        h('button.btn.ghost.icon.sm', { type: 'button', 'aria-label': 'New conversation', onclick: () => openNewThread(projectId) }, icon('plus')),
-      ),
-      h('div', { id: 'rail-threads' }),
+      direct.head,
+      direct.list,
       h(
         'div.rail-sec',
         h('span.label', 'Rooms'),
@@ -257,17 +255,9 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
         buildLine(),
       ),
     );
-    const rowsT = el.querySelector('#rail-threads');
     const rowsR = el.querySelector('#rail-rooms');
-    rowsT.id = '';
     rowsR.id = '';
-    syncList(
-      rowsT,
-      threads.filter((x) => x.kind !== 'room'),
-      (x) => x.id,
-      (x) => row(x, threadId),
-      (n, x) => updateRow(n, x, threadId),
-    );
+    direct.paint(threads.filter((x) => x.kind !== 'room'));
     syncList(
       rowsR,
       threads.filter((x) => x.kind === 'room'),
@@ -299,6 +289,7 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
         const sel = `pb-ring[data-session="${CSS.escape(ch.data.id)}"]`;
         for (const r of [...el.querySelectorAll(sel), ...strip.querySelectorAll(sel)]) ringFor(ch.data, r.getAttribute('size'), r);
         others.refresh();
+        direct.refresh();
         if (refreshRows(el, threadId)) structural = true;
         if (!structural) return;
       }

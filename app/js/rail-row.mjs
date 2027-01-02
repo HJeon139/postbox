@@ -47,6 +47,9 @@ export function needsYouIn(t) {
   return Boolean(lead?.state === 'needs' && !needsAnother(lead));
 }
 
+/** How many of a conversation’s messages are unread. @param {any} t @returns {number} */
+export const unreadOf = (t) => sessionsOf(t.id).reduce((sum, x) => sum + (x.retiredFork ? 0 : (x.unread ?? 0)), 0);
+
 const busyOrNeeds = (se) => busy(se) || se.state === 'needs' || se.state === 'stopping';
 
 export function row(t, active) {
@@ -61,7 +64,7 @@ export function updateRow(n, t, active, fresh = false) {
   const lead = threadState(t);
   const main = lead && ses.includes(lead) ? lead : (ses[0] ?? lead);
   const away = lead && (lead.sideTurn || !ses.includes(lead)) && busyOrNeeds(lead) ? ' in a side thread' : '';
-  const unread = ses.reduce((a, x) => a + (x.unread ?? 0), 0);
+  const unread = unreadOf(t);
   if (t.id === active) n.setAttribute('aria-current', 'page');
   else n.removeAttribute('aria-current');
   const named = t.kind === 'room' ? ses : main ? [main] : [];
@@ -87,8 +90,7 @@ export function updateRow(n, t, active, fresh = false) {
 }
 
 export function stripItem(x, active) {
-  const ses = sessionsOf(x.id).filter((s) => !s.retiredFork);
-  const unread = ses.reduce((a, s) => a + (s.unread ?? 0), 0);
+  const unread = unreadOf(x);
   return h(
     'a',
     { href: `#/t/${x.id}`, 'aria-current': x.id === active ? 'page' : null },
