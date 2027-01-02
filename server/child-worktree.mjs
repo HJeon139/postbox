@@ -84,6 +84,16 @@ export function inPlace(task, { repos, dir }, kept = []) {
 }
 
 /**
+ * What a child is told when its task keeps paths its parent’s (designs/architecture/child-sessions.md, “An ignored
+ * input”): a path can’t show whether it’s for reading or writing, so those are for reading, and what it writes goes to
+ * the same path in its copy. Nothing when none is kept. @param {Place} place @param {string[]} [kept]
+ */
+export function keptNote({ repos, dir }, kept = []) {
+  const tops = repos.filter((top) => kept.some((path) => path.startsWith(`${top}/`)));
+  return tops.length ? ` The paths in your task under ${tops.join(' or ')} are for reading, and anything you write goes to the same path under ${dir}.` : '';
+}
+
+/**
  * Claude Code rules that keep a child’s edits out of its parent’s folder. None where its own copy is inside that folder,
  * as when Postbox’s data folder is: they’d shut it out of its own. @param {Place} place @returns {string[]}
  */
