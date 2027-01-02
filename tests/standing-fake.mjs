@@ -22,7 +22,13 @@ export function room(items, answers, thread = { id: 'th', kind: 'thread' }) {
       const a = answers[Math.min(prompts.length - 1, answers.length - 1)];
       return a === null ? null : { text: typeof a === 'string' ? a : JSON.stringify(a), costUsd: 0.002 };
     },
-    store: { items: () => items, writable: true, epoch: 1, state: { threads: { [thread.id]: thread } } },
+    store: {
+      items: () => items,
+      item: (/** @type {string} */ _th, /** @type {string} */ id) => items.find((it) => it.id === id),
+      writable: true,
+      epoch: 1,
+      state: { threads: { [thread.id]: thread } },
+    },
     threads: {
       lineage: () => [thread.id],
       patch: (/** @type {string} */ _id, /** @type {any} */ patch) => Object.assign(thread, patch),

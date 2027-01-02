@@ -31,11 +31,35 @@ export function quotedIn(quote, text) {
   return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(q)}(?:$|[^\\p{L}\\p{N}])`, 'u').test(norm(text));
 }
 
-/** @typedef {{ it: any, p: number }} Placed  an item, at its position in the thread */
+/** A form’s fields whose values the person types, rather than picks from the agent’s options. */
+const TYPED_FIELDS = new Set(['text', 'longtext']);
+
+/**
+ * The words of an item that the person typed, the only ones a keep’s sentence or a drop’s quote may come from: a
+ * message’s text, and of an answer to a block only its review comments, a choice’s other and a form’s text fields. The
+ * rest of an answer’s line (“Dismissed:”, a block’s title, a chosen option’s label) is the agent’s words.
+ * @param {any} it @param {any} block  the block item it answers, if any @returns {string}
+ */
+export function typedOf(it, block) {
+  if (it.kind !== 'voice') return wordsOf(it);
+  const comments = Array.isArray(it.comments) ? it.comments.map((/** @type {any} */ c) => c?.text) : [];
+  // The block’s answer only while it’s the one this line says: a later answer to the same block has a line of its own.
+  const values = block?.answer?.voice === it.text ? (block.answer.values ?? {}) : {};
+  const fields =
+    block?.block?.type === 'form' && Array.isArray(block.block.fields)
+      ? block.block.fields
+          .filter((/** @type {any} */ f) => TYPED_FIELDS.has(f?.kind) && Object.hasOwn(values, f.id))
+          .map((/** @type {any} */ f) => values[f.id])
+      : [];
+  return [...comments, values.other, ...fields].filter((s) => typeof s === 'string' && s.trim()).join('\n\n');
+}
+
+/** @typedef {{ it: any, p: number, typed: string }} Placed  an item, at its position in the thread, and what the person typed in it (typedOf) */
+/** @typedef {{ text: string, typed: string }} Said  the person’s new words a call read, and what they typed in that item */
 
 /**
  * The kept set once the answer’s entries that hold are applied, oldest first, as id → kind and sentence.
- * @param {any} answer  from answerIn @param {{ shown: Map<string, Placed>, kept: Placed[], said: string[], places: number }} read
+ * @param {any} answer  from answerIn @param {{ shown: Map<string, Placed>, kept: { it: any, p: number }[], said: Said[], places: number }} read
  *   shown: the person’s items the call read, and the kept ones it was shown; kept: the set before it; said: the
  *   person’s new words it read
  * @returns {Map<string, { p: number, as: string, sentence: string }>}
@@ -43,12 +67,13 @@ export function quotedIn(quote, text) {
 export function keptAfter(answer, { shown, kept, said, places }) {
   const set = new Map(kept.map(({ it, p }) => [it.id, { p, as: it.kept.as, sentence: it.kept.sentence }]));
   const drops = (Array.isArray(answer.drop) ? answer.drop : []).filter((d) => d && set.has(d.id) && WHYS.includes(d.why));
-  // A drop holds only with a quote of the person’s new words, so an agent’s words never end one.
-  for (const d of drops) if (d.why !== 'room' && said.some((s) => quotedIn(d.quote, s))) set.delete(d.id);
+  // A drop holds only with a quote of the person’s new words that they typed, so an agent’s words never end one, even
+  // those an answer’s line repeats.
+  for (const d of drops) if (d.why !== 'room' && said.some((s) => quotedIn(d.quote, s.text) && quotedIn(d.quote, s.typed))) set.delete(d.id);
   for (const k of Array.isArray(answer.keep) ? answer.keep : []) {
     const at = shown.get(k?.id);
     const sentence = typeof k?.sentence === 'string' ? k.sentence.trim() : '';
-    if (!at || !KINDS.includes(k.as) || sentence.length > SENTENCE_CHARS || !quotedIn(sentence, wordsOf(at.it))) continue;
+    if (!at || !KINDS.includes(k.as) || sentence.length > SENTENCE_CHARS || !quotedIn(sentence, at.typed)) continue;
     set.set(k.id, { p: at.p, as: k.as, sentence });
   }
   for (const d of drops) {

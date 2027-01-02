@@ -5,7 +5,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { markedBelow } from '../shared/marked-items.mjs';
-import { answerIn, keptAfter } from './standing-answer.mjs';
+import { answerIn, keptAfter, typedOf } from './standing-answer.mjs';
 import { OWN_PLACES, PLACES } from './standing-kept.mjs';
 import { readerOf } from './standing-model.mjs';
 import { answeredIn, readerPrompt, toRead } from './standing-prompt.mjs';
@@ -56,8 +56,10 @@ export async function readStanding(rt, threadId) {
   costOf(rt, threadId, r?.costUsd);
   const answer = answerIn(r?.text);
   if (!answer) return { read: 0, more: false, failed: true };
-  const shown = new Map([...keptNow, ...pieces].map((x) => [x.it.id, { it: x.it, p: x.p }]));
-  const after = keptAfter(answer, { shown, kept: keptNow, said: pieces.map((x) => x.text), places });
+  const typed = (/** @type {any} */ it) => typedOf(it, it.blockItemId ? rt.store.item(threadId, it.blockItemId) : null);
+  const shown = new Map([...keptNow, ...pieces].map((x) => [x.it.id, { it: x.it, p: x.p, typed: typed(x.it) }]));
+  const said = pieces.map((x) => ({ text: x.text, typed: typed(x.it) }));
+  const after = keptAfter(answer, { shown, kept: keptNow, said, places });
   for (const { it } of keptNow) if (!after.has(it.id)) rt.threads.patchItem(threadId, it.id, { kept: null });
   for (const [id, k] of after) {
     const was = shown.get(id)?.it.kept;

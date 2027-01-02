@@ -43,7 +43,7 @@ const PUBLISHED = {
   'store-outage.mjs': ['settleOrphanTurns'], // at a reload, when nothing is held
   'thread-catch-up.mjs': ['threadTail', 'threadCatchUp', 'threadLines', 'readUpTo', 'reactionLines'], // prompts for a later turn
   'thread-summary.mjs': ['lineOf', 'lineOf', 'summarizeThread', 'summarizeThread'], // summaries for a later turn
-  'standing-reader.mjs': ['readStanding'], // what still stands, for a later turn: the reader’s prompt, as a summary’s (#2310)
+  'standing-reader.mjs': ['readStanding', 'readStanding'], // what still stands, for a later turn: the reader’s prompt, as a summary’s, and the block an answer is to, for what the person typed in it (#2310)
   'tool-ask.mjs': ['resolveToolAsk'], // the person’s answer to an ask they see
   'view-app/consent.mjs': ['resolveViewAsk', 'settleDownloads'], // the person’s answer to the download card they see, and at startup a card a stop cut short, before any write is held (#95)
   'view-app/view-app.mjs': ['picture'], // the app’s item, to render as the person sees it: the picture leaves the process

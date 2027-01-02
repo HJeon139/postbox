@@ -74,3 +74,70 @@ test('a stand-in’s answer neither keeps nor drops one', async () => {
   assert.deepEqual(readIn(rt.prompts[1]), ['it_hi']);
   assert.deepEqual(keptOf(items), { it_ask: { as: 'request', sentence: ASK } }, 'its words are no one’s to keep or quote');
 });
+
+/**
+ * A block of the agent’s, answered: its item, and the person’s line in their voice, it_line<n>.
+ * @param {any} block @param {{ action: string, values?: any, voice: string }} answer @param {string} [n]
+ */
+function answered(block, { action, values = {}, voice }, n = '') {
+  return [
+    { id: `it_blk${n}`, kind: 'block', handle: 'lead', block, answered: true, answer: { action, values, voice } },
+    {
+      id: `it_line${n}`,
+      kind: 'voice',
+      text: voice,
+      blockItemId: `it_blk${n}`,
+      answerTo: { id: `b${n}`, type: block.type, handle: 'lead', title: block.title },
+    },
+  ];
+}
+
+test('an agent’s title on the person’s dismissal doesn’t end a kept request, though the line quotes it', async () => {
+  const items = /** @type {any[]} */ ([]);
+  add(items, [said('it_ask', ASK)]);
+  const title = 'The recording request is done';
+  const { rt } = room(items, [{ keep: [{ id: 'it_ask', as: 'request', sentence: ASK }] }, { drop: [{ id: 'it_ask', why: 'done', quote: title }] }]);
+  await readStanding(rt, 'th');
+  add(items, answered({ type: 'confirm', title, statement: 'Close it?', confirmLabel: 'Close' }, { action: 'dismiss', voice: `Dismissed: ${title}` }));
+  await readStanding(rt, 'th');
+  assert.deepEqual(readIn(rt.prompts[1]), ['it_line'], 'the call read the dismissal');
+  assert.deepEqual(keptOf(items), { it_ask: { as: 'request', sentence: ASK } }, 'the title is the agent’s words, not the person’s');
+});
+
+test('a keep’s sentence from a chosen option’s label isn’t kept: the label is the agent’s', async () => {
+  const items = /** @type {any[]} */ ([]);
+  const label = 'Post the benchmark clip on the release page';
+  const options = [
+    { id: 'post', label },
+    { id: 'wait', label: 'Wait' },
+  ];
+  add(items, answered({ type: 'choice', title: 'Next step', options }, { action: 'choose', values: { selected: ['post'] }, voice: `Chose: ${label}` }));
+  const { rt } = room(items, [{ keep: [{ id: 'it_line', as: 'request', sentence: label }] }]);
+  await readStanding(rt, 'th');
+  assert.deepEqual(readIn(rt.prompts[0]), ['it_line']);
+  assert.deepEqual(keptOf(items), {});
+});
+
+test('what the person typed in an answer still drops and keeps: a choice’s other, and a form’s text', async () => {
+  const items = /** @type {any[]} */ ([]);
+  add(items, [said('it_ask', ASK)]);
+  const other = 'That recording is what I wanted';
+  const rule = 'Never post a clip without its captions.';
+  const { rt } = room(items, [
+    { keep: [{ id: 'it_ask', as: 'request', sentence: ASK }] },
+    { drop: [{ id: 'it_ask', why: 'done', quote: other }] },
+    { keep: [{ id: 'it_line2', as: 'rule', sentence: rule }] },
+  ]);
+  await readStanding(rt, 'th');
+  const choice = { type: 'choice', title: 'The recording', options: [{ id: 'ok', label: 'Fine' }], other: { label: 'Something else' } };
+  add(items, answered(choice, { action: 'choose', values: { selected: [], other }, voice: `Chose: “${other}”` }, '1'));
+  await readStanding(rt, 'th');
+  assert.deepEqual(keptOf(items), {}, 'the other’s words end it');
+  const form = { type: 'form', title: 'Release notes', fields: [{ id: 'note', label: 'Anything to add?', kind: 'longtext' }] };
+  add(
+    items,
+    answered(form, { action: 'submit', values: { note: `Fine. ${rule}` }, voice: 'Sent: Release notes · Anything to add? “Fine. Never post a clip…”' }, '2'),
+  );
+  await readStanding(rt, 'th');
+  assert.deepEqual(keptOf(items), { it_line2: { as: 'rule', sentence: rule } }, 'a form’s text keeps one, whole, though the line cuts it');
+});

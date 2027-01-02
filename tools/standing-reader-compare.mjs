@@ -101,7 +101,13 @@ export async function loadConversations(data, ids) {
 function roomOf({ thread, items }, reader) {
   return {
     standing: reader,
-    store: { items: () => items, writable: true, epoch: 1, state: { threads: { [thread.id]: thread } } },
+    store: {
+      items: () => items,
+      item: (/** @type {string} */ _th, /** @type {string} */ id) => items.find((it) => it.id === id),
+      writable: true,
+      epoch: 1,
+      state: { threads: { [thread.id]: thread } },
+    },
     threads: {
       patch: (/** @type {string} */ _id, /** @type {any} */ patch) => Object.assign(thread, patch),
       patchItem(/** @type {string} */ _th, /** @type {string} */ id, /** @type {any} */ patch) {
