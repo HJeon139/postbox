@@ -47,7 +47,9 @@ export function codexShellsOf(shells, jobs) {
     const [shell, ...more] = loose[i];
     if (shell && !more.length && loose.every((l, j) => j === i || !l.includes(shell))) f.shell = shell;
   });
-  r.others = r.others.filter((s) => !r.found.some((f) => f.shell === s));
+  // A shell whose `-c` ps shows, and that runs no job’s command or last words, is a foreground call: never kept.
+  const foreground = (/** @type {Proc} */ s) => shellRuns(s) !== null && !jobs.some((j) => runsCommand(s, j.command) || ends(s, words(j.command)));
+  r.others = r.others.filter((s) => !r.found.some((f) => f.shell === s) && !foreground(s));
   const lost = r.found.filter((f) => !f.shell);
   if (lost.length === 1 && r.others.length === 1 && shellRuns(r.others[0]) === null) lost[0].shell = r.others.pop() ?? null;
   return r;

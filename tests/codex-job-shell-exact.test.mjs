@@ -120,3 +120,38 @@ test('#1606 a Codex job whose words ps doesn’t show is still found beside a jo
   assert.deepEqual(await stopOne(procs, hidden, [FIRST, hidden]), { pgid: 800, killed: [[-800, 'SIGINT']] });
   assert.deepEqual(await stopOne(procs, FIRST, [FIRST, hidden]), { pgid: 745, killed: [[-745, 'SIGINT']] });
 });
+
+test('#1606 a turn’s Stop that keeps two Codex jobs it can’t tell apart still kills the foreground shell beside them', async () => {
+  const { killed, kill } = recorder();
+  const keep = [
+    { id: 'a', command: './j.sh > a.log 2>&1' },
+    { id: 'b', command: './j.sh > b.log 2>&1' },
+  ];
+  const list = async () => [PS[0], own(700, '/bin/sh ./j.sh'), own(710, '/bin/sh ./j.sh'), own(800, '/bin/zsh -lc npm test')];
+  const { kept, gone } = await stopTurn({ pid: CLI }, { keep, exited: Promise.resolve(), kill, list, find: codexShellsOf });
+  await gone;
+  assert.deepEqual(
+    kept.map((k) => [k.id, k.groups.map((g) => g.pgid)]),
+    [
+      ['a', [700, 710]],
+      ['b', [700, 710]],
+    ],
+  );
+  assert.deepEqual(killed, [
+    [-CLI, 'SIGKILL'],
+    [-800, 'SIGKILL'],
+  ]);
+});
+
+test('#1606 a Codex shell whose `-c` ps shows is kept with a job whose last words it runs', async () => {
+  const { killed, kill } = recorder();
+  const keep = [{ id: 's', command: 'sh -c ./j.sh > a.log 2>&1' }]; // the login shell is replaced by `sh -c ./j.sh`
+  const list = async () => [PS[0], own(800, 'sh -c ./j.sh')];
+  const { kept, gone } = await stopTurn({ pid: CLI }, { keep, exited: Promise.resolve(), kill, list, find: codexShellsOf });
+  await gone;
+  assert.deepEqual(
+    kept.map((k) => [k.id, k.groups.map((g) => g.pgid)]),
+    [['s', [800]]],
+  );
+  assert.deepEqual(killed, [[-CLI, 'SIGKILL']]);
+});
