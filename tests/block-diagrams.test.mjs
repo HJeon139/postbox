@@ -139,6 +139,16 @@ test('with front matter, a directive or a comment above a diagram, the refusal q
   }
 });
 
+test('the “;” hint is a “may”, and isn’t given for a “;” that ends the line', async () => {
+  const { rt, t, adapter } = setup();
+  const note = await turn(rt, adapter, t, (tools) => tools.show_block({ block: { ...review, id: 'semi-1', content: fence(BROKEN) } }));
+  assert.match(note.message, /so the rest of that line may be read as a new one: if it’s meant as text, write it without the “;”\./, note.message);
+  const unclosed = 'flowchart TD\n  A --> B;\n  B --> C[Build;\n  C --> D';
+  const end = await turn(rt, adapter, t, (tools) => tools.show_block({ block: { ...review, id: 'semi-2', content: fence(unclosed) } }));
+  assert.ok(end.message.includes('line 3 (“B --> C[Build;”)'), end.message);
+  assert.doesNotMatch(end.message, /A “;” ends a statement/, end.message);
+});
+
 test('a block with no diagram answers at once, as before', async () => {
   const { rt, t, adapter } = setup();
   let r;

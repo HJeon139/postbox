@@ -33,13 +33,17 @@ export function lineIn(src, error) {
 
 /**
  * Where a diagram fails and why, for an agent to fix it without asking: its line, quoted, and Mermaid’s message, with
- * the cause when the line has a “;”, which ends a statement in Mermaid, so what follows reads as a statement of its own.
+ * a likely cause when the line has a “;” with text after it, which ends a statement in Mermaid, so what follows may
+ * read as a statement of its own.
  * @param {string} src @param {{ message: string, line?: number | null }} error
  */
 export function brokenAt(src, error) {
   const { n, note } = lineIn(src, error);
   const text = n ? (src.split('\n')[n - 1] ?? '').trim() : '';
   const line = n ? `, line ${Math.min(n, 9999)}${text ? ` (“${cutText(text, 120)}”)` : ''}` : '';
-  const semicolon = text.includes(';') ? ' A “;” ends a statement in Mermaid, so the rest of that line is read as a new one: write it without the “;”.' : '';
+  // Only with text after it: a “;” at the end of a line ends its statement as meant, so it’s no clue there.
+  const semicolon = /;\s*\S/.test(text)
+    ? ' A “;” ends a statement in Mermaid, so the rest of that line may be read as a new one: if it’s meant as text, write it without the “;”.'
+    : '';
   return { line, said: `Mermaid said: “${mermaidSaid(error)}”.${note}${semicolon}` };
 }
