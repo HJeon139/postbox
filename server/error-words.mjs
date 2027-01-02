@@ -35,3 +35,15 @@ export function wordsFor(e, failed, next = '') {
   const own = /** @type {any} */ (e)?.userMessage;
   return typeof own === 'string' && own.trim() ? own : failedWith(failed, e, next);
 }
+
+/**
+ * A tool call’s answer when the call threw (server/mcp.mjs and its host twin, server/remote/turns-tools.mjs): the words
+ * Postbox wrote for agents as they are, else the error by its code, so a Node call under a tool can’t reach an agent in
+ * Node’s words. The server’s log keeps the error. @param {string} tool @param {unknown} e
+ */
+export function toolFailed(tool, e) {
+  const own = /** @type {any} */ (e)?.userMessage;
+  if (typeof own === 'string' && own.trim()) return own;
+  console.error(`The ${tool} call failed:`, e);
+  return failedWith(`Postbox couldn’t finish ${tool}`, e, 'The server’s log has why; check what the call changed before you call it again.');
+}

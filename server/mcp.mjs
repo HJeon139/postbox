@@ -10,6 +10,7 @@ import { withCheck } from './app-check-wait.mjs';
 import { periodFor } from './background-period.mjs';
 import { offersBring } from './bring.mjs';
 import { noteAnswer, notedTools } from './empty-reply.mjs';
+import { toolFailed } from './error-words.mjs';
 import { callBy } from './mcp-call-by.mjs';
 import { callerOf } from './mcp-caller.mjs';
 import { asksByPrompt, NOT_YOUR_PROMPT, permission, toAbortSignal } from './permission-prompt.mjs';
@@ -109,8 +110,9 @@ async function callTool(rt, sessionId, msg, turnToken, gone, { reply, fail }) {
     const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given, by)), gone, turn);
     return reply(await answerOf(rt, sessionId, { name, r, turn }));
   } catch (e) {
-    if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
-    return reply({ content: [{ type: 'text', text: e.userMessage ?? e.message }], isError: true });
+    // Only what Postbox wrote for agents passes on: Node’s own words can name a path on this computer (#732).
+    const text = e instanceof AgentFileError ? e.message : toolFailed(name, e);
+    return reply({ content: [{ type: 'text', text }], isError: true });
   }
 }
 
