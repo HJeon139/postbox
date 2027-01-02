@@ -19,6 +19,6 @@ Shows which agent backends this Postbox can run, and how they reach Postbox’s 
 
 1. Run the demo (`node tools/demo.mjs --port 4180`) and open <http://127.0.0.1:4180/> while it plays; keep the tab open.
 2. Open the tab and compare the backends with the server’s startup log.
-3. Compare “Disk” with `du -sh` of the demo’s data folder and `df -h` of its disk.
+3. Compare “Disk” with `du -sxHk` of the demo’s data folder, times 1,024 bytes, and the “Avail” column of `df -H` for it. The line counts in decimal units (1 GB is 1,000,000,000 bytes), as `df -H` does; `du -h` and `df -h` count in binary ones (1 G is 1,073,741,824 bytes), about 7% more per G, so don’t compare with those.
 
-**Pass if:** The list matches, no session-id-only endpoint is offered, and “Disk” is within a few percent of `du` and `df`.
+**Pass if:** The list matches, no session-id-only endpoint is offered, and “Disk” is within a few percent of the bytes from `du -sxHk` and “Avail” from `df -H`.
