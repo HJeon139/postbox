@@ -11,9 +11,15 @@ const WHOLE_CHARS = 2_000;
 const LINES_CHARS = 2_000;
 /** How much of an older message its line has. */
 const LINE = 100;
+/** After a compaction: the most of one message to the agent, and of all the whole ones, about 15,000 tokens (#2035). */
+const AGAIN_CHARS = 5_000;
+const AGAIN_WHOLE_CHARS = 60_000;
 
 /** @typedef {{ id: string, text: string, to: string[], answered?: boolean }} Said  one message of the person’s, whom it was to, and whether they’ve answered */
-/** @typedef {{ said: Said[], left: number }} Asked  the messages a turn carries, oldest first, and how many came before them */
+/**
+ * The messages a turn carries, oldest first, and how many came before them. again: the agent’s handle, on its first turn
+ * after a compaction. @typedef {{ said: Said[], left: number, again?: string | null }} Asked
+ */
 
 const NOTHING = Object.freeze({ said: [], left: 0 });
 
@@ -76,6 +82,7 @@ export function askedFor(rt, turn) {
   return {
     said: list.map((/** @type {any} */ it) => ({ id: it.id, text: String(it.text), to: it.to ?? [], answered: answered(rt, here, it) })),
     left,
+    again: turn.asksDue ? (here.find((/** @type {any} */ se) => se.id === turn.sessionId)?.handle ?? null) : null,
   };
 }
 
@@ -89,30 +96,43 @@ const oneLine = (/** @type {string} */ text) => text.replace(/\s+/g, ' ').trim()
 
 /**
  * The messages as the turn gives them, newest first until each budget is full: whole ones, then lines. Once one doesn’t
- * fit whole, none before it is whole, so the list reads in one order. @param {Asked} asked
+ * fit whole, none before it is whole, so the list reads in one order. After a compaction (`again`), the whole ones reach
+ * much further back, past WHOLE_CHARS only for those to the agent or the room. @param {Asked} asked
  */
-function fitted({ said, left }) {
+function fitted({ said, left, again }) {
   /** @type {string[]} */
   const whole = [];
-  /** @type {string[]} */
-  const lines = [];
-  let room = WHOLE_CHARS;
-  let i = said.length - 1;
-  for (; i >= 0; i--) {
-    const text = line(said[i], ASK_CHARS, ` (read_message { id: "${said[i].id}" } has the rest)`);
-    if (text.length > room) break;
+  /** @type {Said[]} */
+  const older = [];
+  const most = again ? AGAIN_CHARS : ASK_CHARS;
+  let room = again ? AGAIN_WHOLE_CHARS : WHOLE_CHARS;
+  const near = room - WHOLE_CHARS;
+  for (const m of said.toReversed()) {
+    const text = line(m, most, ` (read_message { id: "${m.id}" } has the rest)`);
+    const toIt = !m.to.length || m.to.includes(again ?? '');
+    if (room - text.length < (toIt ? 0 : near)) {
+      if (!again || toIt) room = 0;
+      older.push(m);
+      continue;
+    }
     room -= text.length;
     whole.unshift(text);
   }
+  /** @type {string[]} */
+  const lines = [];
   room = LINES_CHARS;
-  for (; i >= 0; i--) {
-    const text = line({ ...said[i], text: oneLine(said[i].text) }, LINE, '');
+  for (const m of older) {
+    const text = line({ ...m, text: oneLine(m.text) }, LINE, '');
     if (text.length > room) break;
     room -= text.length;
     lines.unshift(text);
   }
-  return { whole, lines, before: left + i + 1 };
+  return { whole, lines, before: left + older.length - lines.length };
 }
+
+/** What an agent is told on its first turn after a compaction, whose summary may have dropped a rule (#2035). */
+const AGAIN =
+  'Your conversation was summarized since you were last given these whole, and a summary can drop a rule. So the messages to you are whole again below, as far back as fits. Read them for what still holds, such as what you may not do and how the person wants work done, and keep to it.';
 
 /** The section a turn’s facts carry, or nothing. @param {Asked} [asked] */
 export function askedText(asked = NOTHING) {
@@ -124,7 +144,7 @@ export function askedText(asked = NOTHING) {
 
 Oldest first. “Answered” means the agent it’s to has replied, so a question is closed, but a job or a rule holds until it’s done or a later message changes it, however many agents raise something else. Where two disagree, the later one counts.
 
-${[earlier, cut, ...whole].filter(Boolean).join('\n\n')}
+${[asked.again ? AGAIN : '', earlier, cut, ...whole].filter(Boolean).join('\n\n')}
 
 A message is for the agents it’s to, and for those they bring in. Don’t ask another agent about one it has answered, or do its work again. Before you start or ask for work, check which part of them that serves. What serves none of it, however real, goes in the report in a line. Whoever leads checks each part is done before the last report.`;
 }
