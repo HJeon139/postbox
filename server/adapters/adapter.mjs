@@ -6,6 +6,7 @@
  *   work: 'events' | 'open-tool-call' | 'model-checks', backgroundTasks?: string, signInError: Record<string, unknown> | null }} RemoteCapabilities
  */
 
+// capabilities.scriptsTools (#2986): it calls tools from scripts that print an answer whole, so a tool’s picture goes as a file.
 // capabilities.promptImages (#2581): 'parts', it takes the person’s pictures and a review’s as image parts of the turn’s message (a host
 // turn’s stdin file); 'paths', as files it opens with the message (a host turn’s folder); with neither, the message
 // names their files to open (server/adapters/turn-pictures.mjs).

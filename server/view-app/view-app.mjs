@@ -101,7 +101,7 @@ function captureMessage(id, app, win, region, slice, saved) {
  * The tool, for the session it acts for. Refuses an app outside the agent’s conversation, asks the person before the
  * first download, and says plainly when it can’t show anything.
  * @param {any} rt @param {string} sessionId @param {{ appId?: unknown, region?: unknown }} args
- * @param {{ threadId: () => string, endSegment: () => void, images: boolean, blind?: boolean }} ctx  images: its agent sees a tool’s, on a
+ * @param {{ threadId: () => string, endSegment: () => void, images: boolean, files?: boolean, blind?: boolean }} ctx  files: it opens the saved file instead (scriptsTools); images: its agent sees a tool’s, on a
  *   host through its daemon and shim too; blind: an agent on a host whose backend sees none, whatever its host carries
  */
 export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, ctx) {
@@ -130,7 +130,7 @@ const tooLarge = (image) => Boolean(image && Buffer.byteLength(image.data, 'base
  * The app’s picture, once the person has allowed the browser that takes it, or why there’s none. Saved in the agent’s
  * folder, but for an agent on a host, whose folder isn’t on this computer.
  * @param {any} rt @param {string} sessionId @param {any} app @param {any} region
- * @param {{ threadId: () => string, endSegment: () => void, images: boolean }} ctx @param {{ onHost?: boolean }} [o]
+ * @param {{ threadId: () => string, endSegment: () => void, images: boolean, files?: boolean }} ctx @param {{ onHost?: boolean }} [o]
  */
 async function picture(rt, sessionId, app, region, ctx, { onHost: away = false } = {}) {
   const { id } = app;
@@ -175,8 +175,9 @@ async function picture(rt, sessionId, app, region, ctx, { onHost: away = false }
   const saved = away ? null : await save(rt, sessionId, name, png);
   return {
     ok: true,
-    message: captureMessage(id, app, win, region, slice, saved),
-    image: ctx.images ? { data: png.toString('base64'), mimeType: 'image/png' } : null,
+    message: `${captureMessage(id, app, win, region, slice, saved)}${saved && ctx.files ? ' Open that file with view_image to see it.' : ''}`,
+    // With no folder to save it in, an agent that opens files still gets the image.
+    image: ctx.images || (ctx.files && !saved) ? { data: png.toString('base64'), mimeType: 'image/png' } : null,
   };
 }
 
