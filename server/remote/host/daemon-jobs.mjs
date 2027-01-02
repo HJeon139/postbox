@@ -54,14 +54,16 @@ async function endKeeping(d, c, m) {
   const runner = await liveRunner(d, turn);
   if (!runner) return false;
   const jobs = d.proc.jobGroups(runner.pid, m.keep);
-  if (!jobs) {
+  const bootId = d.proc.bootId();
+  // A record without this boot’s ID would read as a reboot’s once the ID can be read, and every job as ended (#1606).
+  if (!jobs || bootId === null) {
     fail(c, 'internal', 'This host’s processes can’t be listed, so the turn runs on until its background jobs end.', 'stop', turn);
     return false;
   }
   if (jobs.some((j) => !j.groups.length)) return false;
   // Written before the kill: once the CLI is gone, nothing else says which processes were the turn’s jobs.
   mkdirSync(d.p.jobs, { recursive: true, mode: DIR_MODE });
-  await writeAtomic(d, d.p.turnJobs(turn), JSON.stringify({ bootId: d.proc.bootId(), jobs }));
+  await writeAtomic(d, d.p.turnJobs(turn), JSON.stringify({ bootId, jobs }));
   // The CLI may have started a turn of its own meanwhile, which a kill would cut off. One that starts in the moment
   // after this look is: it can only be reporting a job’s end, which wakes the agent anyway.
   const still = (await sizeOf(d.p.turn(turn, TURN_FILES.out))) === m.at;
@@ -82,13 +84,16 @@ async function endKeeping(d, c, m) {
 
 /**
  * A turn’s kept jobs, each with the groups of it still there. After a reboot none is. Undefined with no record of any,
- * and null if it can’t be told now.
+ * and null if it can’t be told now: the processes can’t be listed, or this boot’s ID can’t be read.
  * @param {Daemon} d @param {string} turn @returns {Promise<Job[] | null | undefined>}
  */
 async function jobsLeft(d, turn) {
   const rec = await readJson(d, d.p.turnJobs(turn));
   if (!Array.isArray(rec?.jobs)) return undefined;
-  if (rec.bootId !== d.proc.bootId()) return rec.jobs.map((/** @type {Job} */ j) => ({ id: j.id, groups: [] }));
+  const boot = d.proc.bootId();
+  // An ID that can’t be read now says nothing of a reboot: which jobs run can’t be told (#1606).
+  if (boot === null) return null;
+  if (rec.bootId !== boot) return rec.jobs.map((/** @type {Job} */ j) => ({ id: j.id, groups: [] }));
   const left = rec.jobs.map((/** @type {Job} */ j) => ({ id: j.id, groups: d.proc.groupsLeft(j.groups) }));
   return left.some((/** @type {any} */ j) => j.groups === null) ? null : left;
 }

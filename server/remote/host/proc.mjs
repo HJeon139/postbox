@@ -24,7 +24,7 @@ const AFTER_COMM = 3;
 export const runProgram = (file, args) =>
   execFileSync(file, args, { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } });
 
-/** This boot’s ID, a lowercase UUID, or null where the host doesn’t give one. @param {ProcOpts} [opts] */
+/** This boot’s ID, a lowercase UUID, or null where the host doesn’t give one: not a reboot, but can’t tell (#1606). @param {ProcOpts} [opts] */
 export function bootId({ readFile = readFileSync, run = runProgram, platform = process.platform } = {}) {
   try {
     const id = (platform === 'darwin' ? run('/usr/sbin/sysctl', ['-n', 'kern.bootsessionuuid']) : readFile('/proc/sys/kernel/random/boot_id', 'utf8'))

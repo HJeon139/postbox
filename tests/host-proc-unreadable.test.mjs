@@ -1,5 +1,5 @@
-// A host whose /proc can’t be read, such as one with an empty filesystem mounted over it: which kept jobs still run
-// can’t be told then, so none reads as ended and no record of them goes (#1606).
+// A host whose /proc can’t be read, such as one with an empty filesystem mounted over it, or whose boot ID can’t be:
+// which kept jobs still run can’t be told then, so none reads as ended and no record of them goes (#1606).
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
@@ -7,8 +7,8 @@ import { test } from 'node:test';
 import { tidyJobs } from '../server/remote/host/daemon-jobs.mjs';
 import { listProcesses } from '../server/remote/host/proc.mjs';
 import { groupsLeft, jobGroups } from '../server/remote/host/proc-jobs.mjs';
-import { KEEP } from './remote-daemon-jobs-rig.mjs';
-import { setup } from './remote-daemon-setup.mjs';
+import { GROUPS, KEEP, quiet, running } from './remote-daemon-jobs-rig.mjs';
+import { hello, setup } from './remote-daemon-setup.mjs';
 
 /** The process reading the list: the daemon, here. */
 const SELF = 4000;
@@ -60,6 +60,50 @@ test('#1606 a record of kept jobs stays while /proc lists nothing, however old i
     });
     await tidyJobs(d);
     assert.ok(existsSync(path), 'its job may still run');
+  } finally {
+    await s.done();
+  }
+});
+
+test('#1606 a boot ID that can’t be read is no reboot: which jobs run can’t be told, and none is stopped or forgotten', async () => {
+  const s = setup();
+  try {
+    mkdirSync(s.p.jobs, { recursive: true });
+    const path = s.p.turnJobs('t1');
+    writeFileSync(path, JSON.stringify({ bootId: s.state.boot, jobs: GROUPS }));
+    const c = await hello(s);
+    s.state.boot = /** @type {any} */ (null);
+    c.send('jobs', { turn: 't1' });
+    const e = await c.msgs.next('error');
+    assert.deepEqual([e.code, e.re, e.turn], ['internal', 'jobs', 't1'], 'not every job ended');
+    c.send('job-stop', { turn: 't1', job: 'b1' });
+    await c.msgs.next('error');
+    assert.deepEqual(s.kills, []);
+    utimesSync(path, 1, 1);
+    const d = /** @type {any} */ ({
+      p: s.p,
+      now: Date.now,
+      settings: { logRetention: 60_000 },
+      proc: { bootId: () => null, groupsLeft: (/** @type {any} */ g) => g },
+      log: () => {},
+    });
+    await tidyJobs(d);
+    assert.ok(existsSync(path), 'the record stays');
+  } finally {
+    await s.done();
+  }
+});
+
+test('#1606 a stop that keeps jobs while the boot ID can’t be read runs the turn on, and records nothing to misread later', async () => {
+  const { s, c, clock } = await running();
+  try {
+    s.state.boot = /** @type {any} */ (null);
+    c.send('stop', { turn: 't1', keep: KEEP, at: 0 });
+    await quiet(clock);
+    const e = await c.msgs.next('error');
+    assert.deepEqual([e.code, e.re, e.turn], ['internal', 'stop', 't1']);
+    assert.deepEqual(s.kills, [], 'its CLI isn’t killed');
+    assert.equal(existsSync(s.p.turnJobs('t1')), false);
   } finally {
     await s.done();
   }
