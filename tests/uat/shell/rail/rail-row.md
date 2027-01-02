@@ -23,7 +23,7 @@ One glance tells you who is in a conversation and what they are doing.
 3. Leave the conversation and let an agent finish; check the unread badge.
 4. Get two agents in a room to ask you something, then open another conversation. Click one agent’s ring in the room’s row, then come back and click the row’s name.
 
-**Pass if:** The ring and status word follow the agent’s state, and the badge clears when you open the conversation. In step 4, the ring lands on that agent’s ask, focused and outlined, and the name opens the conversation without moving to either ask. In a room, the names end in “…” before the status word, which is whole; “calling tools in a side thread” has the line to itself. `npx playwright test needs-nav rail-row-status` passes.
+**Pass if:** The ring and status word follow the agent’s state, and the badge clears when you open the conversation. In step 4, the ring lands on that agent’s ask, focused and outlined, and the name opens the conversation without moving to either ask. In a room, the names end in “…” before the status word, which is whole; work in a side thread has the Threads arrow before the word, with “calling tools in a side thread” as its tooltip. `npx playwright test needs-nav rail-row-status` passes.
 
 ## Related
 
