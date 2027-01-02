@@ -9,7 +9,7 @@ import { leftLines, picturesAgain, picturesAt, showAgain, UNKEPT } from './adapt
 import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
 import { carriable, comesAgain, fitWithin, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
-import { grantTo, holdCopies, mayOpen } from './review-picture-grants.mjs';
+import { grantTo, holdCopies, mayOpen, opensGranted } from './review-picture-grants.mjs';
 import { gotOf, picturesRead, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { askPast, atRevision } from './review-picture-past.mjs';
 import { deliveredOf, missingOf, readNoted, recordOf } from './review-picture-record.mjs';
@@ -115,7 +115,7 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
     // start (grantsOf, withTurnPictures): the pictures of the reviews that ask it, or that a read asked for. Another
     // review’s it can’t open in this turn, so they’re asked for, and its next turn lets it. One that goes as an image in
     // the answer needs no file (fittedRead).
-    const opens = caps?.promptImages !== 'paths' && !(images && caps?.promptImages === 'parts');
+    const opens = opensGranted(caps, images);
     // Any other backend is given a path at once, and its turn holds that copy as it holds those it named at its start,
     // so opening it raises no permission card where its harness asks Postbox (permission-prompt.mjs, grantedRead). A
     // read on a host fitted no file, so it has none to hold.

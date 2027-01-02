@@ -66,6 +66,12 @@ function stillIs(f) {
 export const mayOpen = (turn, at) => Boolean(at.path && at.copy && turn?.pictureReads?.get(at.path) === fileKey(at.copy));
 
 /**
+ * Whether an agent opens a picture with its backend’s file tool (Kiro, Antigravity), so it may read only what its turn was
+ * let read at its start (mayOpen). images: whether it sees a picture in this tool’s answer. @param {any} caps @param {boolean} images
+ */
+export const opensGranted = (caps, images) => caps?.promptImages !== 'paths' && !(images && caps?.promptImages === 'parts');
+
+/**
  * Keeps each typed copy from before its first check through its last use (#2933). A removal already started must
  * finish before the check, even if it fails. A later tidy sees the hold, including while the reader waits.
  */
