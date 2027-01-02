@@ -84,6 +84,12 @@ Four uncounted runs on 1 January, on the candidate `3bcd7672f`. The changes belo
 - **Claude Code** was told of the browser and didn’t look: it made one `sed` edit and said so. The line under test is unchanged.
 - **Kiro’s quota can’t be read,** so its 3% stop can’t be checked. Its 5 counted runs wait for the owner.
 
+## Results
+
+**E1, 1 January: passes for Codex and Antigravity, 5 of 5 each.** Codex 0.179.0 on `gpt-6.1-terra`, Antigravity 1.6.7 on `gemini-4-hydrogen-low`. Every code was exact, each run read the message once, and none opened the picture. Codex’s recordings hold the image itself in all 5 answers; Antigravity’s hold the “offloaded” mark. No run was void. This covers one clear picture of six large letters, on a Mac, with the tool named in the request. Kiro’s 5 runs wait for the owner, so its flag stays out until they pass.
+
+**If E2 stops early,** set before any E2 result was read: fewer than 12 finished runs in either arm settle nothing. Look and Show then stay out of the pull request, and the counts are reported as they are.
+
 ## Order, cost and decision
 
 1. Build the candidate, with its free tests. Nothing is paid for before they pass.
