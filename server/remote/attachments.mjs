@@ -54,9 +54,12 @@ const tooBig = (a, n) =>
 
 /** One attachment’s bytes; one over the one-file limit is refused before it’s read. @param {any} a @param {string} path */
 async function readOne(a, path) {
-  /** @param {Error} e @returns {never} */
+  // Node’s words name the file’s path on this computer, and the turn’s reply keeps them (#732): its code says why.
+  /** @param {any} e @returns {never} */
   const unread = (e) => {
-    throw new Error(`Couldn’t read “${shownName(a)}” to send it to the host: ${e.message}`);
+    throw new Error(
+      `Couldn’t read “${shownName(a)}” to send it to the host: ${e?.code ?? 'it failed'} on this computer. Attach it again, or copy it to the host and give the agent its path there.`,
+    );
   };
   const { size } = await stat(path).catch(unread);
   if (size > REMOTE_LIMITS.attachmentBytes) throw tooBig(a, size);
