@@ -10,6 +10,7 @@ import { meId, needsMe } from './needs-mine.mjs';
 import { reach } from './open-threads.mjs';
 import { messagePane } from './pane-route.mjs';
 import { keepRail } from './pane-width.mjs';
+import { acts } from './person-acts.mjs';
 import { navigate, paneHref, route, toast } from './ui.mjs';
 import { jumpTo } from './view-jump.mjs';
 import { mountFor } from './window-live.mjs';
@@ -21,17 +22,6 @@ function here() {
   const r = route();
   return r.view === 'thread' ? conversationOf(S(), r.threadId) : null;
 }
-
-/**
- * How often the person has pressed a key or the pointer: a jump that lands after they went on to something else shows
- * its item and leaves the keyboard where it is. A key held down counts once. A key or a press inside a frame (an
- * agent’s app) never reaches this window, which hears only that focus left it: that counts too, or the jump took the
- * keyboard out of the app being typed in.
- */
-let acts = 0;
-addEventListener('keydown', (e) => e.repeat || acts++, true);
-addEventListener('pointerdown', () => acts++, true);
-addEventListener('blur', () => acts++);
 
 /** Whether the page’s address still shows a thread, in the main pane or beside it. @param {string | null} thread */
 function showing(thread) {
@@ -62,7 +52,7 @@ function wantedAt(thread) {
 /**
  * Loads (if needed, #1155), scrolls to, outlines, and focuses an item, waiting with no fixed timeout
  * while the route still shows its thread (#2100) and after the transcript settles. Skips focus if the
- * person acted meanwhile (`acts`) so a late jump never steals keys (developing.md, “Design habits”, 12).
+ * person acted meanwhile (person-acts.mjs) so a late jump never steals keys (developing.md, “Design habits”, 12).
  * Resolves true on landing, `'gone'`/`'failed'`/`'passed'` from reach(), or false if abandoned.
  * @param {string} itemId @param {string | null} [threadId]
  * @returns {Promise<boolean | 'gone' | 'failed' | 'passed'>}
@@ -72,7 +62,7 @@ export function focusItem(itemId, threadId = null) {
   const r = route();
   const thread = threadId ?? (r.view === 'thread' ? (r.threadId ?? null) : null);
   const wanted = wantedAt(thread);
-  return landIn(itemId, thread, wanted, acts).finally(wanted.over);
+  return landIn(itemId, thread, wanted, acts()).finally(wanted.over);
 }
 
 /**
@@ -102,7 +92,7 @@ async function landIn(itemId, thread, wanted, pressed) {
   const scroller = node.parentElement?.parentElement;
   (scroller?.matches('.sp-body') ? scroller : window).dispatchEvent(new Event('scroll'));
   const control = answerControl(node);
-  if (acts === pressed) control.focus({ preventScroll: true });
+  if (acts() === pressed) control.focus({ preventScroll: true });
   node.classList.remove('arrived');
   void node.offsetWidth;
   node.classList.add('arrived');
