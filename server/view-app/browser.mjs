@@ -7,7 +7,9 @@ import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { CARD_PICTURES } from '../../shared/limits.mjs';
 import { cleanSaid, tailText } from '../../shared/text-parts.mjs';
+import { cardParts } from './card-parts.mjs';
 
 const IDLE_MS = 5 * 60 * 1000;
 /** How long one capture may take, from a new context to the picture. */
@@ -82,12 +84,15 @@ function shellIn(dir, revision) {
 
 export class AppBrowser {
   /**
-   * @param {{ dir: string, spawnImpl?: typeof spawn, load?: () => Promise<any>, pkg?: string|null, captureMs?: number }} opts
-   *   dir: Postbox’s own browsers folder, in its data folder; load, pkg and captureMs replace playwright-core and the
-   *   limit in tests
+   * @param {{ dir: string, spawnImpl?: typeof spawn, load?: () => Promise<any>, pkg?: string|null, captureMs?: number, closeMs?: number }} opts
+   *   dir: Postbox’s own browsers folder, in its data folder; load, pkg, captureMs and closeMs replace playwright-core
+   *   and the limits in tests
    */
-  constructor({ dir, spawnImpl = spawn, load = () => import('playwright-core'), pkg = packageDir(), captureMs = CAPTURE_MS }) {
+  constructor({ dir, spawnImpl = spawn, load = () => import('playwright-core'), pkg = packageDir(), captureMs = CAPTURE_MS, closeMs = CLOSE_MS }) {
     this.dir = dir;
+    this.closeMs = closeMs;
+    /** Whether Postbox is stopping, so no browser starts again. */
+    this.over = false;
     this.captureMs = captureMs;
     this.spawn = spawnImpl;
     this.load = load;
@@ -152,12 +157,13 @@ export class AppBrowser {
 
   /** The running browser, started on first use. */
   async browser() {
+    if (this.over) throw new Error('Postbox is stopping.');
     this.touch();
     if (!this.starting) {
       const rev = this.pkg ? shellRevision(this.pkg) : null;
       const exe = rev ? shellIn(this.dir, rev) : null;
       if (!exe) throw new Error('Postbox’s browser isn’t downloaded.');
-      this.starting = this.load().then(({ chromium }) =>
+      const mine = this.load().then(({ chromium }) =>
         chromium.launch({
           executablePath: exe,
           // Its own process for the app’s sandboxed frame, as Chrome gives a person (tools/browser.mjs).
@@ -168,11 +174,12 @@ export class AppBrowser {
           timeout: CAPTURE_MS,
         }),
       );
-      // A browser that failed to start, or closed, is started again next time.
+      this.starting = mine;
+      // A browser that failed to start, or closed, is started again next time. One started since is another’s.
       const forget = () => {
-        this.starting = null;
+        if (this.starting === mine) this.starting = null;
       };
-      this.starting.then((b) => b.on('disconnected', forget), forget);
+      mine.then((b) => b.on('disconnected', forget), forget);
     }
     return this.starting;
   }
@@ -186,9 +193,10 @@ export class AppBrowser {
 
   /**
    * Closes the browser, if one runs, and stops a download that’s running. The browser’s pipe closing ends the headless
-   * shell too, so a close that hangs is given up on after CLOSE_MS.
+   * shell too, so a close that hangs is given up on after CLOSE_MS. @param {{ forGood?: boolean }} [o]  forGood: Postbox is stopping
    */
-  async close() {
+  async close({ forGood = false } = {}) {
+    if (forGood) this.over = true;
     if (this.idle) clearTimeout(this.idle);
     this.idle = null;
     if (this.installer) {
@@ -219,44 +227,88 @@ export class AppBrowser {
     }
   }
 
+  /**
+   * The pictures of any other card, drawn the same way: from its top, in parts a model reads without shrinking them
+   * (card-parts.mjs). Its queue holds its time limit (server/card-queue.mjs), which gives up by `signal`.
+   * @param {{ origin: string, threadId: string, itemId: string, width: number, column?: number|null, theme: 'light'|'dark', signal?: AbortSignal }} at
+   * @returns {Promise<import('./card-parts.mjs').CardParts>}
+   */
+  async captureCard({ origin, threadId, itemId, width, column = null, theme, signal }) {
+    // As tall as what’s captured, and what’s above the card, so all of it counts as in view: diagrams and pictures wait to be.
+    const view = { width, height: CARD_PICTURES.partPx * CARD_PICTURES.parts + 200 };
+    const q = new URLSearchParams({ capture: itemId, thread: threadId, ...(column ? { column: String(column) } : {}) });
+    return this.onPage({ origin, view, theme, q, signal }, cardParts);
+  }
+
   /** The capture itself. @param {Parameters<AppBrowser['capture']>[0]} at @returns {Promise<Buffer>} */
   async render({ origin, threadId, itemId, width, height, column = null, theme, region = null, onSlice }) {
+    const view = {
+      width: region ? Math.max(width, region.width + 32) : width,
+      height: region ? Math.max(height, Math.min(region.height + 32, 4000)) : height,
+    };
+    const q = new URLSearchParams({ capture: itemId, thread: threadId });
+    if (column && !region) q.set('column', String(column));
+    if (region) q.set('region', `${region.x},${region.y},${region.w},${region.h},${region.width},${region.height}`);
+    return this.onPage({ origin, view, theme, q }, async (page) => {
+      if (!region) return page.locator('[data-capture-item]').screenshot({ timeout: CAPTURE_MS, animations: 'disabled' });
+      const box = await page.locator('[data-capture-item]').boundingBox();
+      if (!box) throw new Error('The page drew an empty app.');
+      const slice = clipWindow(region, box.height, height);
+      onSlice?.(slice);
+      return page.screenshot({
+        fullPage: true,
+        clip: { x: box.x, y: box.y + slice.top, width: box.width, height: slice.height },
+        timeout: CAPTURE_MS,
+        animations: 'disabled',
+      });
+    });
+  }
+
+  /**
+   * What `take` makes of the capture page once it’s ready, in a context that lets nothing through but a GET to `origin`;
+   * `blocked` counts the pictures from elsewhere it kept out. Given up on by `signal`, it closes its own page, which
+   * others’ captures, an app’s too, go on beside; the browser only when that, or opening one, hangs.
+   * @template T @param {{ origin: string, view: { width: number, height: number }, theme: 'light'|'dark', q: URLSearchParams, signal?: AbortSignal }} at
+   * @param {(page: any, seen: { blocked: number }) => Promise<T>} take @returns {Promise<T>}
+   */
+  async onPage({ origin, view, theme, q, signal }, take) {
     const browser = await this.browser();
-    const viewW = region ? Math.max(width, region.width + 32) : width;
-    const viewH = region ? Math.max(height, Math.min(region.height + 32, 4000)) : height;
-    const context = await browser.newContext({ viewport: { width: viewW, height: viewH }, colorScheme: theme, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+    const { starting } = this;
+    /** @type {any} */
+    let context = null;
+    const quit = async () => {
+      try {
+        if (context) await within(context.close(), this.closeMs, 'Closing the page');
+      } catch (e) {
+        if (!(/** @type {any} */ (e).late)) return;
+        context = null;
+      }
+      if (context) return;
+      if (this.starting === starting) this.starting = null;
+      await within(browser.close(), this.closeMs, 'Closing the browser').catch(() => {});
+    };
+    signal?.throwIfAborted();
+    signal?.addEventListener('abort', quit, { once: true });
+    context = await browser.newContext({ viewport: view, colorScheme: theme, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+    const seen = { blocked: 0 };
     try {
       const own = new URL(origin).origin;
       await context.route('**/*', (route) => {
         const r = route.request();
-        return r.method() === 'GET' && new URL(r.url()).origin === own ? route.continue() : route.abort();
+        if (r.method() === 'GET' && new URL(r.url()).origin === own) return route.continue();
+        if (r.resourceType() === 'image') seen.blocked += 1;
+        return route.abort();
       });
       const page = await context.newPage();
-      const q = new URLSearchParams({ capture: itemId, thread: threadId });
-      if (column && !region) q.set('column', String(column));
-      if (region) q.set('region', `${region.x},${region.y},${region.w},${region.h},${region.width},${region.height}`);
       await page.goto(`${own}/?nocheck&${q}`, { timeout: CAPTURE_MS });
       await page.waitForSelector('[data-capture="ready"], [data-capture="missing"]', { timeout: CAPTURE_MS });
-      if (await page.$('[data-capture="missing"]')) throw new Error('The page couldn’t find that app to show.');
-      let png;
-      if (region) {
-        const box = await page.locator('[data-capture-item]').boundingBox();
-        if (!box) throw new Error('The page drew an empty app.');
-        const slice = clipWindow(region, box.height, height);
-        onSlice?.(slice);
-        png = await page.screenshot({
-          fullPage: true,
-          clip: { x: box.x, y: box.y + slice.top, width: box.width, height: slice.height },
-          timeout: CAPTURE_MS,
-          animations: 'disabled',
-        });
-      } else {
-        png = await page.locator('[data-capture-item]').screenshot({ timeout: CAPTURE_MS, animations: 'disabled' });
-      }
+      if (await page.$('[data-capture="missing"]')) throw new Error('The page couldn’t find it to show.');
+      const taken = await take(page, seen);
       this.touch();
-      return png;
+      return taken;
     } finally {
-      await within(context.close(), CLOSE_MS, 'Closing the page').catch(() => {});
+      signal?.removeEventListener('abort', quit);
+      if (!signal?.aborted) await within(context.close(), this.closeMs, 'Closing the page').catch(() => {});
     }
   }
 }

@@ -30,16 +30,16 @@ export function viewAskBlock(it, ctx) {
     h(
       'div.block-head',
       open ? h('span.g.g-needs', { 'aria-hidden': 'true' }) : null,
-      h('span.title.grow', { id: titleId }, `@${it.handle} asks to see its app`),
+      h('span.title.grow', { id: titleId }, `@${it.handle} asks to see what it shows`),
       h('span.kind', 'Postbox’s browser'),
     ),
     h(
       'div.block-body',
-      h('p', 'Download Chromium (about 200 MB on disk) so agents can see their apps?'),
+      h('p', 'Download Chromium (about 200 MB on disk) so agents can see their apps and cards?'),
       open
         ? h(
             'p.small.dim',
-            'Postbox asks once, for every agent, and again a week after “Not now”. The browser renders apps in their sandbox on this computer, and only reads Postbox. Without it, agents rely on the text check and on you.',
+            'Postbox asks once, for every agent, and again a week after “Not now”. The browser draws them as you see them, apps in their sandbox, on this computer, and only reads Postbox. Without it, agents rely on the text check and on you.',
           )
         : h('span.answered-note', icon(done?.[0] ?? 'check', 'i-sm'), done?.[1] ?? 'Answered.', it.reason ? ` ${it.reason}` : ''),
     ),

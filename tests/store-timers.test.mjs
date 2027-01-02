@@ -106,6 +106,8 @@ const PLACED = {
   'archive-runtime.mjs': 2, // a yield between conversations, and the shutdown's ARCHIVE_STOP_MS bound on the passes (#305): no store
   'erased-files.mjs': 1, // a yield between parts of a deleted conversation, so its reading holds no one up (#2230): it stops once the store is closed
   'busy-handover.mjs': 1, // a minute after the note: it starts a helper only for a turn still running, and is cleared as Postbox closes
+  'card-queue.mjs': 1, // a card capture’s time limit, and the pause after one hangs (#2983): memory only, no store
+  'card-capture.mjs': 1, // how long an answer or a turn waits for a card’s picture (#2983): memory only, no store
   'busy-nudge.mjs': 1, // two minutes into a turn (#2413): it writes nothing to the store
   'child-advisor.mjs': 1, // ends an advisor’s answer that took too long, and the agent goes on: no store
   'child-close.mjs': 2, // a temporary agent closes once its turn’s end has settled (#1614): while writes are closed it waits for them (whenWritable); and a child waiting for a place starts then (child-queue.mjs), which waits for them too

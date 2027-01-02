@@ -5,6 +5,7 @@
 import { attachedFiles } from './adapters/attached-files.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { toolsDownNote } from './adapters/tools-down.mjs';
+import { withCardPictures } from './card-pictures.mjs';
 import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { enters, mayUse, putBack, refusedAtWrite, stopUntilWritten, writeInto } from './live-admit.mjs';
@@ -271,6 +272,8 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (picturesDue(rt, se, turn, message, hostId)) message = await withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live: Boolean(into) });
     const opened = withOpenedPictures(rt, turn, message, ctx.pathOf, { adapter, hostId });
     if (opened !== message) message = await opened;
+    const cards = withCardPictures(rt, se, turn, message, { adapter, hostId });
+    if (cards !== message) message = await cards;
     const sent = hostId ? await rt.remote.prepare(turn, ctx, message) : message;
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).

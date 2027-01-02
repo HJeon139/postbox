@@ -1,8 +1,10 @@
 // This module is view_app’s capture mode (#95; designs/architecture/view-app.md, “Agents see their app”): it renders
-// only the requested app item (?capture=&thread=&column=) with no stream or composer. It fetches the item first because
-// initial state omits conversation items (#1155), then marks itself ready once the frame loads and sizes.
+// only the requested item (?capture=&thread=&column=) with no stream or composer. It fetches the item first because
+// initial state omits conversation items (#1155), then marks itself ready once the frame loads and sizes. Any card but an
+// app is capture-card.mjs’s.
 
 import { mountApp, renderAppItem } from './apps.mjs';
+import { mountCard } from './capture-card.mjs';
 import { S } from './client.mjs';
 import { h } from './dom.mjs';
 import { fetchRange } from './item-ranges.mjs';
@@ -31,10 +33,21 @@ async function captured(threadId, id) {
   return range?.items.find((it) => it.id === id) ?? null;
 }
 
+/** The conversation around the item, in the width the person’s has. @param {HTMLElement} holder */
+function conversation(holder) {
+  const transcript = h('div.transcript', holder);
+  const column = Number(params.get('column'));
+  return column > 0
+    ? h('div.main', { style: { width: `${column}px` } }, transcript)
+    : // An empty rail takes the rail’s room, so the shell’s own grid sets the conversation’s width.
+      h('div.app', h('nav.rail', { 'aria-hidden': 'true' }), h('div.main', transcript));
+}
+
 /** @param {HTMLElement} root */
 export async function mountCapture(root) {
   const threadId = params.get('thread') ?? '';
   const item = CAPTURE ? await captured(threadId, CAPTURE) : null;
+  if (item?.valid && item.block && item.block.type !== 'app') return mountCard(root, item, threadId, conversation);
   if (!item?.block || !S().apps?.[String(item.block.id)]) {
     root.replaceChildren(h('p', { dataset: { capture: 'missing' } }, 'There’s no such app here.'));
     return;
@@ -58,14 +71,7 @@ export async function mountCapture(root) {
     holder = h('div.wide.item', { dataset: { key: item.id, captureItem: '' } });
     const paint = () => holder.replaceChildren(renderAppItem(item, { threadId, rerender: paint }));
     paint();
-    const transcript = h('div.transcript', holder);
-    const column = Number(params.get('column'));
-    root.replaceChildren(
-      column > 0
-        ? h('div.main', { style: { width: `${column}px` } }, transcript)
-        : // An empty rail takes the rail’s room, so the shell’s own grid sets the conversation’s width.
-          h('div.app', h('nav.rail', { 'aria-hidden': 'true' }), h('div.main', transcript)),
-    );
+    root.replaceChildren(conversation(holder));
   }
   const started = Date.now();
   const settle = () => {

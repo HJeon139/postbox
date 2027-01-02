@@ -202,6 +202,12 @@ export const REVIEW_IMAGES = Object.freeze({
  */
 export const REVIEW_PICTURES = Object.freeze({ count: 8, bytes: 2.5 * 1024 * 1024, side: 8000, base64Bytes: 5 * 1000 * 1000 });
 
+/**
+ * A card’s picture as its agents get it (designs/architecture/card-pictures.md): cut into parts this tall, under the size
+ * a model shrinks a picture at, and at most this many from its top.
+ */
+export const CARD_PICTURES = Object.freeze({ partPx: 1500, parts: 3 });
+
 /** The pictures an agent made and opened that go on its reply (server/opened-pictures.mjs): how many, the last ones, and the largest. */
 export const OPENED_PICTURES = Object.freeze({ count: 4, bytes: 2.5 * 1024 * 1024 });
 

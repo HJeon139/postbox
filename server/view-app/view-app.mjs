@@ -3,13 +3,14 @@
 // download (consent.mjs), at the size of the person’s Postbox window, or 1000 × 680 with no tab open. The picture goes
 // to the agent as an image when its backend takes one, and is saved in its folder either way.
 
-import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { REVIEW_PICTURES } from '../../shared/limits.mjs';
 import { REGION, regionError, regionText } from '../../shared/review-regions.mjs';
 import { appCheckText } from '../app-check-status.mjs';
+import { cardCalled, viewCard } from '../card-pictures.mjs';
 import { AppBrowser, clipWindow, DEFAULT_WINDOW } from './browser.mjs';
 import { answerIn, askToSee, settleDownloads, waitForDownload } from './consent.mjs';
+import { save } from './save-picture.mjs';
 import { attachViewApp, viewOf } from './view-of.mjs';
 
 /** The widths and heights a reported window may have; anything outside is ignored. */
@@ -52,7 +53,7 @@ export class ViewApp {
   }
 
   close() {
-    return this.browser.close();
+    return this.browser.close({ forGood: true });
   }
 }
 
@@ -108,8 +109,14 @@ export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, 
   const se = rt.session(sessionId);
   const id = String(appId ?? '').slice(0, 80);
   const app = rt.s.apps[id];
+  const card = app ? null : cardCalled(rt, se, id);
+  if (card) {
+    if (!ctx.images && !ctx.files)
+      return { ok: false, message: `${ctx.blind === false ? NO_ROUTE : BLIND} read_message { id: "${id}" } gives what the card says.` };
+    return browserFirst(rt, sessionId, ctx) ?? viewCard(rt, sessionId, card, { region: rawRegion });
+  }
   if (!app || conversationOf(rt, app.threadId) !== conversationOf(rt, se.threadId))
-    return { ok: false, message: `There’s no app “${id}” in your conversation. Use the appId show_app returned.` };
+    return { ok: false, message: `There’s no app or card “${id}” in your conversation. Use the appId show_app returned, or a card’s id.` };
   const parsed = parseRegion(rawRegion, app.current);
   if (!parsed.ok) return { ok: false, message: parsed.message };
   if (!rt.personas.forSession(se)?.remote?.hostId) return picture(rt, sessionId, app, parsed.region, ctx);
@@ -127,13 +134,10 @@ const NO_ROUTE = 'view_app can’t send you a picture: Postbox on your host didn
 const tooLarge = (image) => Boolean(image && Buffer.byteLength(image.data, 'base64') > REVIEW_PICTURES.bytes);
 
 /**
- * The app’s picture, once the person has allowed the browser that takes it, or why there’s none. Saved in the agent’s
- * folder, but for an agent on a host, whose folder isn’t on this computer.
- * @param {any} rt @param {string} sessionId @param {any} app @param {any} region
- * @param {{ threadId: () => string, endSegment: () => void, images: boolean, files?: boolean }} ctx @param {{ onHost?: boolean }} [o]
+ * Why there’s no picture yet: no browser, or the person’s answer about it, asked here the first time. Null once it’s
+ * there. @param {any} rt @param {string} sessionId @param {{ threadId: () => string, endSegment: () => void }} ctx
  */
-async function picture(rt, sessionId, app, region, ctx, { onHost: away = false } = {}) {
-  const { id } = app;
+function browserFirst(rt, sessionId, ctx) {
   const view = viewOf(rt);
   const status = view.browser.status();
   if (status === 'no-package')
@@ -147,10 +151,22 @@ async function picture(rt, sessionId, app, region, ctx, { onHost: away = false }
       ok: false,
       message: 'The person chose not to download the browser that renders apps for now, so view_app can’t show you this one. Ask them how it looks.',
     };
-  if (answer === 'unasked' || status === 'missing') {
-    if (answer === 'allowed' && view.browser.installing) return waitForDownload(rt, sessionId, ctx.threadId());
-    return askToSee(rt, sessionId, ctx.threadId(), ctx.endSegment);
-  }
+  if (answer === 'allowed' && status === 'ready') return null;
+  if (answer === 'allowed' && view.browser.installing) return waitForDownload(rt, sessionId, ctx.threadId());
+  return askToSee(rt, sessionId, ctx.threadId(), ctx.endSegment);
+}
+
+/**
+ * The app’s picture, once the person has allowed the browser that takes it, or why there’s none. Saved in the agent’s
+ * folder, but for an agent on a host, whose folder isn’t on this computer.
+ * @param {any} rt @param {string} sessionId @param {any} app @param {any} region
+ * @param {{ threadId: () => string, endSegment: () => void, images: boolean, files?: boolean }} ctx @param {{ onHost?: boolean }} [o]
+ */
+async function picture(rt, sessionId, app, region, ctx, { onHost: away = false } = {}) {
+  const { id } = app;
+  const view = viewOf(rt);
+  const notYet = browserFirst(rt, sessionId, ctx);
+  if (notYet) return notYet;
   const item = rt.store.items(app.threadId).find((x) => x.block?.id === id);
   if (!item) return { ok: false, message: `${id} isn’t in its thread any more, so there’s nothing to render.` };
   const win = view.windowNow();
@@ -197,25 +213,4 @@ function onHost(app, why) {
 function conversationOf(rt, threadId) {
   const t = rt.s.threads[threadId];
   return t?.parentId && rt.s.threads[t.parentId] ? t.parentId : threadId;
-}
-
-/**
- * Saves the picture in the agent’s own folder, under .postbox/view, written atomically. The folder ignores itself in
- * git, so a picture isn’t committed with the person’s work. Returns its path, or null when the agent has no folder, so
- * the image alone goes back. @param {any} rt @param {string} sessionId @param {string} name
- * @param {Buffer} png
- */
-async function save(rt, sessionId, name, png) {
-  const [folder] = await rt.assets.agentFolders(sessionId);
-  if (!folder) return null;
-  const dir = join(folder, '.postbox', 'view');
-  await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, '.gitignore'), '# view_app’s pictures (Postbox): not part of the project.\n*\n', { flag: 'wx' }).catch((e) => {
-    if (e.code !== 'EEXIST') throw e;
-  });
-  const file = join(dir, name);
-  const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, png);
-  await rename(tmp, file);
-  return file;
 }

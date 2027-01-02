@@ -113,11 +113,11 @@ export const TOOL_DEFS = [
   {
     name: 'view_app',
     description:
-      'See an app you or another agent showed in this conversation, as the person first sees it: inline in the conversation, at the size of their Postbox window (1000 × 680 when no tab is open), in their theme, at its current version. Pass a review comment’s region to render at its review width with the region outlined. Returns a picture, and saves it in your folder under .postbox/view. Look before you call an app done: the pre-display check catches what it measures, not a layout that’s simply wrong. The first call may need the person to allow a download: carry on; you’ll hear their answer.',
+      'See an app or card you or another agent showed in this conversation, as the person first sees it: inline in the conversation, at the size of their Postbox window (1000 × 680 when no tab is open), in their theme, at its current version. Pass a review comment’s region to render at its review width with the region outlined. Returns a picture, and saves an app’s in your folder under .postbox/view. Look before you call an app done: the pre-display check misses a layout that’s simply wrong. The first call may need the person to allow a download: carry on; you’ll hear their answer.',
     inputSchema: {
       type: 'object',
       properties: {
-        appId: { type: 'string', description: 'The appId show_app or update_app returned.' },
+        appId: { type: 'string', description: 'The appId show_app returned, or a card’s id.' },
         region: { type: 'object', description: 'Optional review region { x, y, w, h, width, height, version? } to outline.' },
       },
       required: ['appId'],

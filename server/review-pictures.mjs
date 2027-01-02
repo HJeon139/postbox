@@ -88,7 +88,7 @@ function heldPatch(now, { itemId, revision, scope, turn, carried, omitted = [], 
  * session’s own record of its asks (reviewAt), at most ASKS of them.
  * @param {any} rt @param {any} se @returns {{ where: string, it: any, asked: boolean, at: number }[]}
  */
-function askedOf(rt, se) {
+export function askedOf(rt, se) {
   const now = sessionOf(rt, se);
   const owed = openReviewsIn(rt, se.threadId).filter(({ it }) => owes(it, se.personaId));
   const asks = Object.keys(now?.reviewPictures ?? {})
@@ -106,7 +106,7 @@ function askedOf(rt, se) {
  * on. So an older ask, past its count, never crowds out the review that started the turn. @param {any} rt @param {any} se
  * @template {{ it: any, asked: boolean, at: number }} D @param {any} turn @param {D[]} due @returns {D[]}
  */
-function inOrder(rt, se, turn, due) {
+export function inOrder(rt, se, turn, due) {
   const started = (rt.delivery.takenBy?.(se.id, turn.id) ?? []).flatMap((/** @type {any} */ e) =>
     due.filter((d) => e.retryId?.startsWith(followKey(d.it.id, d.it.revision ?? 1))).map((d) => d.it.id),
   );

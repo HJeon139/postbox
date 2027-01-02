@@ -79,7 +79,7 @@ test('view_app refuses an app that isn’t in the agent’s conversation, withou
     const elsewhere = arrange.sessionsIn(s.rt, other.id)[0];
     const r = await viewApp(s.rt, elsewhere.id, { appId: s.appId }, ctx(other));
     assert.equal(r.ok, false);
-    assert.match(r.message, /There’s no app “app_[\w-]+” in your conversation/);
+    assert.match(r.message, /There’s no app or card “app_[\w-]+” in your conversation/);
     assert.equal(s.browser.captures.length, 0, 'nothing was rendered');
   } finally {
     s.done();

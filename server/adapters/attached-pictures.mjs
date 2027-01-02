@@ -9,6 +9,7 @@ import { verifiedSync } from '../review-picture-bytes.mjs';
 import { pictureParts, showsPictures } from './turn-pictures.mjs';
 
 /** A picture attached to a message: its name, what its upload recorded, where its bytes are, and whether an agent opened it (../opened-pictures.mjs). @typedef {{ name: string, type: string, size: number, sha256: string, path: string, opened?: boolean }} AttachedPicture */
+/** A card as Postbox drew it (../card-pictures.mjs), held in memory: its bytes, and what’s said before it. @typedef {{ name: string, type: string, size: number, data: Buffer, says: string }} DrawnPicture */
 
 /**
  * What a model takes of these bytes, or null: an upload’s type is its browser’s word, so its header decides, and one a
@@ -24,7 +25,7 @@ export function modelImageType(bytes) {
   }
 }
 
-/** @param {any} message @returns {AttachedPicture[]} */
+/** @param {any} message @returns {(AttachedPicture | DrawnPicture)[]} */
 const attachedOf = (message) => message?.attachedPictures ?? [];
 
 /** Whether the message carries pictures as parts of it: a review’s, or attached ones. @param {any} message */
@@ -33,11 +34,11 @@ export const showsParts = (message) => showsPictures(message) || attachedOf(mess
 /** The message’s pictures as Claude’s content parts, each after its name: the attached ones, then a review’s. @param {any} message @returns {any[]} */
 export const messageParts = (message) => [
   ...attachedOf(message).flatMap((p) => {
-    const bytes = verifiedSync(p.path, p);
+    const bytes = 'data' in p ? p.data : verifiedSync(p.path, p);
     const type = modelImageType(bytes);
     if (!bytes || !type) return [];
     return [
-      { type: 'text', text: `Picture ${p.name}, attached to the message:` },
+      { type: 'text', text: 'says' in p ? p.says : `Picture ${p.name}, attached to the message:` },
       { type: 'image', source: { type: 'base64', media_type: type, data: bytes.toString('base64') } },
     ];
   }),
