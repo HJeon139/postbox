@@ -4,6 +4,7 @@
 
 import { codexDefault } from '/shared/agent-facts.mjs';
 import { setupChoice } from '/shared/claude-setup.mjs';
+import { tierOf } from '/shared/model-setting.mjs';
 import { api, pageConfig, S } from './client.mjs';
 import { followStored, notSaved, openForm, otherPageLine, sameSet, saveChanges, toSend } from './form-start.mjs';
 import { saveRefused } from './sheets-place.mjs';
@@ -16,7 +17,7 @@ const sheetMode = (/** @type {string | undefined} */ mode) => (mode === 'bypass'
 export const runOf = (p) => ({
   backend: p.backend ?? 'mock',
   // A Codex persona kept from before `auto` may name a Claude model, which Codex ignores: it reads as its default.
-  model: p.backend === 'codex' && codexDefault(p.backend, p.model) ? 'auto' : p.model,
+  model: tierOf(p) ?? (p.backend === 'codex' && codexDefault(p.backend, p.model) ? 'auto' : p.model),
   remote: p.remote?.hostId ?? null,
   placeError: null,
   effort: p.effort ?? pageConfig().defaultEffort ?? 'medium',

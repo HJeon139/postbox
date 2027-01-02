@@ -20,6 +20,7 @@ function room(answer) {
   const lists = { codex: ['gpt-6-terra', 'gpt-6-luna'], 'antigravity-cli': ['gemini-4-pro', 'gemini-4-hydrogen-low'] };
   r.rt.adapters.models = /** @type {any} */ ({
     list: async (/** @type {string} */ backend) => ({ models: /** @type {any} */ (lists)[backend] ?? [] }),
+    last: (/** @type {string} */ backend) => /** @type {any} */ (lists)[backend] ?? [],
     tries: {
       ask: async (/** @type {string} */ backend, /** @type {any} */ _host, /** @type {string | null} */ model, /** @type {any} */ a) => {
         asked.push({ backend, model, prompt: a.prompt, effort: a.effort });

@@ -3,29 +3,29 @@
 
 import { BACKEND_NAMES, codexDefault, MODEL_CHARS } from '../shared/agent-facts.mjs';
 import { usernsAdvice } from '../shared/host-userns.mjs';
+import { tierOf } from '../shared/model-setting.mjs';
 
 /** The harnesses an agent may name for one. */
 export const HARNESSES = Object.freeze(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 
 /**
- * What a child runs with: the model its parent names; for `small`, the low-cost one its harness lists now (child-small.mjs),
- * at low effort, or its harness’s own when it lists none; else its parent’s model and effort, on the same harness; else
+ * What a child runs with: the model its parent names; for `small`, the low tier (model-tiers.mjs), at low effort, or its harness’s own when it lists none; else its parent’s tier or model, and effort, on the same harness; else
  * nothing, for that harness’s own.
  * @param {string} backend @param {any} parent @param {string} [model] @param {string | null} [small]  what `small` is now
  * @param {string | null} [ran]  the model its parent’s turn reported running (se.lastModel), if any
  */
 export function runsOn(backend, parent, model, small = null, ran = null) {
-  if (model === 'small') return small ? { model: small, effort: 'low' } : { effort: 'low' };
+  if (model === 'small') return small ? { model: 'low', effort: 'low' } : { effort: 'low' };
   const like = backend === parent.backend ? { model: sameRoute(parent, ran), effort: parent.effort, contextWindow: parent.contextWindow ?? null } : {};
   return model ? { ...like, model } : like;
 }
 
 /**
- * The model a child on its parent’s harness names: for a parent on Codex’s default, the route its turn reported
+ * The model a child on its parent’s harness names: its parent’s tier, or exact model; for a parent on Codex’s default, the route its turn reported
  * (designs/architecture/child-sessions.md, “On its parent’s harness”).
  * @param {any} parent @param {string | null} ran
  */
-const sameRoute = (parent, ran) => (ran && ran.length < MODEL_CHARS - 1 && codexDefault(parent.backend, parent.model) ? ran : parent.model);
+const sameRoute = (parent, ran) => tierOf(parent) ?? (ran && ran.length < MODEL_CHARS - 1 && codexDefault(parent.backend, parent.model) ? ran : parent.model);
 
 /** @param {string} backend @returns {string} */
 export const harnessName = (backend) => /** @type {Record<string, string>} */ (BACKEND_NAMES)[backend] ?? backend;

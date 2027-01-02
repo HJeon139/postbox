@@ -4,6 +4,7 @@
 // session deleted). One that starts while a Postbox turn holds the agent opens once that turn ends (afterTurnIn). The
 // process’s exit settles their jobs (turnExited) and releases what waited.
 
+import { tierOf } from '../shared/model-setting.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { effortOf, modelOf } from './adapters/setup.mjs';
 import { settleAtExit } from './background-period.mjs';
@@ -31,7 +32,9 @@ export function liveHooks(rt, turn, execution, how) {
       // The page reads it: a changed model or effort waits for this process to exit (shared/agent-facts.mjs).
       // The model and effort it started with: a change to the setting waits for this process to exit.
       const p = how.persona;
-      const started = { backend: p.backend, model: modelOf(p), effort: effortOf(p), contextWindow: p.contextWindow ?? null };
+      const tier = tierOf(p);
+      const ran = { model: tier ? turn.model : modelOf(p), ...(tier ? { setting: tier } : {}) };
+      const started = { backend: p.backend, ...ran, effort: effortOf(p), contextWindow: p.contextWindow ?? null };
       rt.sessions.update(turn.sessionId, { liveProcess: started });
     },
     /** The CLI started a turn of its own: a Postbox turn for it, null if none can start (Postbox closing), or 'busy'

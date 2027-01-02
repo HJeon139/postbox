@@ -20,6 +20,7 @@ function room(lists = { 'claude-code': { models: CLAUDE }, codex: { models: GPT 
       if (lists[backend] instanceof Error) throw lists[backend];
       return lists[backend];
     },
+    last: (/** @type {string} */ backend) => lists[backend]?.models ?? [],
   };
   return r;
 }

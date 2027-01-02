@@ -51,11 +51,19 @@ const newestFirst = (effort) => (a, b) => {
  * @param {(id: string) => boolean} [keep]  the listed models it may pick
  * @returns {Promise<string | null>}
  */
-export async function familyModel(rt, backend, persona, families, effort, keep = () => true) {
+export async function familyModel(rt, backend, persona, families, effort, keep) {
   const listed = await rt.adapters.models?.list?.(backend, persona.remote?.hostId ?? null, { wait: false }).catch(() => null);
-  const models = /** @type {string[]} */ (Array.isArray(listed?.models) ? listed.models : []).filter(keep);
+  return newestOf(Array.isArray(listed?.models) ? listed.models : [], families, effort, keep);
+}
+
+/**
+ * The newest of the models listed, of the first of `families` they hold any of, or null (familyModel).
+ * @param {string[]} models @param {string[][]} families @param {string} effort @param {(id: string) => boolean} [keep] @returns {string | null}
+ */
+export function newestOf(models, families, effort, keep = () => true) {
+  const may = models.filter(keep);
   for (const family of families) {
-    const fit = models.filter((m) => family.some((name) => m.toLowerCase().includes(name)));
+    const fit = may.filter((m) => family.some((name) => m.toLowerCase().includes(name)));
     if (fit.length) return fit.sort(newestFirst(effort))[0];
   }
   return null;

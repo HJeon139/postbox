@@ -172,7 +172,7 @@ export const toBoilerplate = (p) => ({
   description: p.description,
   instructions: p.instructions,
   tools: p.tools,
-  ...(p.backend && p.backend !== 'mock' ? { backend: p.backend, model: p.model } : {}),
+  ...(p.backend && p.backend !== 'mock' ? { backend: p.backend, model: p.model, ...(p.modelTier ? { modelTier: p.modelTier } : {}) } : {}),
 });
 
 export const KNOWN_TOOLS = [

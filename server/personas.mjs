@@ -5,11 +5,13 @@
 
 import { modelDefault } from '../shared/agent-facts.mjs';
 import { LEAN, setupChoice } from '../shared/claude-setup.mjs';
+import { isTier, tierOf } from '../shared/model-setting.mjs';
 import { carryOverWorkspaces, idLocalFolderName } from './adapters/folder.mjs';
 import { changedGuideRevision } from './adapters/persona-guide.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, POSTBOX_SERVER } from './adapters/setup.mjs';
 import { placedFolder } from './folder-path.mjs';
 import { httpError } from './helpers.mjs';
+import { modelNow } from './model-tiers.mjs';
 import { checkedMode, runsAs } from './permission-modes.mjs';
 import { checkContextWindow, checkEffort, checkModel, checkSetup, handleOf } from './persona-checks.mjs';
 import { setupFor } from './setup-context.mjs';
@@ -74,6 +76,7 @@ export class Personas {
     return (
       p && {
         ...p,
+        ...this.#resolved(p, se),
         permissionMode: runsAs(p.permissionMode),
         // Whether it loads your Claude Code setup and may publish outside Postbox are permissions too (#57), and
         // so are the MCP servers it turned off (#59) and its tools, which real backends deny when unticked (#5).
@@ -84,6 +87,40 @@ export class Personas {
         tools: p.tools ?? [],
       }
     );
+  }
+
+  /**
+   * For an agent set to a tier, the model it means now and the tier as `setting`. A process that runs on past its turn
+   * keeps the model it started with while the setting is the same, so a tier that moved holds no message back from it.
+   * @param {any} p @param {any} se
+   */
+  #resolved(p, se) {
+    const tier = tierOf(p);
+    if (!tier || p.backend === 'mock') return {};
+    const live = se.liveProcess;
+    const model = live?.setting === tier && live.backend === p.backend ? live.model : modelNow(this.adapters, p, tier);
+    return { model, setting: tier };
+  }
+
+  /**
+   * How a model is stored: a tier with the model it means now, which an older Postbox runs, or a named one as it is.
+   * @param {any} persona  its backend, host and effort @param {string} model
+   */
+  #stored(persona, model) {
+    if (!isTier(model)) return { model };
+    if (persona.backend === 'mock') return { model: 'mock' };
+    const filled = modelNow(this.adapters, persona, model);
+    return { model: filled, modelTier: { tier: model, filled } };
+  }
+
+  /**
+   * A change’s model as it’s stored. A tier is worked out again on another harness or computer, and naming a model ends
+   * it, for good even if it’s the one the tier meant. @param {any} p @param {Record<string, any>} patch
+   */
+  #modelPatch(p, { modelTier: _sent, ...patch }) {
+    const model = patch.model ?? (patch.backend !== undefined || patch.remote !== undefined ? tierOf(p) : undefined);
+    if (isTier(model)) return { ...patch, ...this.#stored({ ...p, ...patch }, model) };
+    return patch.model !== undefined && p.modelTier ? { ...patch, modelTier: { tier: 'named' } } : patch;
   }
 
   /** The persona with that handle, ignoring case, among those not retired. @param {unknown} handle */
@@ -144,7 +181,7 @@ export class Personas {
       handle,
       description,
       instructions,
-      model: String(model || defaultModelFor(this.placement, backend)),
+      ...this.#stored({ backend, effort, remote: placed }, String(model || defaultModelFor(this.placement, backend))),
       effort,
       contextWindow,
       backend,
@@ -202,8 +239,7 @@ export class Personas {
     // A persona moved from the mock to a real model gets that backend’s default model.
     if (patch.backend && patch.backend !== 'mock' && (patch.model ?? p.model) === 'mock')
       patch = { ...patch, model: defaultModelFor(this.placement, patch.backend) };
-    patch = patchContextWindow(p, patch);
-    return patch;
+    return this.#modelPatch(p, patchContextWindow(p, patch));
   }
 
   /**
@@ -221,6 +257,7 @@ export class Personas {
         'instructions',
         'backend',
         'model',
+        'modelTier',
         'effort',
         'contextWindow',
         'permissionMode',

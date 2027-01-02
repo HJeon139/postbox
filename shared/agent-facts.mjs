@@ -3,6 +3,7 @@
 // so this is plain data and text, with no DOM. A session runs with its persona’s model and effort from its next turn,
 // as the server does (server/runtime.mjs, personaFor; server/adapters/setup.mjs, modelOf and effortOf).
 import { formatContextWindow } from './codex-context.mjs';
+import { settingOf, tierOf } from './model-setting.mjs';
 import { olderThan } from './versions.mjs';
 
 export const BACKEND_NAMES = {
@@ -150,18 +151,23 @@ export function runsWith(se, persona, config) {
   const backend = String(persona?.backend ?? se?.backend ?? 'mock');
   if (backend === 'mock') return { backend, mock: true };
   const named = persona?.model;
-  const setModel = String(named && named !== 'mock' ? named : (config.defaultModel ?? ''));
+  const setNow = String(named && named !== 'mock' ? named : (config.defaultModel ?? ''));
   const setEffort = String(persona?.effort ?? config.defaultEffort ?? '');
   const last = typeof se?.lastModel === 'string' && se.lastModel ? se.lastModel : null;
   const lastEffort = typeof se?.lastEffort === 'string' && se.lastEffort ? se.lastEffort : null;
   const lastContextWindow = typeof se?.lastContextWindow === 'number' && se.lastContextWindow > 0 ? se.lastContextWindow : null;
-  const modelChanged = !!last && !codexDefault(backend, setModel) && !sameModel(last, setModel);
+  const ran = se?.liveProcess && typeof se.liveProcess === 'object' ? se.liveProcess : null;
+  // A tier’s answer is read against the model it meant as that process started (se.askedModel), since it moves; but one
+  // set while another setting’s process runs on is a change, as any other model is.
+  const tier = tierOf(persona);
+  const asked = tier && !(ran && settingOf(ran) !== tier) ? se?.askedModel : setNow;
+  const setModel = String(asked ?? setNow);
+  const modelChanged = !!last && asked != null && !codexDefault(backend, setModel) && !sameModel(last, setModel);
   const effortChanged = !!lastEffort && lastEffort !== setEffort;
   // Its process still runs its work past its turn, with the model and effort it started with (se.liveProcess,
   // live-process.mjs): a setting changed since waits for that process to exit, as designed (designs/508/
   // 1975-live-process.md), so it isn’t “not the model you set” (#2119). Only that: a turn that answered with another
   // model than the process started with is still the alarm.
-  const ran = se?.liveProcess && typeof se.liveProcess === 'object' ? se.liveProcess : null;
   const nextModel = !!ran && modelChanged && sameModel(/** @type {string} */ (last), ran.model);
   const nextEffort = !!ran && effortChanged && ran.effort !== setEffort && lastEffort === ran.effort;
   return {
@@ -202,7 +208,7 @@ export function chipEffort(f) {
  * @param {{ backend?: string, model?: string, contextWindow?: number | null }} was @param {typeof was} next
  */
 export function reportedStale(was, next) {
-  return was.backend !== next.backend || was.model !== next.model || (was.contextWindow ?? null) !== (next.contextWindow ?? null);
+  return was.backend !== next.backend || settingOf(was) !== settingOf(next) || (was.contextWindow ?? null) !== (next.contextWindow ?? null);
 }
 
 /** What waits for the running process to exit, worded by what changed: the model, the effort, or both. @param {any} f */
@@ -329,7 +335,7 @@ export function applyBoilerplate(st, b, config = {}) {
     // A boilerplate the person saved keeps its model, listed or not, as a typed one does (#1305). Postbox’s own
     // (builtIn) name a model Postbox picked, so they fall back to one the backend lists.
     const keep = Boolean(b.model) && (!b.builtIn || list.includes(b.model));
-    st.model = (keep ? b.model : preferred) ?? b.model ?? config?.defaultModel;
+    st.model = tierOf(b) ?? (keep ? b.model : preferred) ?? b.model ?? config?.defaultModel;
     st.modelDefaulted = false;
     st.effort = effortNamedBy(st.backend, st.model) ?? config?.defaultEffort ?? 'medium';
   } else if (prevFromBp) {

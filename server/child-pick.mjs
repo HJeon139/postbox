@@ -193,17 +193,18 @@ export function noAnswer(name, why, late) {
 
 /**
  * What the start’s answer says of a pick: its harness’s pace, and the model’s reason quoted as its own words, not
- * Postbox’s. @param {any} pick @param {Paced | null} pace
+ * Postbox’s. @param {any} pick @param {Paced | null} pace @param {string} own  its parent’s harness, where a strong model is the parent’s
  */
-function pickedText({ harness, size, effort, why }, pace) {
+function pickedText({ harness, size, effort, why }, pace, own) {
   const p = pace?.paces.get(harness);
   const name = harnessName(harness);
+  const strong = harness === own ? 'your model' : 'a strong model';
   let paced = '';
   if (p && pace?.allAhead) paced = ` Every harness was ahead of its pace, and ${name} least.`;
   else if (p && p.lead < 0)
     paced = ` ${name} was ${Math.round(-p.lead * 100)} points behind its pace to use 99% of its ${windowWords(p.window.name)} by its reset.`;
   const said = why ? ` The picker said: ${JSON.stringify(plain(why))}.` : '';
-  return ` (Postbox picked ${name}, ${size === 'small' ? 'its small model' : 'a strong model'}, ${effort} effort.${paced}${said})`;
+  return ` (Postbox picked ${name}, ${size === 'small' ? 'its small model' : strong}, ${effort} effort.${paced}${said})`;
 }
 
 /**
@@ -240,7 +241,7 @@ export async function pickFor(rt, { parent, at, harness, task, turn }, now = Dat
   if (!got.text?.trim()) return failed(noAnswer(harnessName(asker), got.why, stop.aborted && !turn.abort.signal.aborted ? pickMs : 0));
   const pick = readPick(got.text, harnesses);
   if ('unreadable' in pick) return failed(pick.unreadable);
-  return { ...pick, said: pickedText(pick, pace) };
+  return { ...pick, said: pickedText(pick, pace, parent.backend) };
 }
 
 /**

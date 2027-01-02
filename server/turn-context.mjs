@@ -81,6 +81,7 @@ function sayHook(rt, turn) {
 function whatTheTurnIs(rt, se0, turn) {
   const thread = rt.s.threads[turn.threadId];
   const persona = rt.personas.forSession(se0);
+  turn.model = persona?.model; // the one model everything about this turn reads, whatever its tier means later
   return {
     signal: turn.abort.signal,
     mcpUrl: `${rt.config.origin}/mcp?session=${encodeURIComponent(turn.sessionId)}&turn=${turn.token}`,
