@@ -26,7 +26,8 @@ test('#1606 Stop that keeps a job, with no process list, stops the turn as one t
   await gone;
   assert.deepEqual(kept, [], 'no group can be told to be the job’s');
   // SIGKILL to the CLI at once would leave its tool shells, the job’s among them, running where nothing can see them.
-  assert.deepEqual(sent[0], [-CLI, 'SIGINT'], 'the CLI is asked to stop its tool shells itself');
+  // On SIGINT Claude Code stops them itself (recorded at shellGroups); for Codex it’s a plain Stop.
+  assert.deepEqual(sent[0], [-CLI, 'SIGINT'], 'the CLI gets a plain Stop');
 });
 
 test('#1606 a kept job’s Stop, with no process list, finds no group and signals nothing', async () => {

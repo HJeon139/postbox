@@ -1,6 +1,7 @@
 // How a CLI turn’s processes are stopped (#126): each turn’s CLI starts in its own process group (detached: true).
 // Stop sends SIGINT to the group, then after the grace period SIGKILL to what’s left of it and to every tool shell’s
-// group but a kept job’s; to keep a job, the CLI gets SIGKILL at once (stopTurn).
+// group but a kept job’s; to keep a job, the CLI gets SIGKILL at once, unless the processes can’t be listed: then
+// it keeps none, and the CLI gets SIGINT as at any Stop (stopTurn).
 
 import { execFile } from 'node:child_process';
 import { signalGroupId } from '../../shared/signal-group.mjs';
@@ -125,7 +126,8 @@ export async function stopTurn(
   const shells = procs ? shellGroups(procs, pid) : [];
   /** @type {{ id: string, pgid: number, groups: KeptGroup[] }[]} */
   const kept = [];
-  // Without a list no shell can be told to be a job’s: SIGKILL would leave them all running unseen, so keep none.
+  // Without a list no shell can be told to be a job’s, and SIGKILL would leave them all running unseen: keep none, and
+  // send SIGINT. That the CLI then stops its tool shells is recorded for Claude Code only (above), not for Codex.
   if (keep.length && procs) {
     const { found, others: unmatched } = find(shells, keep);
     /** @param {Proc} s @returns {KeptGroup} */
