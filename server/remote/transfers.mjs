@@ -11,6 +11,7 @@ import { dirname } from 'node:path';
 import { message, refusesType } from '../../shared/remote-protocol.mjs';
 import { CHUNK_BYTES, TRANSFER_MAX } from '../../shared/remote-protocol-transfer.mjs';
 import { roomCheck } from '../disk-room.mjs';
+import { inPostboxWords } from './start-failure.mjs';
 
 /** How long a transfer may move nothing new while its host is connected before it fails: time away doesn’t count. */
 export const STALL_MS = 5 * 60_000;
@@ -20,6 +21,8 @@ export const ANSWER_MS = 60_000;
 const RESTARTS = 3;
 /** How long it waits before it asks a host it couldn’t reach again. */
 const AGAIN_MS = 2000;
+/** What a file whose host stayed out of reach didn’t do, and what to do then. */
+const STOPPED = Object.freeze({ so: 'the file stopped moving', andThen: 'try again' });
 
 /** @typedef {{ transfer: string, size: number, sha256: string }} Sent */
 /** @typedef {{ stallMs: number, againMs: number, answerMs: number, statfs?: import('../disk-room.mjs').Statfs }} Pace */
@@ -136,7 +139,8 @@ async function ask(hosts, hostId, msg, answers, o) {
     } catch (e) {
       const err = /** @type {any} */ (e);
       if (err.final || err.code === 'no-host' || err.name !== 'SshFailure') throw err;
-      lost = err.message;
+      // Kept in Postbox’s words: a failed move’s reason reaches a refusal or a closed child’s `why` (#732).
+      lost = inPostboxWords(err, hosts.destinationOf?.(hostId) ?? 'the host', STOPPED).message;
       probing = true;
       away(); // the host is out of reach: it goes on when it’s back, however long that takes
     }

@@ -15,17 +15,27 @@ import { closePlace, dropPlace, openPlace } from './remote/host/child-place.mjs'
 import { hostFolder } from './remote/host-folder.mjs';
 import { askPlace } from './remote/hosts-places.mjs';
 import { hostOf } from './remote/placement.mjs';
+import { inPostboxWords } from './remote/start-failure.mjs';
 
 /** @typedef {import('./remote/host/child-place.mjs').Place} Place */
 
 /** How long a start waits for a host to say which of a task’s paths git ignores: past it, none is kept, as before. */
 export const IGNORED_WAIT_MS = 5000;
 
-/** The folder an agent works in, where it runs. @param {any} rt @param {any} persona @param {any} project @returns {Promise<string | null>} */
+/** What a folder’s look-up on a host that failed didn’t do, and what to do then. */
+const NO_FOLDER = Object.freeze({ so: 'Postbox couldn’t find the agent’s folder there', andThen: 'start the agent again' });
+
+/**
+ * The folder an agent works in, where it runs. A host’s failure goes on in Postbox’s words, since start_agent’s
+ * refusal quotes it (#732). @param {any} rt @param {any} persona @param {any} project @returns {Promise<string | null>}
+ */
 export async function folderAt(rt, persona, project) {
   const hostId = hostOf(persona);
   if (!hostId) return workFolder(rt.adapters.get(persona.backend), persona, project);
-  return hostFolder(persona, project, hostId, (await rt.remote.hosts.ensureWelcome(hostId)).home);
+  const welcome = await rt.remote.hosts.ensureWelcome(hostId).catch((/** @type {any} */ e) => {
+    throw inPostboxWords(e, rt.s.hosts?.[hostId]?.name ?? 'the host', NO_FOLDER);
+  });
+  return hostFolder(persona, project, hostId, welcome.home);
 }
 
 /** This computer’s folder of children’s worktrees. @param {any} rt */
@@ -105,6 +115,12 @@ export async function ignoredAt(rt, parent, place, paths, back = null) {
 }
 
 /**
+ * What a close whose host stayed out of reach didn’t do, and what to do then: the child is done, so nothing is tried
+ * again. Its parent is told which folder there to look in (child-work-text.mjs).
+ */
+const NOT_CLOSED = Object.freeze({ so: 'Postbox stopped waiting for it', andThen: 'get the agent’s work from that host', retries: false });
+
+/**
  * The child is done: what it left is on its branch. A host that can’t be reached leaves the worktree, and `why` says so.
  * @param {any} rt @param {any} persona  the child’s @param {string} message @returns {ReturnType<typeof closePlace>}
  */
@@ -114,7 +130,7 @@ export async function closeAt(rt, persona, message) {
   if (back) return closeElsewhere(endsOf(rt, persona.id), { at: hostId, place, back, message });
   if (!hostId) return closePlace(place, { message });
   try {
-    const { left } = await askPlace(rt.remote.hosts, hostId, { do: 'close', place, message });
+    const { left } = await askPlace(rt.remote.hosts, hostId, { do: 'close', place, message }, { after: NOT_CLOSED });
     if (!left || (left.branch !== null && left.branch !== place.branch)) throw new Error('the host answered with another branch than its own');
     // Its kept folder is the one beside its own worktree there, or Postbox would name the parent another path (#2594).
     if (left.kept && left.kept.dir !== keptDir(place.dir)) throw new Error('the host answered with another kept folder than its own');

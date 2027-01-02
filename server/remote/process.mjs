@@ -12,11 +12,15 @@ import { finish } from './process-end.mjs';
 import { apply, applyIn, handle, onDaemonError, onStarted, settle } from './process-receive.mjs';
 import { ack, build, keepJobs, pump, read, resume, send, sendStart, startFiles, startOf } from './process-send.mjs';
 import { makeStdin } from './process-stdin.mjs';
+import { inPostboxWords } from './start-failure.mjs';
 
 export { ACK_LINES, ACK_MS } from './process-receive.mjs';
 
+/** What a link that gave up under a turn didn’t do, and what to do then, and where: its card has the button that reconnects it. */
+const LINK_LOST = Object.freeze({ so: 'the connection to it ended', andThen: 'reconnect it', where: 'from its card in Settings › Hosts' });
+
 /**
- * @typedef {{ send: (msg: object) => boolean } & import('node:events').EventEmitter} RemoteConnection
+ * @typedef {{ send: (msg: object) => boolean, destination?: string } & import('node:events').EventEmitter} RemoteConnection
  * @typedef {'file' | 'none' | 'held'} StdinKind
  * @typedef {{ name: string, text: string }} TurnFile
  * @typedef {{ name: string, text: string }} AgentFile
@@ -118,7 +122,8 @@ export class RemoteProcess extends EventEmitter {
     this.stdin = this.makeStdin();
     this.onMessage = (m) => this.handle(m);
     this.onConnected = () => this.resume();
-    this.onError = (e) => this.fail(e instanceof Error ? e : new Error(String(e)));
+    // A link that gives up: its failure in Postbox’s words, since the turn’s reply keeps it and its agent reads it (#732).
+    this.onError = (e) => this.fail(e instanceof Error ? inPostboxWords(e, connection.destination ?? 'the host', LINK_LOST) : new Error(String(e)));
     begin(this, connection, start);
   }
 

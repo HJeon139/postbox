@@ -51,6 +51,8 @@ export function createHostLink({ host, version, token, instance, takeover = fals
   return withGetters(
     events,
     {
+      /** The host’s ssh destination, as its failures name it. */
+      destination: () => k.destination,
       /** The latest welcome, or null before the first. */
       welcome: () => k.welcome,
       /** Why the last attempt failed or the last session dropped (an SshFailure), until a session opens. */

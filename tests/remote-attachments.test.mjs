@@ -103,6 +103,17 @@ test('#120: a message over an attachment limit is refused, naming the limit, and
   }
 });
 
+test('#732: a file that can’t be read for a host turn says so without a path of this computer', async () => {
+  const dir = tempDir('pb-attach-');
+  const a = { kind: 'file', fileId: 'f1', name: 'lost.txt' };
+  const e = await carryAttachments({ kind: 'user', text: '', attachments: [a] }, () => join(dir, 'nowhere')).catch((err) => err);
+  assert.ok(e instanceof Error, 'the turn doesn’t start');
+  assert.ok(e.message.includes('“lost.txt”'), e.message);
+  assert.ok(!e.message.includes(dir), `no path of this computer: ${e.message}`);
+  assert.doesNotMatch(e.message, /\/|no such file|stat/, 'nor Node’s words');
+  assert.match(e.message, /\. \S.+\.$/, 'what happened, then what to do next');
+});
+
 /** A runtime with a remote persona, and an upload in its blob store. @param {Buffer} bytes */
 async function withUpload(bytes) {
   const r = rig();

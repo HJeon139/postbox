@@ -5,6 +5,7 @@
 import { hostOf, instanceOf, tokenOf, update } from './hosts-status.mjs';
 import { createHostLink } from './link.mjs';
 import { failure as sshFailure } from './ssh.mjs';
+import { installFailure, keptFailure } from './start-failure.mjs';
 import { WITHDRAWN } from './update-withdrawn.mjs';
 
 /** How long a connected host that nothing needs keeps its session, so back-to-back turns share one. */
@@ -46,8 +47,11 @@ export function reconsider(m, id) {
   }, IDLE_GRACE_MS);
 }
 
-/** @param {Manager} m @param {string} id @param {Host} host @param {string} token @returns {Entry} */
-function makeLink(m, id, host, token) {
+/**
+ * @param {Manager} m @param {string} id @param {Host} host @param {string} token
+ * @param {string | null} instance  this Postbox’s name for its hosts’ daemons (instanceOf) @returns {Entry}
+ */
+function makeLink(m, id, host, token, instance) {
   /** @type {Entry} */
   const e = { link: /** @type {any} */ (null), name: host.name, token, idleTimer: null, sent: null, session: null };
   e.link = createHostLink({
@@ -62,7 +66,7 @@ function makeLink(m, id, host, token) {
     },
     version: m.version,
     token,
-    ...(instanceOf(m) ? { instance: /** @type {string} */ (instanceOf(m)) } : {}),
+    ...(instance ? { instance } : {}),
     needed: () => !m.closed && m.links.get(id) === e && isNeeded(m, id),
     ...(m.spawn ? { spawn: m.spawn } : {}),
     setTimer: m.setTimer,
@@ -138,14 +142,27 @@ export function linkOf(m, id) {
     });
   }
   if (e) return e.link;
-  const token = tokenOf(m, id);
+  const token = kept(host, () => tokenOf(m, id));
   if (!token) {
     const f = sshFailure('not-installed', host.name, { why: 'This Postbox has no token for it, so it hasn’t installed it there.' });
     throw Object.assign(f, { code: 'not-installed' });
   }
-  const made = makeLink(m, id, host, token).link;
+  const instance = kept(host, () => instanceOf(m));
+  const made = makeLink(m, id, host, token, instance).link;
   update(m, id);
   return made;
+}
+
+/**
+ * What this Postbox keeps for the host on this computer, read or made: Node’s failure to do either names a path here,
+ * so it goes on in Postbox’s words (#732). @template T @param {Host} host @param {() => T} read @returns {T}
+ */
+function kept(host, read) {
+  try {
+    return read();
+  } catch (e) {
+    throw keptFailure(e, host.name);
+  }
 }
 
 /** Until the link has no session, if it has one. @param {HostLink} l */
@@ -211,7 +228,8 @@ export async function ensureWelcome(m, id, { signal } = {}) {
     const outcome = await untilAborted(install.done, signal);
     // An install the consent withdrew before it started ran nothing: the caller gets the host’s own failure.
     if (!outcome.ok && outcome.failure?.message === WITHDRAWN) throw failure;
-    if (!outcome.ok && !busyInstall(outcome.failure)) throw outcome.failure;
+    // Node’s words for a failure on this computer’s side name a path here, and the caller passes them on (#732).
+    if (!outcome.ok && !busyInstall(outcome.failure)) throw installFailure(outcome.failure, m.getHost(id)?.name ?? 'the host');
     return await welcomeAfterInstall(m, id);
   }
 }

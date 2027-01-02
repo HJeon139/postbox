@@ -6,11 +6,14 @@
 import { randomUUID } from 'node:crypto';
 import { message, refusesType } from '../../shared/remote-protocol.mjs';
 import { WHOLE_TIMEOUT_MS } from './host/git-run.mjs';
+import { inPostboxWords } from './start-failure.mjs';
 
 /** How long Postbox waits for a host in all: git’s own limit for a whole worktree, and as long again for a lost link. */
 export const PLACE_WAIT_MS = 2 * WHOLE_TIMEOUT_MS;
 /** How long it waits before it asks a host it couldn’t reach again. */
 const AGAIN_MS = 2000;
+/** What an ask whose host stayed out of reach didn’t do, and what to do then, unless its caller says (`after`). */
+const GAVE_UP = Object.freeze({ so: 'Postbox stopped waiting for it', andThen: 'try again' });
 
 /** How a daemon’s place check refuses a `do` it doesn’t know, naming the one it got. */
 const UNKNOWN_DO = /^place\.do must be one of .*; got “(.*)”\.$/;
@@ -71,11 +74,13 @@ async function welcome(hosts, hostId, signal) {
 }
 
 /**
- * Throws with the reason when the host couldn’t do it or be reached in time.
+ * Throws with the reason when the host couldn’t do it or be reached in time: a host’s failure in Postbox’s words, with
+ * `after` saying what didn’t happen and what to do then.
  * @param {any} hosts  the host manager @param {string} hostId @param {Record<string, unknown>} what  place’s fields but its id
- * @param {{ waitMs?: number, againMs?: number, signal?: AbortSignal }} [o] @returns {Promise<any>}  the `placed`
+ * @param {{ waitMs?: number, againMs?: number, signal?: AbortSignal, after?: import('./start-failure.mjs').After }} [o]
+ * @returns {Promise<any>}  the `placed`
  */
-export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, againMs = AGAIN_MS, signal } = {}) {
+export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, againMs = AGAIN_MS, signal, after = GAVE_UP } = {}) {
   const body = { id: randomUUID(), ...what };
   const until = Date.now() + waitMs;
   const why = Symbol('a temporary agent’s folder');
@@ -91,7 +96,8 @@ export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, ag
       } catch (e) {
         const err = /** @type {any} */ (e);
         if (err.final || err.code === 'no-host' || err.name !== 'SshFailure') throw err;
-        lost = err.message;
+        // Kept in Postbox’s words: it’s thrown to start_agent’s refusal and a closed child’s `why` (#732).
+        lost = inPostboxWords(err, hosts.destinationOf?.(hostId) ?? 'the host', after).message;
       }
       if (Date.now() + againMs >= until) throw new Error(lost);
       await new Promise((ok) => setTimeout(ok, againMs).unref());

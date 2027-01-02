@@ -96,3 +96,71 @@ test('#732: a failed start’s reply warns of interception for a changed host ke
   assert.doesNotMatch(startFailure(fresh, HOST).message, INTERCEPTED, 'a key new to this computer isn’t a sign of it');
   assert.doesNotMatch(startFailure(changed, HOST).message, HERE_PATH);
 });
+
+/**
+ * What a turn’s start said for each failure kind at 93744de17, before the sentences took the caller’s words (#732), on
+ * gpu-box with ssh exiting 255 unless the case says otherwise. A turn’s start says these byte for byte.
+ */
+const AT_START_93744 = Object.freeze({
+  'sign-in': 'Postbox couldn’t sign in to gpu-box, so this turn didn’t start. Sign in to it once in a terminal with ssh, then press Retry.',
+  'host-key':
+    'ssh doesn’t know gpu-box’s host key yet, and won’t accept a new one without asking, so this turn didn’t start. Open gpu-box in Settings › Hosts to see how to check and accept it, then press Retry.',
+  unreachable:
+    'Postbox couldn’t reach gpu-box, so this turn didn’t start. Check that it’s running and that this computer can reach its network, then press Retry.',
+  'not-installed':
+    'This Postbox’s host program isn’t installed on gpu-box, so this turn didn’t start. Install it from gpu-box’s card in Settings › Hosts, then press Retry.',
+  'could-not-start':
+    'Postbox’s host program is on gpu-box, but the host’s login shell couldn’t start it, so this turn didn’t start. Open gpu-box in Settings › Hosts to see what the host said, fix that there, then press Retry.',
+  version:
+    'The Postbox daemon on gpu-box speaks another version of the protocol, so this turn didn’t start. Install this Postbox’s version from gpu-box’s card in Settings › Hosts, then press Retry.',
+  'bad-token':
+    'The daemon on gpu-box didn’t accept this Postbox’s token, so this turn didn’t start. Reinstall Postbox from gpu-box’s card in Settings › Hosts, then press Retry.',
+  busy: 'Another Postbox is using gpu-box, so this turn didn’t start. Take over gpu-box from its card in Settings › Hosts, then press Retry.',
+  'no-node':
+    'Postbox’s host program needs Node 22 or later on gpu-box, and didn’t find it, so this turn didn’t start. Install Node 22 or later there, or set its Node path in gpu-box’s settings, then press Retry.',
+  settings: 'Postbox can’t connect to gpu-box with its settings, so this turn didn’t start. Change them in gpu-box’s settings, then press Retry.',
+  ended:
+    'The Postbox daemon on gpu-box closed the connection, so this turn didn’t start. Press Retry. If it ends the same way, open gpu-box in Settings › Hosts to see what the host said.',
+  failed:
+    'Postbox’s host program failed on gpu-box, or ssh failed on the way there (ssh exited with 255), so this turn didn’t start. Open gpu-box in Settings › Hosts to see what ssh or the host said, then press Retry.',
+  'no-such-kind':
+    'Postbox’s host program failed on gpu-box, or ssh failed on the way there (ssh exited with 255), so this turn didn’t start. Open gpu-box in Settings › Hosts to see what ssh or the host said, then press Retry.',
+  'host-key, changed':
+    'gpu-box’s host key has changed since this computer last connected, so ssh refused it, and this turn didn’t start. The host may have been rebuilt, or someone may be intercepting the connection. Check the new key with whoever runs gpu-box before you trust it, then open gpu-box in Settings › Hosts to see what to do, and press Retry.',
+  'failed, on a signal':
+    'Postbox’s host program failed on gpu-box, or ssh failed on the way there (ssh ended on SIGTERM), so this turn didn’t start. Open gpu-box in Settings › Hosts to see what ssh or the host said, then press Retry.',
+  'failed, no status':
+    'Postbox’s host program failed on gpu-box, or ssh failed on the way there, so this turn didn’t start. Open gpu-box in Settings › Hosts to see what ssh or the host said, then press Retry.',
+});
+
+test('#732: a turn’s start says what it said before, word for word, for every failure kind and an unknown one', async () => {
+  const { startFailure } = await import('../server/remote/start-failure.mjs');
+  const failure = (/** @type {string} */ kind, /** @type {object} */ detail) =>
+    new SshFailure(/** @type {any} */ (kind), 'ssh said: “/Users/someone/.ssh/config: terminating”', 'see /Users/someone/.ssh/known_hosts:12', {
+      stderr: '/Users/someone/.ssh/config: terminating',
+      ...detail,
+    });
+  const cases = [
+    ...[...Object.keys(FAILURE_KINDS), 'no-such-kind'].map((kind) => [kind, failure(kind, { code: 255 })]),
+    ['host-key, changed', failure('host-key', { code: 255, changed: true })],
+    ['failed, on a signal', failure('failed', { code: null, signal: 'SIGTERM' })],
+    ['failed, no status', failure('failed', {})],
+  ];
+  for (const [name, e] of cases) {
+    assert.ok(Object.hasOwn(AT_START_93744, name), `${name} has a case here`);
+    const kept = startFailure(e, 'gpu-box');
+    assert.equal(kept.message, AT_START_93744[name], name);
+    assert.ok(kept.message.endsWith(` ${kept.next}`), `${name}: what to do next ends it`);
+  }
+});
+
+test('#732: an install’s failure that is Postbox’s own for a host that’s gone goes on as it was, and one of Node’s is reworded', async () => {
+  const { installFailure } = await import('../server/remote/start-failure.mjs');
+  const gone = Object.assign(new Error('That host doesn’t exist. It may have been removed.'), { code: 'no-host' });
+  assert.equal(installFailure(gone, 'gpu-box'), gone, 'its words name no path, and its caller decides by its code');
+  const node = Object.assign(new Error("EACCES: permission denied, open '/Users/someone/.postbox/remote-tokens/h1'"), { code: 'EACCES' });
+  const said = installFailure(node, 'gpu-box');
+  assert.notEqual(said, node);
+  assert.equal(said.code, 'EACCES');
+  assert.doesNotMatch(said.message, HERE_PATH);
+});
