@@ -8,8 +8,8 @@ import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 import { ADVISOR_MS, ASK_MAX } from './adapters/try-run.mjs';
 import { runsWhere } from './child-harness.mjs';
 import { quotaFirst } from './child-quota.mjs';
-import { familyModel } from './child-small.mjs';
 import { tooLongToSend } from './helpers.mjs';
+import { familyModel } from './model-family.mjs';
 import { VENDOR, vendorOf } from './model-vendor.mjs';
 
 /** The harnesses the advisor runs on, in the order it picks one of another vendor’s. */

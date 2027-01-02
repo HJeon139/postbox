@@ -3,7 +3,7 @@
 // harness lists now; its answer checked, the room checked again, and the decision carried out or dropped.
 
 import { decisionIn } from '../shared/stand-in.mjs';
-import { familyModel } from './child-small.mjs';
+import { familyModel } from './model-family.mjs';
 import { VENDOR, vendorOf } from './model-vendor.mjs';
 import { carryOut } from './stand-in-act.mjs';
 import { chainOf, examplesFor, promptOf, workOf } from './stand-in-prompt.mjs';
