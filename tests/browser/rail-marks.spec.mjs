@@ -1,5 +1,5 @@
-// What the sidebar marks with a glyph rather than words (#2964): an agent waiting for its own job, and the
-// other projects that need the person.
+// What the sidebar marks with a glyph rather than words (#2964): an agent waiting for its own job, the other
+// projects that need the person, and the direct messages folded away.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -115,4 +115,55 @@ test('one other project that needs you is named; two share one line, whose count
   await expect(page).toHaveURL(/#\/t\//);
   await expect(page.locator('.crumbs')).toContainText('Borea');
   for (const id of [...atlas, ...borea]) arrange.setSession(app.rt, id, { state: 'idle', needs: null });
+});
+
+// ── Direct messages folds ───────────────────────────────────────────────────────────────
+
+test('Direct messages folds by a click alone, keeps the open one’s row, and is as it was left after a reload', async ({ page }) => {
+  const direct = ['Notes', 'Invoices', 'Budget'].map((title, i) =>
+    app.rt.createThread({ projectId: 'pr_here', title, personaIds: [app.rt.createPersona({ handle: `dm-${i}`, backend: 'mock' }).id] }),
+  );
+  const session = (/** @type {number} */ i) => arrange.agentIn(app.rt, direct[i].id, `dm-${i}`).id;
+  const rowOf = (/** @type {number} */ i) => page.locator(`.rail a.row[data-thread="${direct[i].id}"]`);
+  await open(page, direct[0].id);
+  const heading = page.locator('.rail').getByRole('button', { name: /^Direct messages/ });
+  await expect(heading, 'open to start with').toHaveAttribute('aria-expanded', 'true');
+  await expect(heading).toHaveAccessibleName('Direct messages');
+  await settled(page);
+  const before = await heading.boundingBox();
+
+  // By keyboard, and the focus stays on it.
+  await heading.focus();
+  await page.keyboard.press('Enter');
+  await expect(heading).toHaveAttribute('aria-expanded', 'false');
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveAccessibleName('Direct messages 3');
+  await expect(rowOf(0), 'the open conversation’s row stays').toBeVisible();
+  await expect(rowOf(1)).toHaveCount(0);
+
+  // One out of sight is unread, then another needs the person: the heading says so, where it was, and nothing unfolds.
+  arrange.setSession(app.rt, session(2), { unread: 2 });
+  await expect(heading).toHaveAccessibleName('Direct messages 3 2 unread');
+  await expect(heading.locator('.badge')).toHaveText('2');
+  arrange.setSession(app.rt, session(1), { state: 'needs', needs: ASK });
+  await expect(heading).toHaveAccessibleName('Direct messages 3 needs you');
+  await expect(heading.getByRole('img', { name: 'needs you' })).toBeVisible();
+  await expect(rowOf(1)).toHaveCount(0);
+  await settled(page);
+  const after = await heading.boundingBox();
+  expect([after?.y, after?.height]).toEqual([before?.y, before?.height]);
+
+  await page.reload();
+  await synced(page, app);
+  await expect(heading, 'still folded').toHaveAttribute('aria-expanded', 'false');
+  await open(page);
+  await expect(heading, 'and in another conversation').toHaveAttribute('aria-expanded', 'false');
+  await expect(rowOf(0)).toHaveCount(0);
+  await heading.click();
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+  await expect(heading).toHaveAccessibleName('Direct messages');
+  for (const i of [0, 1, 2]) await expect(rowOf(i)).toBeVisible();
+  await page.reload();
+  await synced(page, app);
+  await expect(heading, 'open again, and kept').toHaveAttribute('aria-expanded', 'true');
 });

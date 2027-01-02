@@ -305,6 +305,11 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 .rail { position: sticky; top: 48px; height: calc(100vh - 48px); overflow: auto; border-right: 1px solid var(--line);
   padding: 10px 8px 0; scroll-padding-bottom: 88px; display: flex; flex-direction: column; gap: 2px; background: var(--bg); }
 .rail-sec { padding: 12px 8px 4px; display: flex; align-items: center; justify-content: space-between; }
+.rail-fold { display: flex; align-items: center; gap: 6px; min-height: 26px; margin-left: -4px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--dim); font: inherit; cursor: pointer; }
+.rail-fold:hover, .rail-fold:hover .label { color: var(--text); }
+.rail-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rail-fold .label { white-space: nowrap; }
+.rail-marks { display: inline-flex; align-items: center; gap: 6px; }
 .rail a.row, .rail .row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 8px; border-radius: 6px;
   color: var(--text); text-decoration: none; border: 1px solid transparent; }
 .rail .row:hover { border-color: var(--line); background: var(--panel); }
