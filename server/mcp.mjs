@@ -88,7 +88,7 @@ async function callTool(rt, sessionId, msg, turnToken, gone, { reply, fail }) {
   // Between turns, a write lands in the live process’s background period, or is refused (background-period.mjs).
   const between = turn ? null : betweenTurns(rt, sessionId, turnToken, name, args);
   const period = between?.period ?? null;
-  const tools = { ...rt.toolsFor(sessionId, turn, { period }), ...recordedTools(rt, turn, notedTools(turn, ownTools(rt, sessionId, turn))) };
+  const tools = { ...rt.toolsFor(sessionId, turn, { period }), ...recordedTools(rt, turn, notedTools(turn, ownTools(rt, sessionId, turn, period))) };
   if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, gone) : NOT_YOUR_PROMPT);
   if (Object.hasOwn(GONE_TOOLS, name)) return reply({ content: [{ type: 'text', text: GONE_TOOLS[name] }], isError: true });
   if (!(name in tools) || !TOOL_DEFS.some((t) => t.name === name)) return fail(-32602, `There’s no tool called “${name}”.`);
@@ -185,11 +185,14 @@ function viewContext(rt, sessionId, turn) {
   };
 }
 
-/** view_app and the asset tools: their own modules’, beside the runtime’s tools, and recorded as they are (#466). */
-function ownTools(rt, sessionId, turn) {
+/**
+ * view_app and the asset tools: their own modules’, beside the runtime’s tools, and recorded as they are (#466).
+ * period: the background period a call between turns writes in, which an asset write checks as it lands.
+ */
+function ownTools(rt, sessionId, turn, period) {
   return {
     view_app: (a) => viewApp(rt, sessionId, a, viewContext(rt, sessionId, turn)),
-    ...rt.assets.tools(sessionId, turn),
+    ...rt.assets.tools(sessionId, turn, { period }),
   };
 }
 

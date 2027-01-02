@@ -41,15 +41,16 @@ export const progress = (id) => ({
 
 /**
  * A room whose first turn ended at its result, in a topic thread if asked, with its process held between turns by the
- * background subagent, playing `stream` (STREAM unless given), held after its line HELD.
- * @param {{ topic?: boolean, stream?: any[] }} [o]
+ * background subagent, playing `stream` (STREAM unless given), held after its line HELD. store: one with a data folder,
+ * for what keeps files there, such as assets.
+ * @param {{ topic?: boolean, stream?: any[], store?: any }} [o]
  */
-export async function between({ topic = false, stream = STREAM } = {}) {
+export async function between({ topic = false, stream = STREAM, store = undefined } = {}) {
   let go = () => {};
   const resume = new Promise((r) => {
     go = () => r(undefined);
   });
-  const r = room([stream, 'block'], { pauseAfter: HELD, resume });
+  const r = room([stream, 'block'], { pauseAfter: HELD, resume }, store ? { store } : undefined);
   let where = r.t.id;
   if (topic) {
     const root = r.rt.threads.addItem(r.t.id, { kind: 'user', text: 'Look into the sweep.' });

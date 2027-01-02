@@ -1,17 +1,20 @@
 // #2146 (designs/architecture/background-processes.md, “Writes between turns”): a write between turns that waits, behind
 // a review’s journal read, behind another of the agent’s calls, or while a review’s change is stored, is checked again
 // when it would land. If the next turn settled its background period meanwhile, or the process exited or began
-// retiring, nothing lands: a write after its period is settled, or after the exit, is one no one records.
+// retiring, nothing lands: a write after its period is settled, or after the exit, is one no one records. An asset write
+// is checked as its commit is made, after it reads the agent’s file and stores the bytes.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PERIOD_ENDED, settlePeriod } from '../server/background-period.mjs';
+import { Store } from '../server/store.mjs';
 import { between, call, progress, publishes } from './between-turns-room.mjs';
 import { sleep, until } from './live-process-room.mjs';
 import { code } from './review-app-fixture.mjs';
+import { tempDir } from './temp-dirs.mjs';
 
-/** Holds `obj[name]` until release() is called. @param {any} obj @param {string} name */
-function hold(obj, name) {
+/** Holds `obj[name]` until release() is called, then answers as it would, or with `answer`. @param {any} obj @param {string} name @param {any} [answer] */
+function hold(obj, name, answer) {
   let release = () => {};
   const held = new Promise((r) => {
     release = () => r(undefined);
@@ -21,7 +24,7 @@ function hold(obj, name) {
   obj[name] = async (/** @type {any[]} */ ...a) => {
     waiting++;
     await held;
-    return was(...a);
+    return answer ?? was(...a);
   };
   return { release, waiting: () => waiting };
 }
@@ -120,5 +123,65 @@ for (const end of Object.keys(ENDS)) {
     await endedWhileHeld(r, end, held, [update]);
     assert.doesNotMatch(JSON.stringify(r.item('notes')), /A note on the draft/, 'the thread isn’t on the review');
     await recordedAtEnd(r);
+  });
+}
+
+/** The room between turns, with a data folder its assets keep their bytes in. */
+const withAssets = () => between({ store: new Store(tempDir('pb-between-assets-')) });
+
+/** Holds the store’s next commit that’s made from the state, as an asset write’s is, until release(). @param {any} store */
+function holdCommit(store) {
+  let release = () => {};
+  const held = new Promise((r) => {
+    release = () => r(undefined);
+  });
+  const was = store.commit.bind(store);
+  let waiting = 0;
+  store.commit = async (/** @type {any} */ events, /** @type {any} */ options) => {
+    if (typeof events !== 'function' || waiting) return was(events, options);
+    waiting++;
+    await held;
+    return was(events, options);
+  };
+  return { release, waiting: () => waiting };
+}
+
+/** The period’s end while an asset write waits, then its answer, and no asset by `name` in the room. */
+async function assetRefused(
+  /** @type {any} */ r,
+  /** @type {string} */ end,
+  /** @type {any} */ held,
+  /** @type {Promise<any>} */ write,
+  /** @type {string} */ name,
+) {
+  await until(() => held.waiting() > 0, 'the asset write waits');
+  await /** @type {any} */ (ENDS)[end](r);
+  held.release();
+  const answer = await write;
+  assert.equal(answer.result?.isError, true, `refused: ${answer.result?.content[0].text}`);
+  assert.equal(answer.result.content[0].text, PERIOD_ENDED, 'with why');
+  const names = Object.values(r.store.state.assets ?? {}).map((/** @type {any} */ a) => a.name);
+  assert.ok(!names.includes(name), `no asset named ${name}: ${names.join(', ')}`);
+  if (r.rt.running.executionOf(r.se.id)) r.go();
+  await until(() => !r.rt.running.executionOf(r.se.id), 'the process exited');
+}
+
+for (const end of Object.keys(ENDS)) {
+  test(`#2146 a write_asset held on reading its file doesn’t land when ${end}`, { timeout: 15_000 }, async () => {
+    const r = await withAssets();
+    const held = hold(r.rt.assets, 'agentFile', Buffer.from('Written late'));
+    const write = call(r.rt, r.se.id, 'write_asset', { name: 'late.md', path: 'late.md' }, r.token);
+    await assetRefused(r, end, held, write, 'late.md');
+  });
+
+  test(`#2146 a rename_asset held while its commit waits doesn’t land when ${end}`, { timeout: 15_000 }, async () => {
+    const r = await withAssets();
+    const written = await call(r.rt, r.se.id, 'write_asset', { name: 'notes.md', text: 'Notes' }, r.token);
+    assert.equal(written.result?.isError, false, written.result?.content[0].text);
+    const [asset] = Object.values(r.store.state.assets);
+    const held = holdCommit(r.store);
+    const rename = call(r.rt, r.se.id, 'rename_asset', { id: asset.id, base: 1, name: 'renamed.md' }, r.token);
+    await assetRefused(r, end, held, rename, 'renamed.md');
+    assert.equal(r.store.state.assets[asset.id].name, 'notes.md', 'the asset keeps its name');
   });
 }
