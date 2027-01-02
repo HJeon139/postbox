@@ -3,7 +3,7 @@
 
 import { runsCommand } from '../shared/tool-shells.mjs';
 import { stopPgid } from './adapters/process-group.mjs';
-import { httpError } from './helpers.mjs';
+import { httpError, sameToken } from './helpers.mjs';
 import { wakeForStoppedJobs } from './live-wakes.mjs';
 import { whenWritable } from './store-wait.mjs';
 
@@ -106,13 +106,16 @@ export async function stopJob(rt, sessionId, jobId, by = 'you') {
   if (job.host) return rt.remote.stopHostJob(job);
   if (job.kept) return stopKept(rt, job, by);
   const turn = rt.turns.get(sessionId);
-  // Under the CLI still running it: the job’s own turn’s, or, with no turn running, the live process it ran on in
-  // (live-process.mjs), whichever of its turns started it (#1975).
-  const live = turn ? null : rt.running.executionOf(sessionId);
+  // Under the CLI still running it: the job’s own turn’s, or the live process it ran on in (live-process.mjs),
+  // whichever of its turns started it (#1975). That process is reached with no turn running, or from a later turn
+  // running in it, which holds its token; never from a turn in another process, nor once it’s being ended (#1606).
+  const live = rt.running.executionOf(sessionId);
+  const inLive = live?.outlived && !live.retiring && (!turn || sameToken(live.token, turn.token));
   /** @type {((job: { id: string, command: string }) => Promise<any>) | null} */
   let stopJob = null;
-  if (turn?.id === job.turnId) stopJob = turn.control?.stopJob;
-  else if (live?.outlived && !live.retiring) stopJob = live.control.stopJob;
+  // A later turn in the process hands over no controls of its own (claude-live.mjs, admit): the process’s reach its jobs.
+  if (turn?.id === job.turnId && turn.control?.stopJob) stopJob = turn.control.stopJob;
+  else if (inLive) stopJob = live.control.stopJob;
   const instead = by === 'agent' ? 'Stop it with your harness’s own tool.' : `Stop @${se.handle} to stop it.`;
   if (typeof stopJob !== 'function') throw httpError(409, `Postbox can’t reach that job’s process. ${instead}`);
   const mark = (stopping) =>

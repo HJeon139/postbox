@@ -87,6 +87,20 @@ test('stop_job stops a job of the agent’s own by its process group, and Postbo
   await r.store.close();
 });
 
+test('stop_job from a later turn stops a job an earlier turn’s command left, as an Antigravity turn leaves one', async () => {
+  // Each Antigravity turn is a process of its own, and what its command leaves is kept (agy-leftovers.mjs): it stops by
+  // its group, whatever turn runs now. Its shell, the group’s leader, is gone.
+  const r = room([{ pid: 4005, ppid: 1, pgid: 4001, command: 'sleep 300' }]);
+  arrange.setSession(r.rt, r.alpha.id, { jobs: [job(r.alpha, 'left-4001', { leader: null })] });
+  r.rt.turns.set(r.alpha.id, { id: 'turn_later', sessionId: r.alpha.id, token: 'this turn’s own' });
+  const answer = await r.tools(r.alpha).stop_job({ id: 'left-4001' });
+  r.rt.turns.delete(r.alpha.id);
+  assert.equal(answer.ok, true, answer.message);
+  assert.deepEqual(r.sent(), [[-4001, 'SIGINT']]);
+  assert.deepEqual(r.jobsOf(r.alpha), []);
+  await r.store.close();
+});
+
 test('stop_job refuses another agent’s job, names its owner and says to ask it, and signals nothing', async () => {
   const r = room();
   arrange.setSession(r.rt, r.beta.id, { jobs: [job(r.beta, 'b1')] });
