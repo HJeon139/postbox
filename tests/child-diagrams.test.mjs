@@ -122,3 +122,12 @@ test('once Postbox is closing, a temporary agent’s last diagrams aren’t pars
   assert.match(await brokenDiagrams({ closing: false }, REPLY), /Mermaid can’t draw/, 'the same reply, while Postbox runs');
   assert.equal(await brokenDiagrams({ closing: true }, REPLY), '');
 });
+
+test('a temporary agent’s last diagram whose parser couldn’t start: its result says Postbox couldn’t check it, not that time ran out', async () => {
+  useParser({ url: new URL('./fixtures/diagram-parse/no-such-worker.mjs', import.meta.url), ms: 5000 });
+  const { rt, t, adapter, result } = ledByLead();
+  adapter.next.push(async (/** @type {any} */ c) => c.text(REPLY));
+  rt.sendMessage(t.id, { text: 'draw the flow' });
+  for (let i = 0; i < 200 && !result(); i++) await sleep(25);
+  assert.match(result()?.text ?? '', /Postbox couldn’t check diagram 1 of its last reply, so it may not draw\./);
+});

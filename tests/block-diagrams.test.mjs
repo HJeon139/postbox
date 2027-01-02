@@ -159,7 +159,16 @@ test('a block with no diagram answers at once, as before', async () => {
   assert.equal(r?.ok, true);
 });
 
-// Last: it swaps the parser for one that never answers.
+// Last: these swap the parser for one that can’t start, or never answers.
+test('a diagram whose parser couldn’t start doesn’t refuse the card, and the answer says it couldn’t check, not that it ran out of time', async () => {
+  useParser({ url: new URL('./fixtures/diagram-parse/no-such-worker.mjs', import.meta.url), ms: 5000 });
+  const { rt, store, t, adapter } = setup();
+  const r = await turn(rt, adapter, t, (tools) => tools.show_block({ block: { ...review, content: fence(BROKEN) } }));
+  assert.equal(r.ok, true, r.message);
+  assert.match(r.message, /^Shown block issue-agents-rail\. Postbox couldn’t check diagram 1 in its content, so it’s shown unchecked/, r.message);
+  assert.equal(blocks(store, t.id).length, 1);
+});
+
 test('a diagram the parser can’t check in time doesn’t refuse the card: it’s shown, and the answer says it went unchecked', async () => {
   useParser({ url: new URL('./fixtures/diagram-parse/hanging-worker.mjs', import.meta.url), ms: 200 });
   const { rt, store, t, adapter } = setup();

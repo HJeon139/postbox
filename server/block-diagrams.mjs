@@ -56,14 +56,16 @@ async function checked(tool, block, diagrams, late, call) {
   const broken = found.filter((d) => d.answer?.error);
   if (broken.length) return { ok: false, message: refusal(tool, block, broken) };
   const r = late() ?? (await call());
-  const unchecked = found.filter((d) => d.answer === null);
+  const unchecked = found.filter((d) => d.answer === null || d.answer.lost);
   if (!r?.ok || !unchecked.length) return r;
   const which = unchecked.map((d) => `diagram ${d.n} in its ${d.field}`).join(', ');
+  // “In time” only when the parser ran out of it: one whose worker died couldn’t be checked at all.
+  const inTime = unchecked.every((d) => d.answer === null) ? ' in time' : '';
   const made = tool === 'show_block' ? 'it’s shown unchecked' : 'the update was made unchecked';
   const many = unchecked.length > 1;
   return {
     ...r,
-    message: `${r.message} Postbox couldn’t check ${which} in time, so ${made}: Mermaid may not draw ${many ? 'them' : 'it'}, so read ${many ? 'their' : 'its'} source again.`,
+    message: `${r.message} Postbox couldn’t check ${which}${inTime}, so ${made}: Mermaid may not draw ${many ? 'them' : 'it'}, so read ${many ? 'their' : 'its'} source again.`,
   };
 }
 
