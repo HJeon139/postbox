@@ -13,6 +13,7 @@ import { codeIn } from './confirm-code.mjs';
 import { clip, clipText, httpError } from './helpers.mjs';
 import { pushConsequence, pushedMessage, pushOf, runPush } from './push-on-request.mjs';
 import { actionWords, numberOf, offRequest } from './request-floor.mjs';
+import { norm } from './said-words.mjs';
 import { newId } from './store.mjs';
 import { SUMMARY_MODEL } from './summary-model.mjs';
 import { isWriteCall, personAsks, writePasses } from './write-guard.mjs';
@@ -54,14 +55,6 @@ function sentenceAt(s, at, length) {
   return s.slice(start, ends.length ? Math.min(...ends) : s.length);
 }
 
-/** Lowercase, straight quotes and single spaces, for comparing words. */
-const norm = (s) =>
-  String(s ?? '')
-    .toLowerCase()
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
 /** Single spaces, for comparing commands as written. */
 const squash = (s) =>
   String(s ?? '')
