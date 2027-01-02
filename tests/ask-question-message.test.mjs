@@ -115,6 +115,45 @@ test('#1975 another agent’s mention of an agent waiting on its question ends t
   assert.equal(s.store.item(s.t.id, s.questions()[0].id).answered, false, 'the block stays asking');
 });
 
+// A wait that starts while such a message already waits raises no entry.held of its own, so it asks as it starts.
+test('#1975 a message that came before the question ends its wait as soon as it starts', async () => {
+  const s = setup();
+  // The person writes while the turn works; then the turn asks, with the message already waiting for it.
+  const asked = s.ask(inputOf('one-auto'), async () => {
+    s.rt.sendMessage(s.t.id, { text: '@developer please stop your job.' });
+    await quiet();
+  });
+  const answer = await answerOf(asked, 'the call to hear of the message that waited');
+  assert.equal(answer.behavior, 'deny');
+  assert.ok(answer.message.includes(STILL_OPEN), answer.message);
+  assert.match(answer.message, /new message/, answer.message);
+  await until(() => s.heard('please stop your job'), 'the message delivered in the next turn');
+  assert.equal(s.questions()[0].answered, false, 'the block stays asking');
+});
+
+test('#1975 a second question in the same turn doesn’t hold the message the first one ended for', async () => {
+  const s = setup();
+  /** @type {any[]} */
+  const answers = [];
+  s.next.developer.push(async (c) => {
+    answers.push(await promptFor(c, 'AskUserQuestion', inputOf('one-auto'), 'toolu_ask_first'));
+    // The agent asks again instead of ending its turn, as the first call told it to.
+    answers.push(await promptFor(c, 'AskUserQuestion', inputOf('one-auto'), 'toolu_ask_second'));
+    c.text('Done.');
+  });
+  s.rt.sendMessage(s.t.id, { text: '@developer ask me.' });
+  await until(s.waiting, 'the first question, waiting');
+  s.rt.sendMessage(s.t.id, { text: '@developer please stop your job.' });
+  await until(() => answers.length === 2, 'both calls to hear of the message');
+  for (const a of answers) assert.match(a.message, /new message/, a.message);
+  await until(() => s.heard('please stop your job'), 'the message delivered in the next turn');
+  assert.deepEqual(
+    s.questions().map((q) => q.answered),
+    [false, false],
+    'both blocks stay asking',
+  );
+});
+
 test('#1975 a permission card is another wait: a new message leaves it open, and goes once the turn ends', async () => {
   const s = setup();
   let allowed;
