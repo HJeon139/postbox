@@ -63,7 +63,7 @@ A message sent then shows in the room at once, and its agent’s queue button co
 
 ## The button beside the version
 
-**Status:** proposed, 2 January 2027 ([#2964](https://github.com/HJeon139/postbox/issues/2964)). Nothing of it is built. The integrator reviews it as a security change first, since it installs and runs code from the network.
+**Status:** proposed, 2 January 2027 ([#2964](https://github.com/HJeon139/postbox/issues/2964)). Two parts are built, and nothing uses them yet: the check of a release (`server/update/signed-statement.mjs`), and the starter with going back (`server/update/starter.mjs`). Looking for a release, downloading and unpacking one, and the button aren’t. Nor is the signing: the owner’s answer on signing in the public log is “Not yet”, so no release can be found. The integrator reviews each part as a security change, since it installs and runs code from the network.
 
 **Decision.** When GitHub has a newer release, a button beside the version says “Get v5.93.0”. A click says what the update stops, and once the person confirms, Postbox moves there on the same data folder, port and flags. Nothing updates without that, and there is no setting for it.
 
@@ -89,7 +89,7 @@ sequenceDiagram
     N->>S: Ready
     S->>S: Records the new build, then renames the copy away and syncs
     S->>N: Go: it listens, and agents start
-  else It exits, or 5 minutes pass
+  else It exits, or says nothing for 5 minutes
     S->>S: Ends it, and puts the copy back
     S->>O: Starts the old build again, which says what happened
   end
@@ -222,44 +222,61 @@ The same is true of the installed copy today, so this adds a place to change wha
 | Any other clone: changed files, another branch, its own commits | No button, and no look for a release |
 
 - **Git in a clone runs nothing the clone names.** Agents work in clones, and a clone’s config can name a program for `git status` to start: `core.fsmonitor`, and a `clean` filter too. Each was seen to run. So every read goes through `runGit` (`server/remote/host/git-run.mjs`), which turns off both, and hooks, and takes no lock. With those switches neither ran, and the clone’s index stayed the same.
-- **The next start.** `~/.postbox-builds/` records which build each installed copy moved to, from which version and commit. `postbox` or `npm start` then starts that build. Once the person installs or pulls another version, or changes the clone, the record no longer fits and their own copy runs.
+- **The next start.** `~/.postbox-builds/` records which build each installed copy moved to, from which version and commit. `postbox` or `npm start` then starts that build. Once the person installs or pulls another version, or changes the clone, the record no longer fits and their own copy runs. The exception is a copy that can’t read the data folder’s format: agents work in clones, and one edited file would otherwise stop Postbox after an update that raised the format. Then the recorded build runs on, and the terminal says so.
 - **The data folder is passed on by its full path,** since a clone may keep its data in its own `data/`. `--fresh` is dropped, or the update would delete every conversation.
 - **Optional packages** (Kokoro and `playwright-core`) are used from the installed copy, through a link. They stay at the version installed there, so a release has to work with older ones, or say that the feature needs an install.
 
 ### The starter
 
-`postbox` and `npm start` become two processes: a small starter, and the build it starts. The starter waits, passes on Ctrl-C and SIGTERM, and exits as the build exits. If the starter is killed, the build closes. It costs about 48 MB and 20 ms.
+`postbox` and `npm start` become two processes: a small starter, and the build it starts. The starter waits, passes on Ctrl-C, SIGTERM and a closed terminal’s SIGHUP, and exits as the build exits. If the starter is killed, the build closes. It costs about 55 MB and 40 ms.
 
 - **Why a second process.** Something has to outlive a build that fails to start, and a terminal or a service manager watches the process it started. The old build could stay for that, but it would keep its memory: a process that let go of a large heap still held 521 of 576 MB. Exiting is also what makes sure the old build writes nothing more.
-- **It outlives many builds, so its four messages never change.** They are ready, go, start this folder, and what failed. The starter comes from the installed copy, and stays at that version while the builds move on. A build may be years newer than its starter, so a message can’t be added, dropped or given a new meaning. The first released starter is kept as a fixture, and a test in CI has it start and update the current build, for as long as there are updates.
-- **Only a build it started can send one.** An agent’s process doesn’t inherit the channel. That was checked on a Mac, and a test checks it on Linux too, in CI, before the starter is ready for review.
-- **`node server/index.mjs` stays one process.** So do `--hosted`, `--finish`, `--move-data`, `--help` and `--version`.
+- **It outlives many builds, so its four messages never change.** They are ready, go, start this folder, and what failed (`server/update/channel.mjs`). How it starts a build never changes either: `node <folder>/bin/postbox.mjs --started`, with Postbox’s own flags and the channel open. The starter comes from the installed copy, and stays at that version while the builds move on. A build may be years newer than its starter, so a message can’t be added, dropped or given a new meaning. The first released starter is kept as a fixture, and a test in CI has it start and update the current build, for as long as there are updates.
+- **One starter runs on a data folder at a time.** It holds a lock of its own, `postbox.starter.lock`, until it exits. Without that, a second `postbox` in the moment between two builds took the folder and its messages, and the next start put the older copy back over them.
+- **Only a build it started can send one.** An agent’s process doesn’t inherit the channel. A test has a build’s child write the channel’s own message on every file it could have been given, and the starter hears none of it. It runs on a Mac, and on Linux in CI.
+- **`node server/index.mjs` stays one process.** So do `--hosted`, `--finish`, `--move-data`, `--help` and `--version`, and `node --inspect bin/postbox.mjs`, which runs the installed copy, since a debugger attaches to the process it was given. `--version` and `--help` answer for the installed copy, and the sidebar for the build that runs.
+
+### What stays the same for years
+
+A starter of the first version with the button may start a build made years later, and the other way around once someone installs again. So every later release keeps to these:
+- the four messages, and how a build is started;
+- **before go, a build changes only files at the top of the data folder that an older one reads.** Those are all the starter copies. A release that keeps part of the store in a subfolder leaves the old one’s files there alone until go;
+- a build that needs more than five minutes to load says something before they’re over. Any message will do, known or not, and the five minutes start again;
+- `postbox.lock`, `postbox.starter.lock` and the `version` and `format` in `format.json`;
+- `before-update/`: `update.json`, with the two builds and the names of the files, and `files/`;
+- the record in `~/.postbox-builds/`.
+
+Flags are read by the installed copy, so a flag a later release adds works only once that release is installed.
 
 ### Going back by itself
 
-**A new build changes nothing outside the data folder, and takes nothing from a person or an agent, until the starter says go.** It says it’s ready once the store is loaded and the restart’s passes have run. Only after go does it open its port, connect to hosts, start an agent or clear worktrees. Hosts matter most here: a host deletes a turn’s output once Postbox says it has it.
+**A new build changes nothing outside the data folder, and takes nothing from a person or an agent, until the starter says go.** It says it’s ready once the store is loaded and what the restart cut off is settled. Only after go does it set the schedules, open its port, connect to hosts, start an agent or clear worktrees. A schedule that came due during the update would otherwise wake its agent before go. Hosts matter most here: a host deletes a turn’s output once Postbox says it has it.
 
-**So going back is putting files back.** With the old build gone, the starter takes the data folder’s lock and copies every file at the top of it: the log, the snapshot, `format.json` and the small lists. In three finished test rooms that was under 3 MB, and a 300 MB file took 1.1 seconds to copy on a Mac. If the new build doesn’t get ready, the starter ends it, takes the lock again, puts those files back and removes any new ones beside them. The old build then opens exactly the bytes it closed. That holds whatever the new build wrote, and **when it raised `DATA_FORMAT`** too, with no step by hand.
+**So going back is putting files back.** With the old build gone, the starter takes the data folder’s lock and copies every file at the top of it: the log, the snapshot, `format.json` and the small lists. In three finished test rooms that was under 3 MB, and a 300 MB file took 1.1 seconds to copy on a Mac. If the new build doesn’t get ready, the starter ends it, takes the lock again, puts those files back and removes any new ones beside them. It moves them, so a full disk can’t stop it. The old build then opens exactly the bytes it closed. (One thing outside the folder does change before go: the files a killed Kiro or Antigravity turn left are removed, which the old build would do too.) That holds whatever the new build wrote, and **when it raised `DATA_FORMAT`** too, with no step by hand.
 
 - **If another Postbox has the folder by then,** the starter touches nothing, says so and exits.
+- **If the files can’t be copied,** the old build runs on, and says why. A store file that is a link counts as that, since putting it back would replace the link with a file. A link to a folder doesn’t.
+- **If the starter is killed while the new build loads,** that build ends once it has the folder’s lock and before it opens anything, so it writes nothing after the next start has put the copy back.
+- **If the new build stops starting later,** after it has run once, the terminal says which build it is and how to run the installed copy instead.
+- **Ctrl-C while a new build starts** puts the files back and stops Postbox.
 - **Files in subfolders aren’t copied.** Lines in a review’s comment file that the log doesn’t name are ignored ([review-threads.md](review-threads.md)). As it loads, a build also deletes files the log has already let go of, such as a deleted conversation’s, and the old build would delete the same ones. But if a faulty new build deleted others, putting the store back wouldn’t bring them back.
 - **After go, there’s no going back by itself.** By then agents and the person have acted on it. If it stops later, it stops as Postbox does today.
 
-**One step decides it: renaming the copy away.** Until the copy has lost its name, every start goes back to it. From then on, none can. And “go” is sent only once that is safely on the disk, so nobody’s message is ever older than that step.
+**One step decides it: renaming the copy away.** Until the copy has lost its name, every start goes back to it and runs the old build, which says that the new one was stopped while it was starting. If the person has installed another version since, that one runs, on the files put back. From then on, none can. And “go” is sent only once that is safely on the disk, so nobody’s message is ever older than that step.
 
 | Step, in this order | If the computer stops right after it, the next start |
 |---|---|
 | 1. The starter copies the files into `before-update.part`, with the two versions, and syncs them | Ignores and deletes the part. The old build starts, on files nobody changed |
 | 2. It renames it to `before-update`, and syncs the data folder | Puts the copy back, renames it away, and starts the old build |
 | 3. The new build starts, and says it’s ready | The same |
-| 4. The starter records in `~/.postbox-builds/` that the new build runs from now on, and syncs that | Puts the copy back, keeps it, and starts the new build as in step 3 |
+| 4. The starter records in `~/.postbox-builds/` that the new build runs from now on, and syncs that | The same, and it records the old build again before the rename |
 | **5. It renames `before-update` to `before-update.done`, and syncs the data folder** | Starts the new build, on the files as they are. Nothing is put back |
 | 6. It says go. The new build takes messages and starts agents | The same |
 | 7. It deletes `before-update.done` | The same |
 
 - **The record comes before the rename.** The other way around, a stop between them would start the old build on files the new one may have raised to a newer format, with no copy left.
-- **Putting back can be cut off too.** It copies, and the copy keeps its name until every file is back and synced. So it can simply run again.
-- **Any Postbox that knows of the copy puts it back** before it opens the folder, one started as `node server/index.mjs` too. One that isn’t the recorded build then renames the copy away and syncs, before it takes any message.
+- **Putting back can be cut off too.** The copy keeps its name, and the list of its files, until every file is back and synced. So it can simply run again, and moves the rest.
+- **Any Postbox that knows of the copy puts it back** before it opens the folder, one started as `node server/index.mjs` too. One with no starter then renames the copy away and syncs, before it loads anything, since nobody could go back for it.
 - **An older one that doesn’t** could open the folder after such a stop, and take messages. So the copy is put back only while `format.json` names one of its two versions. Each start writes its own version there, so a third one means that someone has used the folder since: then the copy is dropped, and nothing is put back.
 
 | What fails | Postbox after it | What “Update failed” says |

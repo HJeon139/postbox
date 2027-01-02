@@ -96,10 +96,13 @@ const OUTPUT_HEADERS = { 'content-type': 'text/plain; charset=utf-8', 'x-content
  * @param {{ port?: number, dataDir?: string, fresh?: boolean, demo?: boolean, quiet?: boolean, claudeHome?: string, listen?: boolean,
  *           host?: string, spawnShell?: typeof import('node:child_process').spawn, openUrl?: (cmd: [string, string[]]) => Promise<unknown>, hosts?: import('./remote/hosts.mjs').HostManager|null,
  *           wake?: Parameters<typeof import('./remote/wake.mjs').watchWake>[1], probes?: Partial<typeof PROBES>, archiveTurns?: boolean,
- *           account?: import('./identity/index.mjs').Principal, signIn?: import('./identity/index.mjs').SignIn, publicOrigin?: string }} [opts]
+ *           account?: import('./identity/index.mjs').Principal, signIn?: import('./identity/index.mjs').SignIn, publicOrigin?: string,
+ *           ready?: () => Promise<unknown> }} [opts]
  *   host: the address it listens on, 127.0.0.1 (loopback) by default. On any address that isn’t loopback, `!` commands
  *   and app links refuse to run (`hereAlone` in server/request-gate.mjs).
  *   hosts: null runs agents on this computer only.
+ *   ready: called once everything is loaded and nothing outside the data folder has been touched, and waited for
+ *   (designs/architecture/live-update.md, “Going back by itself”).
  *   account, spawnShell, openUrl, wake, probes: tests pass fakes; fake probes turn the backends on even with
  *   POSTBOX_BACKENDS=mock.
  */
@@ -121,6 +124,7 @@ export async function start({
   account = undefined,
   signIn = undefined,
   publicOrigin = undefined,
+  ready = undefined,
 } = {}) {
   // Before anything is opened: sign-in settings that leave something out stop the start, with nothing held (#1733).
   checkHosted({ signIn, publicOrigin });
@@ -160,6 +164,7 @@ export async function start({
   startupPass('settling the turns the restart cut off', () => settleInterrupted(rt));
   startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());
   startupPass('ending the replies still streaming', () => stopStreaming(rt));
+  await ready?.(); // before a schedule can come due and start an agent
   startupPass('setting the schedules again', () => rt.rearmSchedules());
   startupPass('watching for stalled rooms', () => watchStalls(rt)); // #1746
   startupPass('watching for rooms stuck on the person', () => watchStandIn(rt, join(dataDir, 'stand-in.jsonl'))); // #2590

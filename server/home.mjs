@@ -16,6 +16,8 @@ export const postboxHome = (env = process.env, home = homedir()) => (env.POSTBOX
 
 const STORE_FILE = /^(store\.json|snapshot\.json|events-\d+\.jsonl)$/;
 export const LOCK = 'postbox.lock';
+/** Held by the starter for as long as it runs, so no other start comes between two of its builds (server/update/starter.mjs). */
+export const STARTER_LOCK = 'postbox.starter.lock';
 
 /** Whether a folder, or the folder a link leads to, holds conversations: an event log or a snapshot. */
 export function holdsStore(dir) {
@@ -69,15 +71,16 @@ const DEFAULT_LOCK_IO = { writeFileSync, linkSync, readFileSync, rmSync };
  * died is taken over (takeOver, below).
  * @param {string} dataDir
  * @param {LockIo} [io]
+ * @param {string} [name]  the lock: LOCK for the Postbox that has the folder, or STARTER_LOCK
  * @returns {() => void}  releases it
  */
-export function lockData(dataDir, io = DEFAULT_LOCK_IO) {
+export function lockData(dataDir, io = DEFAULT_LOCK_IO, name = LOCK) {
   mkdirSync(dataDir, { recursive: true });
-  const lock = join(dataDir, LOCK);
+  const lock = join(dataDir, name);
   for (let tries = 0; tries < 3; tries++) {
     try {
       publishWhole(io, lock, String(process.pid));
-      sweepDrafts(dataDir, LOCK); // drafts a start that died left beside the lock
+      sweepDrafts(dataDir, name); // drafts a start that died left beside the lock
       // Only this run’s lock: one another start took over meanwhile is left alone (#2027).
       return () => {
         let held = '';
