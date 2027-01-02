@@ -9,9 +9,14 @@ import { liveGroups, processesNow } from './kept-jobs.mjs';
 /** The sessions of the conversation a thread belongs to. @param {any} rt @param {string} threadId */
 const roomSessions = (rt, threadId) => rt.sessions.in(rt.threads.lineage(threadId).at(-1));
 
+// A process that leaves its command’s group is in no record (background-processes.md, “Whose process is this?”), so an
+// agent reading an empty list would tell the person nothing runs: every answer says what it can’t see.
+const UNLISTED =
+  'This lists only the jobs Postbox recorded. A process that detached from the command that started it isn’t among them, so an empty list doesn’t mean nothing runs: look for one by its command’s name in `ps -eo pid,pgid,ppid,command`.';
+
 /**
  * read_jobs: each job of the room’s agents, whose it is, the command and turn that started it, since when, where, and
- * whether it runs. No process group numbers: an agent stops its own with stop_job.
+ * whether it runs, and what it can’t see. No process group numbers: an agent stops its own with stop_job.
  * @param {any} rt @param {string} sessionId  the caller’s @param {string} threadId  where its turn speaks
  */
 export async function readJobs(rt, sessionId, threadId) {
@@ -28,7 +33,7 @@ export async function readJobs(rt, sessionId, threadId) {
     where: j.host ? (rt.s.hosts?.[j.host.hostId]?.name ?? 'a host') : 'this computer',
     running: runs(j, procs),
   }));
-  return { ok: true, results: { jobs } };
+  return { ok: true, results: { jobs, unlisted: UNLISTED } };
 }
 
 /**
