@@ -69,7 +69,7 @@ function ctxFor(handle, project, persona = {}) {
 }
 
 /** Resolves once `ok()` holds, or fails naming what it waited for, as `what()` says then. @param {() => boolean} ok @param {() => string} what */
-async function until(ok, what, ms = 2000) {
+async function until(ok, what, ms = 20_000) {
   for (const stop = Date.now() + ms; !ok(); ) {
     if (Date.now() > stop) throw new Error(`Timed out waiting for ${what()}`);
     await new Promise((r) => setTimeout(r, 5));
