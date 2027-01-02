@@ -8,6 +8,7 @@ import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { CODEX_CAPABILITIES } from '../server/adapters/codex.mjs';
 import { formatMessage } from '../server/adapters/guide.mjs';
+import { asideRemoved } from '../server/review-folders.mjs';
 import { tidyTyped } from '../server/review-picture-grants.mjs';
 import { png } from './png.mjs';
 import { FIRST, OLD, revisedRoom, SECOND, textOf } from './review-pictures-revised-room.mjs';
@@ -73,7 +74,7 @@ test('deleting a conversation removes its reviews’ copies, those an older Post
   await writeFile(old, 'x');
   const folder = dirname(dirname(path));
   f.rt.deleteThread(f.t.id);
-  for (let i = 0; i < 2000 && [folder, `${folder}.erased`].some((p) => existsSync(p)); i++) await new Promise((ok) => setImmediate(ok));
+  await asideRemoved(f.rt.store);
   assert.deepEqual([folder, `${folder}.erased`, old, path].filter((p) => existsSync(p)), []); // biome-ignore format: one line
 });
 
