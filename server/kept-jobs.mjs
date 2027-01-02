@@ -51,18 +51,19 @@ export async function pollKept(rt) {
  * after the start instead (live-wakes.mjs; designs/architecture/background-processes.md, “Ending the turn at the reply”).
  * A shutdown waits for the ones it stopped to go (background-processes.md, “Shutdown and restart”).
  * @param {any} rt @param {string[]} sessionIds @param {string} why
+ * @returns {Promise<boolean>} false when it couldn’t list the processes, and so signaled nothing
  */
 export async function stopKeptJobs(rt, sessionIds, why) {
   const shutdown = rt.closing === true;
   const jobs = rt.keptJobs().filter((j) => sessionIds.includes(j.sessionId));
-  if (!jobs.length) return;
+  if (!jobs.length) return true;
   const epoch = rt.store.epoch;
   const procs = await processesNow(rt);
   // Unlisted, a shutdown too signals nothing and ends no record: neither is known safe, and the next start’s check lists or ends them.
   if (!procs) {
     const which = jobs.length === 1 ? 'the background job' : `any of the ${jobs.length} background jobs`;
     console.error(`Postbox couldn’t list processes, so it didn’t stop ${which} it kept running.`);
-    return;
+    return false;
   }
   const stopped = jobs.filter((j) => liveGroups(j, procs).length);
   for (const j of jobs) {
@@ -76,7 +77,7 @@ export async function stopKeptJobs(rt, sessionIds, why) {
     else rt.endJob(j.sessionId, j.id, 'stopped', why, { tell: !(shutdown && j.left) });
   }
   if (shutdown) await untilGone(rt, stopped, 'What Postbox kept running');
-  if (!shutdown || !rt.store.writable || rt.store.epoch !== epoch) return;
+  if (!shutdown || !rt.store.writable || rt.store.epoch !== epoch) return true;
   const left = stopped.filter((j) => j.left);
   for (const sessionId of new Set(left.map((j) => j.sessionId)))
     wakeForStoppedJobs(
@@ -86,6 +87,7 @@ export async function stopKeptJobs(rt, sessionIds, why) {
       'shutdown',
       { wake: false },
     );
+  return true;
 }
 
 /** How long a leaving agent’s jobs, or the ones a shutdown stopped, get to end: past the SIGKILL that follows the first signal. */
@@ -95,8 +97,8 @@ const LEFT_MS = 5000;
 export async function endLeft(rt, sessionId) {
   const jobs = keptJobs(rt).filter((j) => j.sessionId === sessionId);
   if (!jobs.length) return;
-  await stopKeptJobs(rt, [sessionId], 'Its agent left the room.');
-  await untilGone(rt, jobs, 'What a temporary agent left running');
+  // None was told to stop when the processes couldn’t be listed: there’s nothing to wait for, and stopKeptJobs said so.
+  if (await stopKeptJobs(rt, [sessionId], 'Its agent left the room.')) await untilGone(rt, jobs, 'What a temporary agent left running');
 }
 
 /** Waits, up to LEFT_MS, for stopped jobs’ groups to go. @param {any} rt @param {any[]} jobs @param {string} what  for the log */

@@ -90,3 +90,22 @@ test('waiting for a stopped job to go doesn’t take a list that couldn’t be r
   assert.equal(r.reads(), 3, 'it read again after the list that couldn’t be read');
   await r.store.close();
 });
+
+test('a temporary agent leaving while the processes couldn’t be listed doesn’t wait for jobs never told to stop', async () => {
+  const r = room([]);
+  /** @type {string[]} */
+  const logged = [];
+  const error = console.error;
+  console.error = (line) => logged.push(String(line));
+  const began = Date.now();
+  try {
+    await endLeft(r.rt, r.alpha.id);
+  } finally {
+    console.error = error;
+  }
+  const waited = Date.now() - began;
+  assert.deepEqual(r.signals, []);
+  assert.deepEqual(logged, ['Postbox couldn’t list processes, so it didn’t stop the background job it kept running.']);
+  assert.ok(waited < 1000, `it waited ${waited} ms`);
+  await r.store.close();
+});
