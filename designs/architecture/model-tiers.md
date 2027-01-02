@@ -4,7 +4,7 @@ Part of [the architecture](../architecture.md). **Status: proposed, 2 January 20
 
 **Why.** Postbox starts agents on a model ID written in its code and saves it as if the person had chosen it, so an agent stays on that version for good. The owner ruled on 17 December 2026 that no model ID is written into the code, and on 2 January 2027 asked that every harness be asked for its newest model by tier.
 
-**Decision.** An agent is set to a tier (low, medium or high) or to a model someone named. A tier becomes a model each time a process starts for the agent, from the last list its harness gave, here or on its host. A named model never moves.
+**Decision.** An agent is set to a tier (low, medium or high) or to a model someone named. A tier becomes a model once, as a process starts for the agent: on Claude Code it’s the harness’s own short name (`opus`), and elsewhere the newest model in the last list the harness gave, here or on its host. A named model never moves.
 
 ```mermaid
 flowchart LR
@@ -21,40 +21,49 @@ flowchart LR
 
 Family words are in the code; versions and full IDs aren’t. In a family, the newest version wins.
 
-| Harness | Low | Medium | High | New agent | Source |
+| Harness | Low | Medium | High | New agent | What the order rests on |
 |---|---|---|---|---|---|
-| Claude Code | Haiku | Sonnet | Opus | High | The owner. Its short-name rows (`opus`) say which version is current, so they decide before any sorting of ours |
-| Codex | Luna | Sol, then Terra | Astra | High | [Codex’s models page](https://learn.chatgpt.com/docs/models.md): Astra “for the hardest end-to-end work”, Sol “for everyday work”, Luna for high-volume tasks |
-| Antigravity | Helium, then Hydrogen | Neon | Carbon | Medium | [Google’s model list](https://aistudio.google.com/docs/models): Carbon is “our strongest reasoning model”, and Helium is for “high-volume workloads”. [Google on Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/): it “balances depth and efficiency” |
+| Claude Code | `haiku` | `sonnet` | `opus` | High | The owner named the three. Postbox passes the short name, and Claude Code picks the version |
+| Codex | Luna | Sol, then Terra | Astra | High (owner to decide) | [Codex’s models page](https://learn.chatgpt.com/docs/models.md): Astra “for the hardest end-to-end work”, Sol “for everyday work”, Luna for high-volume tasks. Terra’s place is our judgment |
+| Antigravity | Helium, then Hydrogen | Neon | Carbon | Medium (owner to decide) | [Google’s model list](https://aistudio.google.com/docs/models) and [its post on Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/), below |
 | Kiro | Haiku | Sonnet | Opus | `auto` | Claude’s families, where Kiro lists them. `auto` is Kiro’s own default (`default_model`) |
 
+The order is the vendors’ own positioning. Postbox has measured nothing about how well these models work.
+
+- **Why a short name on Claude Code:** it’s right on the first turn after an update, here and on a host with any version of Postbox’s daemon, and it needs no list. It works for Amazon Bedrock’s IDs too, which Claude Code resolves itself. Where an organization blocks the newest version, Claude Code “substitutes the newest version of the family that the allowlist permits” ([its docs](https://code.claude.com/docs/en/model-config)). If the person set a variable such as `ANTHROPIC_DEFAULT_OPUS_MODEL`, that decides, as it does in their own terminal.
 - **Fable stays out of the tiers,** as the owner named Opus for high. The advisor and the stand-in keep their own “strongest” tables.
-- **Antigravity’s new agents start on medium** because agy itself does: [its docs](https://antigravity.google/docs/models) make Neon the default for a new conversation. Google has no stated ranking beyond the descriptions above. Its orchestrator IDs pair two models, so no tier picks one.
-- **Where IDs name their effort, as agy’s do,** the tier picks the family and the agent’s effort picks the ID. Extra high and max take the highest one listed.
+- **Antigravity’s order is the least certain.** For it: Google calls Carbon “our strongest reasoning model”, for the “hardest, long-horizon projects”, while Neon “balances depth and efficiency” and Hydrogen is for “fast everyday execution”. Against it: the same post has Neon ahead of Carbon on some security tests, at a 32% lower cost per task, and [Google’s benchmark tables](https://deepmind.google/models/gemini/) give Neon 61 and Carbon 59, though on different versions of the index (5.0.1 and 5.0).
+- **Antigravity’s own default depends on the plan:** Neon on paid plans, and Helium on Free, Plus and standard Pro trials, where Neon isn’t offered on Free and Plus ([its docs](https://antigravity.google/docs/models)).
+- **What high changes on Codex:** with no model set, Codex “uses a recommended model”. The one its list marked `isDefault` on 2 January 2027 was Astra, which high picks too, so high should cost more only for someone whose configuration names a smaller model. We haven’t confirmed that the marked model is always the one that runs. A plan may also limit Astra’s effort.
+- **Where IDs name their effort, as agy’s do,** the tier picks the family and the agent’s effort picks the ID. All the IDs of one version count as one model. Extra high and max take the highest effort listed; today’s `familyModel` gives the low one for max.
+- **Left out of the sort:** orchestrator IDs, which pair two models and contain a family’s word, and a context suffix such as `[1m]`, which today’s sort reads as a version.
 - **`small` becomes the low tier,** and its table goes. It gains Helium, ahead of Hydrogen.
-- **Codex’s `isDefault` and descriptions aren’t used.** The docs define `isDefault` as the recommended default, not the strongest, and a description is prose.
+- **Codex’s `isDefault` and descriptions don’t decide.** The docs define `isDefault` as the recommended default, not the strongest, and a description is prose.
 - **Known limit:** no harness reports a tier. A vendor that renames its families, as Google did with Gemini 4, needs a word added here. Until then, agents stay on the newest model of the families we know.
 
 ## What is stored
 
-`DATA_FORMAT` stays at 5. The agent keeps `model`, an ID, and gains one field:
+`DATA_FORMAT` stays at 5. Every agent and boilerplate this version saves has `model` and one new field, `modelTier`:
 
 ```json
-{ "model": "claude-opus-5-5", "modelTier": { "tier": "high", "filled": "claude-opus-5-5" } }
+{ "model": "opus", "modelTier": { "tier": "high", "filled": "opus" } }
+{ "model": "claude-opus-5-5", "modelTier": { "tier": "named" } }
 ```
 
-- An older Postbox ignores `modelTier` and runs `model`, as it does today.
-- The tier holds only while `model` equals `filled`. So if the person names a model in an older Postbox, that choice wins after the next upgrade.
-- `model` isn’t rewritten when a tier moves. It’s empty if the harness has never listed.
+- **`named` is stored, not implied,** so nothing later takes a model someone named for one Postbox filled in. Temporary agents get the field too, and keep it when one becomes a room agent.
+- `filled` is what an older Postbox runs: the short name on Claude Code, and elsewhere the ID the tier meant when the agent was saved. If the harness had never listed, it’s `auto` on Codex and Kiro, and empty on Antigravity.
+- An older Postbox ignores `modelTier`, keeps it as it edits the agent, and runs `model`. The tier holds only while `model` equals `filled`, so a model named in an older Postbox wins after the next upgrade. **Known limit:** naming exactly the `filled` value there can’t be told from leaving it alone.
 - The page, `agents.json` and the API give a tier as `model: "high"`. The server turns it into the field.
+
+**A turn carries two things: the setting, and the model it resolved to, worked out once as its process starts.** Everything about a turn reads the resolved one: the start arguments, the context window, `model-runs`, the guide’s facts, whose vendor the advisor avoids, and what the start of a temporary agent says. Only the form, boilerplates and inheritance read the setting. Several of these read the stored agent directly today, so changing `Personas.forSession()` alone isn’t enough.
 
 ## When an agent moves
 
-- **Only when a process starts for it.** A running turn keeps its model. So does a Claude Code process that outlives its turn: a message enters it only if the start arguments match, so for a live process the tier is the model it started with. Otherwise a moved tier would hold messages back.
+- **Only when a process starts for it.** A running turn keeps its model, and so does a process that outlives its turn. That process keeps both the setting and the model it started with. While the agent’s setting is the same, a new message enters it, even if the tier means a newer model by now. Once the person changes the setting, a message waits for the next process, as today. What ends a process or clears the last model compares settings, not models.
 - **The conversation is kept.** `--model` decides on a resumed Claude Code session ([its docs](https://code.claude.com/docs/en/model-config)). Codex takes the model for that turn and later ones, and adds a one-time model-switch instruction ([app-server docs](https://learn.chatgpt.com/docs/app-server)). Kiro and agy take `--model` on each run. No test was found that resumes a conversation on another model on those two, so the live test covers it.
 - **The first turn after a move reads the conversation with no cache** on Claude Code: “each model has its own cache” ([its docs](https://code.claude.com/docs/en/prompt-caching)). We assume the same elsewhere. It’s paid once per conversation per move, and moves follow model releases.
 - **Codex on `auto` doesn’t move in an existing conversation:** a resumed thread keeps the model it opened with. That’s why new Codex agents get a tier. `auto` can still be picked, and agents on it stay on it, since it means the person’s Codex configuration decides.
-- **A tier is looked up where the agent runs.** On 2 January 2027 `opus` meant Opus 5.5 on a Mac with Claude Code 2.1.339 and Opus 5.6 on a host with 2.1.358. Two agents on high, one on each, run different models, and both are right. Copying an agent to another computer copies its tier, not the ID it means here.
+- **A tier is looked up where the agent runs.** On 2 January 2027 `opus` meant Opus 5.5 on a Mac with Claude Code 2.1.339 and Opus 5.6 on a host with 2.1.358. Two agents on high, one on each, run different models, and both are right. Copying an agent to another computer copies its tier, not the model it means here.
 
 ## Temporary agents
 
@@ -73,41 +82,63 @@ A temporary agent starts on its parent’s setting: the tier if the parent has o
 
 ## Keeping lists current
 
-Every process start uses the last list and never waits. Beside it, Postbox asks the harness again if the CLI’s file changed since the last list, or the list is over an hour old. It also asks once as it starts, for each harness an agent uses. A host is asked when it connects, and then hourly while its agents work, through the daemon’s existing `models` message. So the first turn after a CLI update can still run the old model, and the next start runs the new one.
+Claude Code’s tiers need no list. The others’ do, and the Model field shows one for each. Every process start uses the last list and never waits, and so does starting a temporary agent, which today waits for a listing. Only a harness that has never listed is waited for there. Beside it, Postbox asks the harness again if the CLI’s file changed since the last list, or the list is over an hour old. It also asks once as it starts, for each harness an agent uses. A host is asked when it connects, and then hourly while its agents work, through the daemon’s existing `models` message. So the first turn after a CLI update can still run the old model, and the next start runs the new one.
 
 Measured here on 2 January 2027, three runs each: Claude Code answers in 0.13 s, Codex in 0.08 s, Kiro in 0.6 s and agy in 1.5 to 5.6 s. None runs a model.
 
 ## When there’s no such model
 
-1. **The harness doesn’t list the tier** (Kiro’s high, here): the next lower tier it lists, then the harness’s own default. Never a higher one, which would cost more than was asked. The Model field offers only the tiers the harness lists.
-2. **It has never listed:** the harness’s own word. That’s `opus`, `sonnet` or `haiku` on Claude Code, `auto` on Kiro, and no model named on Codex and agy.
-3. **The sign-in can’t run it:** a model whose last turn there failed before its first step (`server/model-runs.mjs`) is passed over for a day, for the next newest in its family, then the next tier down. The turn that found out starts again on that model by itself, once. If every one has failed, the newest runs, since the cause is then probably not the model.
+1. **The harness doesn’t list the tier** (Kiro’s high, here): the next lower tier it lists. The Model field offers only the tiers the harness lists.
+2. **It lists none of them, or has never listed:** the harness’s own default, which is `auto` on Kiro and no model named on Codex and agy. We can’t say how that one ranks.
+3. **The sign-in can’t run it.** A harness doesn’t say so in a form we can rely on: on a Bedrock host, [#1977](https://github.com/HJeon139/postbox/issues/1977) saw three different errors. A sign-in that ran out, or an MCP server that failed, looks the same. So one failure moves nothing:
+   - After two turns in a row on a model fail there before their first step, the next turn tries the next one: the next newest in its family, then the next tier down. On Claude Code it’s the next tier’s short name.
+   - If that one answers, the first is passed over for a day. If it fails too, the cause is probably not the model, so the newest runs again.
+   - Network, quota and passing provider failures never count, nor does a sign-in failure the adapter can recognize, as Claude Code’s can.
+   - A new list, a changed CLI or “Try it” ends the pass-over early.
+   - **Known limit:** on Codex, Kiro and agy, two turns that fail because nobody is signed in, and then a sign-in, can leave agents on the lower model for up to a day.
+   - Nothing restarts by itself. The reply fails with Retry, as today. Four other paths already send a failed turn again, and a fifth isn’t worth its risk in the first version.
+
+**When the harness runs another model than it was asked for,** as Claude Code can when its provider refuses one, `model-runs` doesn’t count the asked one as answered. The row says “not the model you set” if it’s another family, and nothing if it’s another version of the same one.
 
 ## Agents already saved
 
-**The log can’t say who chose a model.** A `persona` event holds the whole agent and no chooser, and a snapshot deletes the events before it. So the rule is by value. An agent or a saved boilerplate moves to its harness’s default tier when its model is exactly one Postbox has filled in: `claude-opus-5-5` on Claude Code, `gemini-4-hydrogen-high` or `gemini-3.8-flash-high` on Antigravity. Temporary agents are left alone, since a parent may have named theirs.
+**This rule waits for the owner’s answer.**
 
-- It runs once per agent, as the store loads, and a later choice of the same ID stays.
-- **Who it would surprise:** someone who chose one of those IDs on purpose, to stay on it. They’d move at the next newer model, and the Model field shows the tier. Typing the ID again pins it.
+**The log can’t say who chose a model.** A `persona` event holds the whole agent and no chooser, and a snapshot deletes the events before it. So the rule goes by value, and only for an agent or boilerplate with no `modelTier`. It moves to its harness’s default tier when its model is exactly one Postbox has filled in: `claude-opus-5-5` on Claude Code, `gemini-4-hydrogen-high` or `gemini-3.8-flash-high` on Antigravity. Every other one is saved as `named`, temporary agents included, since a parent may have named theirs.
+
+- **It runs once,** as the store loads, because each agent then has the field. Naming the same ID again pins it, through any number of restarts.
+- **Who it would surprise:**
+  - Someone who chose one of those IDs on purpose, to stay on it. On Claude Code they move at the first process start after the upgrade, if their `opus` is newer. The Model field shows it.
+  - **Everyone it moves on Antigravity,** since the family changes: Hydrogen is a low-tier model, and medium is Neon, which not every plan has. The effort is taken from the old ID, so it stays high.
 - **Who it misses:** an agent Postbox gave another ID, because its harness didn’t list the default. Nothing marks that, so it stays where it is.
-- **It also moves agents whose ID a setup file or script named,** if it’s one of these three. In one live room, a lead agent was given `claude-opus-5-5` by its setup file and a second by a script that copied the first, and both would move. The leads on Codex and Antigravity were given other IDs, so they stay until someone sets them to a tier.
-- Those three IDs are the only dated ones left in the code, as facts about old records. The lint allows that one table by name.
+- **It also moves agents whose ID a setup file or script named,** if it’s one of these three. In one live room, a lead agent was given `claude-opus-5-5` by its setup file and a second by a script that copied the first, and both would move. The leads on Codex and Antigravity were given other IDs, so they stay until someone sets them to a tier. A study that must stay on `claude-opus-5-5` ([#2574](https://github.com/HJeon139/postbox/issues/2574)) has to name it in the new version, or finish first.
+- **An agent made in an older Postbox after a rollback** has no field, so the rule applies to it at the next upgrade.
+- Those three IDs are the only dated ones left in the code, and they decide only which old agents move. That’s an exception to the owner’s rule, so it needs their yes. The lint allows that one table by name.
 
 ## What the person sees
 
-- **The Model field** takes a tier or any ID. Its suggestions start with the tiers, each with its model now: `high`, “High, now Opus 5.6”.
-- **The agent’s row** says “High (Opus 5.6)”.
-- **“Not the model you set”** compares the model that answered with the one Postbox asked for when that process started, which the session keeps. So a tier that moved raises nothing, and a harness that ran something else still does.
+Effort already uses the words low, medium and high, so a tier is shown by its family. `high` stays the value in files and the API.
+
+- **The Model field** takes a tier or any ID. Its suggestions start with the tiers: “Newest Opus”, with the version it means now from the last list.
+- **The agent’s row** says “Newest Opus (5.6) · medium effort”, and a screen reader hears the same words. The version is the one that last answered.
+- **Nothing replaces a tier by itself.** Today the field swaps in the model that last answered, or the list’s default, when it doesn’t find the value in the list (`pickModel`, `selectBackend`). A tier always counts as found. “Try it” tries the model the tier means now.
+- **“Not the model you set”** compares the model that answered with the one Postbox asked for when that process started, which the session keeps. So a tier that moved raises nothing.
 
 ## What holds it
 
 - A lint fails on a dated model ID in a string in `server/`, `shared/` or `app/`. Comments and fixtures are free.
-- Tests use made-up future IDs, so they pass only if the value came from a list.
+- Tests use made-up future IDs, so they pass only if the value came from a list. They include:
+  - a named `claude-opus-5-5` that survives two restarts, and the same after an older Postbox edited the agent;
+  - an agent and its temporary agent that both stay on an exact model, and a temporary agent that becomes a room agent;
+  - the setting changed while a process runs, and a tier that moved while one runs;
+  - one sign-in failure that lowers nothing, and a harness that answers on another model;
+  - a host with an older daemon, a list of Bedrock’s IDs, `[1m]` IDs, and agy at extra high and max effort;
+  - a New agent sheet that keeps its tier when another model answered last.
 - The UAT tools take tiers as defaults, resolved once at the start of a run. They still take an exact ID, and record the one that ran. The models fixed on purpose, for the #2574 study and the #1606 and #2520 tests, stay.
 
 ## Order of work
 
-1. The tier function and `small` on it, and lists that refresh by themselves.
+1. The tier function with `small` on it, and lists that refresh by themselves.
 2. The stored tier, its resolution at process start, and the fallbacks.
 3. The Model field, the row, the defaults for new agents, and the saved-agent rule. Together, so no agent moves before the page can say so.
 4. The tools, then the lint.
