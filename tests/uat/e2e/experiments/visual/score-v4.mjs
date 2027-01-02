@@ -55,10 +55,12 @@ function stepsOf(path) {
         const file = String(b.input?.file_path ?? '');
         if (/^(?:Edit|Write|MultiEdit)$/.test(b.name) && PAGE_FILE.test(file)) steps.push({ kind: 'edit' });
         if (b.name === 'Bash' && editsPage(String(b.input?.command))) steps.push({ kind: 'edit', shell: true });
-        if (sendsPicture(b)) steps.push({ kind: 'sent' });
       }
       if (b.type !== 'tool_result') continue;
-      const name = basename(String(calls.get(b.tool_use_id)?.input?.file_path ?? ''));
+      const call = calls.get(b.tool_use_id);
+      // A refused call sent nothing.
+      if (call && !b.is_error && sendsPicture(call)) steps.push({ kind: 'sent' });
+      const name = basename(String(call?.input?.file_path ?? ''));
       if (IMAGE.test(name)) for (const sha of hashesIn(b.content)) steps.push({ kind: 'look', name, sha });
     }
   }
