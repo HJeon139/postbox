@@ -2,6 +2,25 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.97.0 (2027-01-02)
+
+### Features
+
+- **guide:** name the files a room keeps in each turn's facts
+
+### Fixes
+
+- **jobs:** keep the search for a detached process to its name
+- **codex:** give Codex a tool’s pictures as files it can open
+- **jobs:** say in read_jobs's answer that a detached process isn't listed
+- **jobs:** a codex job’s own stop signals neither of two jobs of one command
+- **remote:** warn of interception again when a failed start's host key changed
+- **remote:** keep only a failed host start's kind on its reply, in Postbox's words
+- **jobs:** keep a codex job whose visible shell ps shows otherwise
+- **jobs:** end a codex turn's foreground shell when kept jobs tie
+- **jobs:** let a codex job's own stop see the agent's other jobs
+- **jobs:** prefer the codex shell that runs a job's command exactly
+
 ## 5.96.0 (2027-01-02)
 
 ### Features
