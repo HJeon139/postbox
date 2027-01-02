@@ -33,11 +33,18 @@ export function copiesOf(places, folder) {
 /**
  * Each path to the folder in a task, whole, so none is read again from inside another: a spelling of the folder’s top as
  * a whole name, the longest first, as its group, then what follows it up to a space, a quote, a bracket or another mark
- * that ends a path in a sentence. @param {string[]} repos
+ * that ends a path in a sentence, or up to another such path joined to it by a mark that’s not an ASCII letter or digit,
+ * “_”, “.”, “-” or “/”, as in “a.txt、/app/b.txt”. Each character is looked past once, so a long task is read in one pass.
+ * @param {string[]} repos
  */
 const pathsThrough = (repos) => {
-  const tops = repos.toSorted((a, b) => b.length - a.length);
-  return new RegExp(`(${tops.map((top) => escapeRegExp(top)).join('|')})(?=/|$|[^\\w.-]|\\.(?:\\s|$))[^\\s'"\`‘’“”<>()[\\]{},;:|]*`, 'g');
+  const tops = repos
+    .toSorted((a, b) => b.length - a.length)
+    .map((top) => escapeRegExp(top))
+    .join('|');
+  const whole = '(?=/|$|[^\\w.-]|\\.(?:\\s|$))';
+  // lint-allow regex: each top is escaped just above, and the rest is constant.
+  return new RegExp(`(${tops})${whole}(?:(?![^\\w./-](?:${tops})${whole})[^\\s'"\`‘’“”<>()[\\]{},;:|])*`, 'g');
 };
 
 /**

@@ -70,3 +70,20 @@ test('a task as long as `start_agent` takes, with long runs of marks, is read in
     assert.ok(took(() => inPlace(task, place, ['/app/a'])) < 200, `inPlace took too long on a run of “${marks}”`);
   }
 });
+
+test('two paths joined by a mark that can’t end a name, with no space, are each read whole and each decided', () => {
+  const place = { repos: ['/srv/app'], dir: '/copy' };
+  for (const mark of ['、', '和', '—', '=', '&', '#', '+']) {
+    const task = `Fix /srv/app/app/a.txt${mark}/srv/app/app/b.txt now.`;
+    assert.deepEqual(pathsIn(task, place), ['/srv/app/app/a.txt', '/srv/app/app/b.txt'], `joined by “${mark}”`);
+    assert.equal(inPlace(task, place), `Fix /copy/app/a.txt${mark}/copy/app/b.txt now.`, `joined by “${mark}”`);
+  }
+  assert.equal(inPlace('Run s#/srv/app/app/a#/srv/app/app/b# there.', place), 'Run s#/copy/app/a#/copy/app/b# there.');
+  const kept = 'Read /srv/app/scratch/d.md、/srv/app/app/b.txt和/srv/app/scratch/e.md.';
+  assert.equal(inPlace(kept, place, ['/srv/app/scratch/d.md', '/srv/app/scratch/e.md']), 'Read /srv/app/scratch/d.md、/copy/app/b.txt和/srv/app/scratch/e.md.');
+});
+
+test('the folder named again after a letter or a slash inside a path is still part of that path', () => {
+  const place = { repos: ['/srv/app'], dir: '/copy' };
+  assert.deepEqual(pathsIn('See /srv/app/x/srv/app/y and /srv/app/x//srv/app/y.', place), ['/srv/app/x/srv/app/y']);
+});
