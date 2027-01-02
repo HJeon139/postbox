@@ -42,9 +42,11 @@ const pathsThrough = (repos) => {
 
 /**
  * The path a match names, as written: without a sentence’s closing marks after a name, or a folder’s one closing slash.
- * A “.” or “..” at its end, or a “//”, stays, so the path is refused as it is rather than judged as another. @param {string} run
+ * A “.” or “..” at its end, or a “//”, stays, so the path is refused as it is rather than judged as another, and so does a
+ * name made only of marks. The marks are matched only from after a name’s last character, never from inside their run,
+ * so a long run is read once. @param {string} run
  */
-const pathOf = (run) => run.replace(/(?<=[^/.])[.!?]+$/, '').replace(/(?<=[^/])\/$/, '');
+const pathOf = (run) => run.replace(/(?<=[^/.!?])[.!?]+$/, '').replace(/(?<=[^/])\/$/, '');
 
 /**
  * The paths in the parent’s folder the task names, each once, spelled as a host’s path must be: none with “..”, “.”

@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inPlace, pathsIn } from '../server/child-worktree.mjs';
+import { SENDING } from '../shared/limits.mjs';
 
 test('a kept path that names the folder again inside it stays whole, and a rewritten one moves only its start', () => {
   const place = { repos: ['/app'], dir: '/copy' };
@@ -42,4 +43,30 @@ test('a copy with no folder to find leaves its task as it was', () => {
   const place = { repos: [], dir: '/copy' };
   assert.deepEqual(pathsIn('Fix /app/a.txt, then tell me.', place), []);
   assert.equal(inPlace('Fix /app/a.txt, then tell me.', place), 'Fix /app/a.txt, then tell me.');
+});
+
+test('a path ends the same after a run of closing marks, however they mix', () => {
+  const place = { repos: ['/app'], dir: '/copy' };
+  const task = 'See /app/a.md. /app/x... /app/c.md?! /app/y!?. /app/z.! /app/s/.. /app/s/. here.';
+  assert.deepEqual(pathsIn(task, place), ['/app/a.md', '/app/x', '/app/c.md', '/app/y', '/app/z']);
+});
+
+test('a name made only of marks stays whole, as a “.” or “..” does', () => {
+  const place = { repos: ['/app'], dir: '/copy' };
+  assert.deepEqual(pathsIn('See /app/s/!! and /app/s/?', place), ['/app/s/!!', '/app/s/?']);
+});
+
+test('a task as long as `start_agent` takes, with long runs of marks, is read in a moment', () => {
+  const place = { repos: ['/app'], dir: '/copy' };
+  /** How long `read` takes, in ms. @param {() => unknown} read */
+  const took = (read) => {
+    const start = performance.now();
+    read();
+    return performance.now() - start;
+  };
+  for (const marks of ['!', '?', '.', '/', '!?', '?.!', '/.', '!/']) {
+    const task = `/app/a${marks.repeat(Math.floor((SENDING.message - 7) / marks.length))}x`;
+    assert.ok(took(() => pathsIn(task, place)) < 200, `pathsIn took too long on a run of “${marks}”`);
+    assert.ok(took(() => inPlace(task, place, ['/app/a'])) < 200, `inPlace took too long on a run of “${marks}”`);
+  }
 });
