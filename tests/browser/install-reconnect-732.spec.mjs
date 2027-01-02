@@ -1,7 +1,8 @@
 // Install this Postbox and reconnect (#732): a reply whose turn failed because this Postbox’s version isn’t on its host
 // offers it, by the failure’s kind the runtime recorded on the reply. A reply that failed as version, and an agent’s
 // reply whose words quote the label, offer nothing. The action opens the install confirm, which installs through the
-// reply’s route and sends it again; an install that fails shows the installer’s reason on the reply.
+// reply’s route and sends it again; an install that fails shows the installer’s reason in the confirm, and its kind, in
+// Postbox’s words, on the reply.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -85,7 +86,7 @@ for (const width of [375, 1280])
     await expect(page.getByRole('button', { name: LABEL })).toHaveCount(0);
   });
 
-test('an install that fails shows the installer’s reason on the reply, which still offers it, and sends nothing again', async ({ page }) => {
+test('an install that fails shows the installer’s reason in the confirm and Postbox’s on the reply, which still offers it', async ({ page }) => {
   const r = room('Install fails');
   fake.installError = Object.assign(new Error(`Postbox couldn’t install its host program on ${NAME}: checksums did not match.`), {
     name: 'SshFailure',
@@ -101,8 +102,10 @@ test('an install that fails shows the installer’s reason on the reply, which s
   await expect(confirm).toContainText('checksums did not match');
   await page.keyboard.press('Escape');
   await expect(replyOf(page, r.missing)).toContainText(
-    'The install didn’t finish: Postbox couldn’t install its host program on build.example.com: checksums did not match.',
+    'The install didn’t finish: The install failed on the host, or ssh failed on the way there. Install again.',
   );
+  await expect(replyOf(page, r.missing)).not.toContainText('checksums');
+  expect(JSON.stringify(app.store.item(r.t.id, r.missing.id)), 'the installer’s words aren’t kept').not.toContain('checksums');
   await expect(replyOf(page, r.missing).getByRole('button', { name: LABEL })).toHaveCount(1);
   expect(app.store.item(r.t.id, r.missing.id).status).toBe('failed');
 });

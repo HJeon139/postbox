@@ -102,7 +102,7 @@ function installFor(threadId, it) {
   return h('button.btn.sm.send', { type: 'button', onclick: () => confirmInstall(host, { threadId, itemId: it.id }) }, INSTALL_AND_RECONNECT);
 }
 
-/** Why the install from the reply failed, in the installer’s words, with its next step. @param {{ error: string, next?: string | null }} install */
+/** Why the install from the reply failed, in Postbox’s words for its kind, with its next step. @param {{ error: string, next?: string | null }} install */
 const installFailedLine = (install) => h('span', ` The install didn’t finish: ${install.error}${install.next ? ` ${install.next}` : ''}`);
 
 /**

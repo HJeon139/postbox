@@ -1,7 +1,7 @@
 // Install this Postbox and reconnect (#732): a reply whose turn failed because this Postbox’s version isn’t on its host
 // offers it, by the failure’s kind the runtime recorded, never its words. The person’s click, after the install
 // confirm, installs as Install… does, reconnects, and sends the failed turn’s messages again once, labeled, in a new
-// turn. A failed install shows the installer’s reason on the reply and goes no further. End to end on the laptop, over
+// turn. A failed install shows its kind on the reply, in Postbox’s words, and goes no further. End to end on the laptop, over
 // tests/remote-e2e-install-rig.mjs’s fake ssh; nothing starts a process or opens a connection.
 
 import assert from 'node:assert/strict';
@@ -98,7 +98,7 @@ test('#732: a reply whose words hold the label, and no recorded failure, has not
   }
 });
 
-test('#732: a failed install keeps the older version’s token, shows the installer’s reason on the reply, and goes no further', async () => {
+test('#732: a failed install keeps the older version’s token, shows its kind on the reply in Postbox’s words, and goes no further', async () => {
   const { p, it } = await failedTurn({ fail: { code: 1, stderr: MISMATCH } });
   try {
     const token = readFileSync(`${p.dataDir}/remote-tokens/${p.hostId}`, 'utf8');
@@ -108,7 +108,9 @@ test('#732: a failed install keeps the older version’s token, shows the instal
     });
     const after = p.store.item(p.threadId, it.id);
     assert.equal(after.status, 'failed', 'not retried');
-    assert.match(after.remote.install.error, /checksum did NOT match/, 'the reply shows the installer’s reason');
+    assert.equal(after.remote.install.kind, 'failed', 'the failure’s kind');
+    assert.match(after.remote.install.error, /install failed/, 'the reply says so in Postbox’s words');
+    assert.doesNotMatch(after.remote.install.error, /checksum/, 'not the installer’s, which went to the page that clicked');
     assert.equal(typeof after.remote.install.next, 'string', 'and its next step');
     assert.equal(readFileSync(`${p.dataDir}/remote-tokens/${p.hostId}`, 'utf8'), token, 'the older version’s token is kept');
     await new Promise((r) => setTimeout(r, 100));
