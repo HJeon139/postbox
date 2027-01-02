@@ -200,3 +200,19 @@ test('a host turn its daemon refuses to start records no prompt', async () => {
   await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'Tea or coffee?' }, ctx));
   assert.deepEqual(recorded, []);
 });
+
+test('#2978 Claude Code gives the rule that a claim carries its evidence, on this computer and in a host turn', async () => {
+  const evidence = [
+    /Link the words of a claim a decision rests on to what shows it/,
+    /Repeating isn’t evidence/,
+    /Check a blocker again before you repeat it\./,
+  ];
+  const { spawnImpl, runs } = recordedSpawn();
+  await new ClaudeCodeAdapter({ bin: 'claude', workRoot: tempDir('pb-prompt-work-'), spawnImpl }).deliver({}, { kind: 'user', text: 'Hi.' }, claudeCtx([]));
+  const local = runs[0].args[runs[0].args.indexOf('--append-system-prompt') + 1];
+  const d = createFakeDaemon({ lines: BLOCK });
+  await new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-test-work' }).deliver({}, { kind: 'user', text: 'Hi.' }, remoteCtx(d));
+  const [start] = starts(d);
+  const host = start.argv[start.argv.indexOf('--append-system-prompt') + 1];
+  for (const [where, guide] of Object.entries({ local, host })) for (const part of evidence) assert.match(guide, part, where);
+});
