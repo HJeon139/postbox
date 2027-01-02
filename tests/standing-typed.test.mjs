@@ -14,6 +14,7 @@ const answerOf = (block, values, extra = {}) => [
 test('a form’s text field the person left at the agent’s default isn’t their words', () => {
   const block = { type: 'form', fields: [{ id: 'note', kind: 'text', default: 'The recording request is done' }] };
   assert.equal(typedOf(...answerOf(block, { note: 'The recording request is done' })), '');
+  assert.equal(typedOf(...answerOf(block, { note: '  The recording request is done\n' })), '', 'spaces around it add no words');
   assert.equal(typedOf(...answerOf(block, { note: 'Not done: keep it' })), 'Not done: keep it');
 });
 

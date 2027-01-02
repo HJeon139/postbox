@@ -31,6 +31,10 @@ export function quotedIn(quote, text) {
   return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(q)}(?:$|[^\\p{L}\\p{N}])`, 'u').test(norm(text));
 }
 
+/** Whether a sent value is its field’s default, give or take the spaces around it, which add no words of the person’s. */
+const sameAsDefault = (/** @type {unknown} */ value, /** @type {unknown} */ def) =>
+  typeof value === 'string' && typeof def === 'string' && value.trim() === def.trim();
+
 /** A form’s fields whose values the person types, rather than picks from the agent’s options. */
 const TYPED_FIELDS = new Set(['text', 'longtext']);
 
@@ -49,7 +53,7 @@ export function typedOf(it, block) {
   const fields =
     block?.block?.type === 'form' && Array.isArray(block.block.fields)
       ? block.block.fields
-          .filter((/** @type {any} */ f) => TYPED_FIELDS.has(f?.kind) && Object.hasOwn(values, f.id) && values[f.id] !== f.default)
+          .filter((/** @type {any} */ f) => TYPED_FIELDS.has(f?.kind) && Object.hasOwn(values, f.id) && !sameAsDefault(values[f.id], f.default))
           .map((/** @type {any} */ f) => values[f.id])
       : [];
   // “other” is a choice’s own box; in a form it’s only a field’s id, whose value the fields above already judge.
