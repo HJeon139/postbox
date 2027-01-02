@@ -27,6 +27,7 @@ import { turnStep } from './step-text.mjs';
 import { stopUnreachedHook } from './stop-unreached.mjs';
 import { newId } from './store.mjs';
 import { saveBackendState } from './store-outage.mjs';
+import { turnFiles } from './turn-files.mjs';
 import { promptHook } from './turn-prompt.mjs';
 import { reportCallbacks } from './turn-reports.mjs';
 /**
@@ -90,6 +91,8 @@ function whatTheTurnIs(rt, se0, turn) {
     handles: rt.personas.handles(),
     room: rt.sessions.roomOf(turn.threadId, se0),
     asked: askedFor(rt, turn),
+    /** The files its conversation keeps, for its facts (#2987). */
+    roomFiles: turnFiles(rt.s, turn.threadId),
     standIn: standInOn(rt, turn.threadId),
     /** Each harness’s quota, for choosing a temporary agent’s (#2634); none for one, which starts none. */
     headroom: persona.child ? '' : headroomFor(rt, persona),

@@ -55,6 +55,7 @@ const THREAD_READS = {
   // read_conversation and read_message may read, a read tool’s
   'threads.mjs': ['get', 'bringForward', 'conversationThreads'],
   'turn-context.mjs': ['whatTheTurnIs'], // a prompt: the turn’s thread for its guide
+  'turn-files.mjs': ['turnFiles'], // a prompt: the conversation whose files a turn’s facts name (#2987)
   'turn-run.mjs': ['deliver'], // the project folder the turn’s process runs in, set when the conversation is made
   // settleDownloads: at startup, before any write is held. liveCards and cardIn: the threads to scan for live view
   // cards, and each one’s conversation; each thread’s items are read pending (#1927).
