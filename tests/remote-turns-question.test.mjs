@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { STILL_OPEN } from '../shared/question-words.mjs';
 import * as arrange from './arrange.mjs';
 import { createFakeDaemon } from './fake-daemon.mjs';
 import { messageOf, rig, running, settled, starts, startUp, until } from './remote-turns-helpers.mjs';
@@ -155,6 +156,26 @@ test('#1059 an answer given after a restart, before the prompt comes again, reac
   assert.deepEqual(r.d.answers[0].result.updatedInput.answers, { 'Which color do you prefer?': 'Green' });
   assert.equal(waiting().length, 0, 'not also as a message');
   r.d.end('host-turn-1');
+  await settled(r);
+});
+
+// #1975: a message that waits for the agent when the prompt comes again ends the wait it starts, as one that comes later would.
+test('#1975 after a restart, a message waiting for the agent ends the resent question’s wait as it starts', async () => {
+  const r = restartedAsking(ONE, [{}], { resend: false });
+  await until(() => r.d.received.some((m) => m.type === 'read' && m.turn === 'host-turn-1'), 'the attach');
+  r.rt.sendMessage(r.t.id, { text: 'Please stop your job.' });
+  await until(() => r.rt.delivery.wantsTurn(r.se().id), 'the message, waiting for the turn');
+  r.d.prompt('host-turn-1', request(ONE), 'p-1');
+  await until(() => r.d.answers.length === 1, 'the host prompt’s answer');
+  const { result } = r.d.answers[0];
+  assert.equal(result.behavior, 'deny');
+  assert.ok(result.message.includes(STILL_OPEN), result.message);
+  assert.equal(questions(r)[0].answered, false, 'the block stays asking');
+  const before = starts(r.d).length;
+  r.d.end('host-turn-1');
+  await until(() => starts(r.d).length > before, 'the next turn');
+  assert.match(messageOf(starts(r.d).at(-1)), /Please stop your job\./);
+  r.d.end(starts(r.d).at(-1).turn);
   await settled(r);
 });
 

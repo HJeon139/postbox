@@ -4,6 +4,7 @@
 // written by its write(), in the one tick that makes the event.
 
 import { folded } from '../shared/review-states.mjs';
+import { PERIOD_ENDED } from './background-period.mjs';
 import { httpError } from './helpers.mjs';
 import { keptLine } from './review-moves.mjs';
 import { forgetAhead, keepTextAhead } from './review-revisions.mjs';
@@ -14,6 +15,16 @@ import { linesBetween, restOf, workingThreads } from './review-working.mjs';
 export const TURN_STOPPED = 'Nothing was changed: the person stopped this turn.';
 /** Whether a turn was stopped, so that nothing it sent may land. A host’s call is let in: its agent heard “sent”. @param {any} turn */
 export const isStopped = (turn) => Boolean(turn?.abort?.signal.aborted && !turn.remote);
+
+/**
+ * What a call that waited hears if what sent it ended meanwhile, or null: its turn, stopped, or between turns its
+ * background period, which the next turn settled or the process’s retiring or exit ended (background-period.mjs).
+ * @param {any} turn @param {any} [period]
+ */
+export function stoppedSince(turn, period = null) {
+  if (isStopped(turn)) return { ok: false, message: TURN_STOPPED };
+  return period?.abort.signal.aborted ? { ok: false, message: PERIOD_ENDED } : null;
+}
 
 /**
  * What a rule decides: what to answer with nothing written (says), or the threads as they’d be, with write(), which

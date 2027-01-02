@@ -42,17 +42,25 @@ export const adapter = (rt, name) => rt.adapters.get(name);
 /** What a registered backend can do. @param {Runtime} rt @param {string} name */
 export const capabilitiesOf = (rt, name) => rt.adapters.get(name).capabilities;
 
+/** ps itself, in each list it makes: one with nothing else in it still isn’t empty, as a list ps couldn’t make is (#1606). */
+const PS_ITSELF = { pid: 99990, ppid: 1, pgid: 99990, command: 'ps axww -o pid=,ppid=,pgid=,stat=,command=' };
+
 /**
  * Fakes the processes Postbox lists and signals, to stop a turn’s or a kept job’s process tree without one. Returns a
  * function that puts back what it replaced. A group signaled while Postbox shuts down leaves the list, as a job that
- * ends at its signal does: a shutdown waits for the kept jobs it stopped to go (kept-jobs.mjs).
+ * ends at its signal does: a shutdown waits for the kept jobs it stopped to go (kept-jobs.mjs). A list given empty
+ * stays empty, as when ps fails.
  * @param {Runtime} rt @param {{ list?: () => Promise<object[]>, signal?: (pid: number, sig: string) => any }} fakes
  */
 export function withProcesses(rt, { list, signal }) {
   const was = { list: rt.listProcesses, signal: rt.signalProcess };
   /** @type {Set<number>} */
   const ended = new Set();
-  if (list) rt.listProcesses = /** @type {any} */ (async () => (await list()).filter((/** @type {any} */ p) => !ended.has(p.pgid)));
+  const listed = async () => {
+    const procs = await list?.();
+    return procs?.length ? [...procs.filter((/** @type {any} */ p) => !ended.has(p.pgid)), PS_ITSELF] : procs;
+  };
+  if (list) rt.listProcesses = /** @type {any} */ (listed);
   const signaled = signal ?? was.signal;
   rt.signalProcess = /** @type {any} */ (
     (/** @type {number} */ pid, /** @type {string} */ sig) => {

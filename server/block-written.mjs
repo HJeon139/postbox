@@ -4,6 +4,7 @@
 import { changedKeys } from '../shared/block-updates.mjs';
 import { ASKING, followsConversation } from '../shared/catalog.mjs';
 import { appCodeOf } from './apps.mjs';
+import { NEEDS_TURN } from './background-period.mjs';
 import { blockTitle } from './block-changes.mjs';
 import { stampSteps } from './progress-steps.mjs';
 import { notPlaced, tidySoon } from './review-copies.mjs';
@@ -48,12 +49,13 @@ export function planOf(apps, existing, block, { given, required, alone = false }
 }
 
 /**
- * An update as it’s written: in place when it asks nothing new, or else as the next revision.
- * @param {any} apps @param {any} at  updateBlock’s, with Writes @param {any} existing @param {any} block  the update, checked
+ * An update as it’s written: in place when it asks nothing new, or else as the next revision, refused between turns
+ * for a block that asks.
+ * @param {any} apps @param {any} at  updateBlock’s, with Writes; period, between turns @param {any} existing @param {any} block  the update, checked
  * @param {ReturnType<typeof planOf>} plan
  * @returns {{ ok: boolean, message: string, wrote?: boolean, asksNoOne?: boolean }}  wrote: false when it changed nothing
  */
-export function written(apps, { where, se, turn, threadId, endSegment, save }, existing, block, { files, newFiles, skips, given, required, alone }) {
+export function written(apps, { where, se, turn, period, threadId, endSegment, save }, existing, block, { files, newFiles, skips, given, required, alone }) {
   const now = Date.now();
   const refused = alone || block.type !== 'review' ? null : placeFiles(apps, where, existing.id, given);
   if (refused) return { ok: false, message: `The update wasn’t applied: ${refused}` };
@@ -63,6 +65,9 @@ export function written(apps, { where, se, turn, threadId, endSegment, save }, e
     if (given.files) given.held = true;
     return kept;
   }
+  // It asks again. Between turns that needs a turn, as a block that asks does (background-period.mjs): a need raised by
+  // a period no one settles at once could hang over the person with nothing to answer it.
+  if (period && ASKING.has(block.type)) return { ok: false, message: NEEDS_TURN };
   const patch = revisionOf(apps, where, existing, block, { turn, now, files, required });
   if ('ok' in patch) return /** @type {any} */ (patch);
   // Both ways below write the patch, and with it the images, onto the item (#828).

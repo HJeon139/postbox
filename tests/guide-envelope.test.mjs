@@ -1,5 +1,5 @@
 // This file checks the turn envelope (#515; designs/508/requirements.md, CX-3 and DL-4): the system prompt holds only
-// what is fixed for a persona version (Claude Code keeps it on `--resume` until a compaction), while dynamic room
+// what is fixed for a persona version (so a resume sends the same bytes and keeps the cache), while dynamic room
 // facts, lint and background follow the request in each turn’s message. The CX-3 test replays
 // tests/fixtures/claude-code/block.jsonl (claude 2.1.296).
 
@@ -196,7 +196,7 @@ test('CX-3: a tool turned off mid-session shows as off in a resumed Claude Code 
   const [first, next] = runs;
   assert.ok(next.args.includes('--resume'), 'the second turn resumes the session');
   const system = (r) => r.args[r.args.indexOf('--append-system-prompt') + 1];
-  // Claude Code would keep the first turn’s system prompt anyway; Postbox passes the same one, so nothing is lost.
+  // The same guide on a resume, so the system prompt Claude Code sends is the same bytes and the cache holds (#2533).
   assert.equal(system(next), system(first));
   assert.doesNotMatch(system(next), /Turned off for you/);
   assert.match(system(first), /Background work is fine: you’re woken when it ends/, 'on this computer its background work wakes it (#1614)');

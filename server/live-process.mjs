@@ -6,6 +6,7 @@
 
 import { workFolder } from './adapters/folder.mjs';
 import { effortOf, modelOf } from './adapters/setup.mjs';
+import { settleAtExit } from './background-period.mjs';
 import { enters, heldEnters } from './live-admit.mjs';
 import { endLiveProcess, processJobs, releaseHeld } from './live-stop.mjs';
 import { wakeForStoppedJobs } from './live-wakes.mjs';
@@ -169,14 +170,19 @@ export function processGone(rt, sessionId, execution, threadId = null) {
   if (!live) return releaseHeld(rt, sessionId, execution);
   endLiveProcess(rt, sessionId);
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+  // What it wrote since its last turn settled, which no turn will settle now (background-period.mjs).
+  settleAtExit(rt, se, execution);
   if (!se) return;
   // It no longer waits on background work (waitingOnProcess), unless a turn runs again.
   // An idle Stop’s question and its “Stopping” go too (live-stop.mjs).
   const waiting = (se.state === 'tool' && se.background) || se.state === 'stopping';
   if (!rt.turns.has(sessionId) && waiting) rt.sessions.update(sessionId, { state: 'idle', currentStep: '', stopAsk: null });
   else if (se.stopAsk && !se.stopAsk.turnId) rt.sessions.update(sessionId, { stopAsk: null });
-  // The progress steps held while it ran (stallSteps) stall now, and the agent is told at its next turn.
-  const problems = threadId && !rt.turns.has(sessionId) ? rt.checks.stallSteps({ threadId }, rt.store.pending.session(sessionId)) : [];
+  // The progress steps held while it ran (stallSteps) stall now, in every thread a turn of it ran in, and so a period
+  // showed steps in (settlePeriod), and the agent is told at its next turn. A turn still running stalls its own.
+  const running = rt.turns.get(sessionId)?.threadId;
+  const threads = [...new Set([threadId, ...(execution.threads ?? [])])].filter((id) => id && id !== running);
+  const problems = threads.flatMap((id) => rt.checks.stallSteps({ threadId: id }, rt.store.pending.session(sessionId)));
   if (problems.length)
     rt.sessions.tell(
       sessionId,

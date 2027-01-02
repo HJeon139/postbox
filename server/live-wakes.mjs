@@ -12,8 +12,11 @@ import { processJobs } from './live-stop.mjs';
 const WHY = Object.freeze({
   shutdown: 'Postbox shut down while your background work ran, and stopped it.',
   report: 'Postbox shut down before you had dealt with what your background work reported.',
+  // With jobs: after a crash, or a shutdown that couldn’t list the processes and so stopped none (kept-jobs.mjs).
   crash: (/** @type {boolean} */ jobs) =>
-    `Postbox stopped without shutting down while your background work ran.${jobs ? ' It may still be running, but Postbox no longer follows it.' : ''}`,
+    jobs
+      ? 'Postbox restarted while your background work ran, and may not have stopped it. It may still be running, but Postbox no longer follows it.'
+      : 'Postbox stopped without shutting down while your background work ran.',
   died: (/** @type {boolean} */ _jobs, by = 'Claude Code') => `${by} ended by itself while your background work ran, so that work is lost.`,
   quiet: `Your background work on the host said nothing for ${QUIET.backgroundMax / 3_600_000} hours, so Postbox stopped it.`,
   limit: () =>

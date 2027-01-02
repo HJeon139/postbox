@@ -23,12 +23,12 @@ import { wokeOf } from './turn-marks.mjs';
 
 /**
  * @param {import('./app-service.mjs').Apps} apps @param {string} sessionId
- * @param {{ turn: any, se: () => any, threadId: () => string, endSegment: () => void, tools: any }} ctx  the turn's
- *   tools as toolsFor made them, for update_app
+ * @param {{ turn: any, period?: any, se: () => any, threadId: () => string, endSegment: () => void, tools: any }} ctx  the
+ *   turn's tools as toolsFor made them, for update_app; period, the background period a call between turns writes in
  * @param {{ block: any }} args @param {{ files?: any[], staged?: import('./review-copies.mjs').Staged[], skipped?: import('./review-skips.mjs').SkippedFile[], itemId?: string, held?: boolean }} [given]
  *   data files Postbox read for show_app (#54), or a review’s files with the copies made of them (#780) and those it skipped (#2219); held is set once an item takes them (keptIfShown)
  */
-export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, tools }, { block }, given = {}) {
+export function showBlock(apps, sessionId, { turn, period = null, se, threadId, endSegment, tools }, { block }, given = {}) {
   // An outcome reports what came of an answer (#94). On a new block it would show under whatever the person
   // answers, even Cancel, so it’s refused here and only taken by update_block once the block is answered.
   if (block && typeof block === 'object' && Object.hasOwn(block, 'outcome'))
@@ -69,7 +69,7 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   const refused = v.ok && v.block.type === 'review' ? notPlaced(apps.store, threadId(), id, given) : null;
   if (refused) return { ok: false, message: `The review wasn’t shown: ${refused}` };
   endSegment();
-  const it = addShown(apps, v, { threadId: threadId(), se: se(), turn, shown: { id, ...blockItem(sessionId, se, turn, block, v) }, given, list });
+  const it = addShown(apps, v, { threadId: threadId(), se: se(), turn, shown: { id, ...blockItem(sessionId, se, turn ?? period, block, v) }, given, list });
   if (v.ok && v.block.type === 'app') registerApp(apps, sessionId, v.block, it.id, threadId(), given.files ?? []);
   // The app’s first version holds its data files, so keptIfShown keeps their blobs (#1702).
   if (v.ok && v.block.type === 'app' && given.files) given.held = true;
@@ -126,7 +126,10 @@ function shownAgain(apps, sessionId, threadId, id) {
   return null;
 }
 
-/** The item show_block adds: the valid block, or what was sent with why it was refused, which shows its fallback. */
+/**
+ * The item show_block adds: the valid block, or what was sent with why it was refused, which shows its fallback. `turn`
+ * is its turn, or between turns the background period it lands in, whose id groups it under a sender line of its own.
+ */
 function blockItem(sessionId, se, turn, block, v) {
   const by = { kind: 'block', sessionId, handle: se().handle, turnId: turn?.id ?? null };
   return v.ok

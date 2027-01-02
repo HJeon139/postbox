@@ -15,6 +15,7 @@ import { steer } from './codex-steer.mjs';
 import { codexSaid, SAID_MAX } from './codex-thread.mjs';
 import { unheardCommands } from './codex-unheard.mjs';
 import { folderOf } from './folder.mjs';
+import { codexCommandsOf } from './job-shells.mjs';
 import { stopJobUnder, stopOnAbort } from './process-group.mjs';
 import { effortOf } from './setup.mjs';
 import { postboxSkillsOn } from './skill-config.mjs';
@@ -74,7 +75,8 @@ class CodexLive {
     this.started = this.startsWith(process.session, process.message, ctx);
     const grant = grantArgs(ctx.persona);
     this.live.control?.({
-      holding: () => ({ subagents: 0, looping: false, owed: 0 }),
+      // Its commands are its work: progress steps follow them (stallSteps).
+      holding: () => ({ subagents: 0, looping: false, owed: 0, working: this.jobs.size > 0 }),
       grant: (/** @type {any} */ _session, /** @type {any[]} */ ...ctxs) => ({ now: grant, next: ctxs.map((c) => grantArgs(c.persona)) }),
     });
   }
@@ -150,8 +152,14 @@ class CodexLive {
     this.live.outlives();
     this.live.control({
       stop: (/** @type {any[]} */ keep) => this.stopKeeping(keep),
+      // By its command alone, given the other jobs so it never takes theirs: a job no shell runs stops nothing, never
+      // the one other command left (job-shells.mjs).
       stopJob: (/** @type {any} */ job) =>
-        stopJobUnder(this.p.child, job, { ...this.p.procs, jobs: [...this.jobs].map(([id, j]) => ({ id, command: unwrapShell(j.command) })) }),
+        stopJobUnder(this.p.child, job, {
+          ...this.p.procs,
+          find: codexCommandsOf,
+          jobs: [...this.jobs].map(([id, j]) => ({ id, command: unwrapShell(j.command) })),
+        }),
       admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
     });
     return true;

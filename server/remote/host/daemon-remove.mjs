@@ -34,8 +34,15 @@ export async function remove(d, c) {
     d.log(why);
     return fail(c, 'internal', why, 'remove');
   }
+  // A kept job is matched by its record, which the removal deletes, and the log with it: one that can’t be told keeps both.
+  const untold = await killJobs(d);
+  if (untold.length) {
+    d.removing = false;
+    const why = `This host’s processes can’t be listed, so Postbox can’t tell whether the background jobs kept from ${untold.length === 1 ? 'turn' : 'turns'} ${untold.join(', ')} still run, and nothing was removed. Try again.`;
+    d.log(why);
+    return fail(c, 'internal', why, 'remove');
+  }
   for (const x of d.conns) for (const f of x.follows.values()) f.stop();
-  await killJobs(d);
   try {
     await d.cleanup.removeAll((pid) => d.kill(pid, 'SIGTERM'));
   } catch (e) {

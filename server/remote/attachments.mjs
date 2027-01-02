@@ -80,7 +80,10 @@ export async function carryAttachments(message, pathOf = () => null) {
   const sent = [...(Array.isArray(message?.attachments) ? message.attachments : []), ...pictures];
   // A review’s picture with no path here (its review changed since the handoff) is missing, so the prompt says so.
   for (const p of pictures) if (!pathOf(p)) missed(message.pictures, p);
-  const found = sent.map((a) => ({ a, path: pathOf(a) })).filter((x) => x.path);
+  const all = sent.map((a) => ({ a, path: pathOf(a) })).filter((x) => x.path);
+  const room = REMOTE_LIMITS.attachments - all.filter((x) => !x.a?.opened).length;
+  const opened = all.filter((x) => x.a?.opened).slice(0, Math.max(0, room));
+  const found = all.filter((x) => !x.a?.opened).concat(opened);
   if (found.length > REMOTE_LIMITS.attachments)
     throw new Error(
       `This message has ${found.length} files attached, and one message to an agent on a host can carry at most ${REMOTE_LIMITS.attachments}. Send them in more than one message.`,
@@ -89,6 +92,8 @@ export async function carryAttachments(message, pathOf = () => null) {
   const out = [];
   let total = 0;
   for (const [i, { a, path }] of found.entries()) {
+    // One Postbox put on an agent’s reply (opened-pictures.mjs) never stops a message: past the limits it’s left out.
+    if (a?.opened && total + (a.size ?? Number.POSITIVE_INFINITY) > REMOTE_LIMITS.attachmentsBytes) continue;
     // A review’s picture is read as every reader of one reads it, checked against its size and hash; one gone or changed
     // since it was fitted isn’t sent, and its turn doesn’t count it as had, so the next turn carries it.
     const bytes = a?.kind === 'review-picture' ? await verifiedBytes(/** @type {string} */ (path), a) : await readOne(a, /** @type {string} */ (path));

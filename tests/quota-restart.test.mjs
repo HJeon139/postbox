@@ -29,11 +29,13 @@ async function until(/** @type {() => any} */ ok, /** @type {string} */ what) {
   }
   return assert.fail(`timed out waiting for ${what}`);
 }
-/** @beta’s turn is refused for quota, which is out until `at`, after `before` ran in it. */
+/** @beta’s turn is refused for quota, out until `at`, after `before` ran in it. The reset keeps its lead over the refusal:
+ * on a slow runner one dated beforehand has passed when the turn starts, which a refusal takes for a wrong time. */
 async function cutOff(/** @type {any} */ f, /** @type {number | null} */ at, text = '@beta build the report', before = async (/** @type {any} */ _c) => {}) {
+  const lead = at === null ? null : at - Date.now();
   f.adapter.next.push(async (/** @type {any} */ c) => {
     await before(c);
-    await refused(at)();
+    await refused(lead === null ? null : Date.now() + lead)();
   });
   f.rt.sendMessage(f.t.id, { text });
   await until(() => se(f).quota, 'the refusal');
@@ -182,18 +184,29 @@ test('#2344 a reset that was wrong is tried again later and later, not at once a
 
 test('#2344 a scheduled wake whose own turn was refused goes again too', async () => {
   const f = setup();
-  f.adapter.next.push(async (/** @type {any} */ c) => {
-    await c.tools.schedule_wake({ in_minutes: 0.01, note: 'Check the run.' });
-    c.text('Later.');
-  });
+  // Every turn is scripted before the first, and the reset is dated when the wake is refused, as in cutOff: a wake fires
+  // a second out at the soonest, and on a slow runner a reset dated a second ahead before that has passed by then.
+  f.adapter.next.push(
+    async (/** @type {any} */ c) => {
+      await c.tools.schedule_wake({ in_minutes: 0.01, note: 'Check the run.' });
+      c.text('Later.');
+    },
+    async () => refused(Date.now() + 300)(),
+    async (/** @type {any} */ c) => c.text('The run is fine.'),
+  );
   f.rt.sendMessage(f.t.id, { text: '@beta watch the run' });
+  await until(() => f.adapter.calls.length === 3, 'the wake to go again');
   await settle(f.rt);
-  f.adapter.next.push(refused(Date.now() + 1000));
-  await until(() => se(f).quota, 'the wake to be refused');
-  const calls = f.adapter.calls.length;
-  f.adapter.next.push(async (/** @type {any} */ c) => c.text('The run is fine.'));
-  await until(() => f.adapter.calls.length === calls + 1, 'the wake to go again');
   assert.match(said(f.adapter.calls.at(-1)), /Check the run/);
+  assert.deepEqual(
+    replies(f).map((i) => [i.status, i.text, i.outOfQuota ?? false]),
+    [
+      ['done', 'Later.', false],
+      ['retried', '', true],
+      ['done', 'The run is fine.', false],
+    ],
+    'the wake’s own turn was refused for quota, and went again by itself',
+  );
 });
 
 test('#2344 nothing goes while the quota is still out, as when its reset moved later', async () => {

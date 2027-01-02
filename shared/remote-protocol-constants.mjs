@@ -173,6 +173,9 @@ export const TOOL_ROUTES = Object.freeze({
   // The index lives only in Postbox, and the snapshot carries none of it (#1340), so it waits for Postbox’s answer.
   search_conversation: 'ask',
   read_worktrees: 'ask',
+  // The room’s jobs, and whose each is, live only in Postbox (#1606), as a stop’s answer does.
+  read_jobs: 'ask',
+  stop_job: 'ask',
   // A conversation’s assets (#516 S3b) live only in Postbox, and the snapshot carries none of them; a write’s answer
   // names the version it made or why it was refused, so each waits.
   list_assets: 'ask',

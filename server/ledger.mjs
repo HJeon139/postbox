@@ -245,12 +245,15 @@ export class Ledger {
    * What the turn showed in the conversation (#195): each app it showed or updated, at its version, and each block it
    * showed or asked again with. A block that came out invalid showed only its fallback, so it isn’t listed.
    */
-  recordPublishes(turn) {
+  recordPublishes(turn, { own = true } = {}) {
     const w = turn.work;
-    const threads = [...new Set([turn.threadId, w.convId])];
-    // The turn's own items, through the turn index (#2113), not every item of the thread.
-    for (const threadId of threads)
-      for (const it of this.store.pending.turnItems(threadId, turn.id)) {
+    const threads = own ? [...new Set([turn.threadId, w.convId])] : [];
+    // The turn's own items, through the turn index (#2113), not every item of the thread, and those of the background
+    // period it settles (background-period.mjs): `own` false records only the period’s, at its process’s exit.
+    const lists = threads.map((threadId) => [threadId, this.store.pending.turnItems(threadId, turn.id)]);
+    if (turn.period) lists.push([turn.period.threadId, this.store.pending.turnItems(turn.period.threadId, turn.period.id)]);
+    for (const [threadId, items] of lists)
+      for (const it of items) {
         if (it.kind !== 'block' || !it.valid) continue;
         const b = it.block;
         const app = b.type === 'app' ? this.store.pending.app(b.id) : null;

@@ -2,6 +2,70 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.94.0 (2027-01-02)
+
+### Features
+
+- **update:** check that a release was built by this repository
+
+### Fixes
+
+- **tests:** put the demo's speed back when a spec file's Postbox stops
+- **jobs:** read a command after all of ps's stat padding
+
+## 5.93.0 (2027-01-02)
+
+### Features
+
+- **app:** mark what a live process wrote between turns as background work
+- **mcp:** let a live process write between turns into a background period
+- **jobs:** let any agent list the room's jobs and stop only its own
+
+### Fixes
+
+- **settings:** answer the disk walk postbox stops as it closes with a 503, not a logged failure
+- **jobs:** don't say kept jobs hadn't ended when the shutdown's wait couldn't list processes
+- **hosts:** keep kept jobs' records when removal can't list the processes
+- **jobs:** word the restart's end of a kept job to fit a shutdown that couldn't stop it
+- **jobs:** say when an Antigravity turn ends with its commands' groups unread
+- **jobs:** don't wait for a leaving agent's jobs when none was told to stop
+- **jobs:** name one background job in the singular when postbox couldn't list the processes
+- **jobs:** look again at an Antigravity command's group when ps failed
+- **jobs:** keep no job at Stop when the processes can't be listed
+- **jobs:** act on no kept job when postbox couldn't list the processes
+- **questions:** a message already waiting ends a question's wait as it starts
+- **mcp:** say a waiting write between turns is refused once the next turn ended
+- **assets:** refuse an asset write whose period ended while it waited
+- **questions:** a new message ends the wait on an agent’s own question
+- **live:** stall held steps at exit in every thread the process ran a turn in
+- **mcp:** refuse a write between turns whose period ended while it waited
+- **mcp:** open a background period only for a claude code process
+- **claude:** give a resumed agent its current guide and tools
+- **mcp:** refuse an update_app between turns that would revise an open review
+- **codex:** stop one job by its command alone, never the one command left
+- **mcp:** refuse an update_block between turns that asks again
+- **mcp:** stamp an update_app between turns with its background period
+- **jobs:** reach a job under its live process from a later turn of that process
+- **checks:** hold progress steps while the process's snapshot lists work
+- **jobs:** place room-jobs' reads, and name a shared job's owner from published state
+- **jobs:** answer an agent's own host job in stop_job, and leave runtime.mjs as it was
+- **jobs:** tell an agent to stop its own host job with its harness's tool
+
+## 5.92.0 (2027-01-02)
+
+### Features
+
+- **guide:** name a browser an agent can look at its page with
+- **rooms:** show the pictures an agent opened under its reply
+- **backends:** send a tool's pictures to Codex and Antigravity
+
+### Fixes
+
+- **hosts:** leave a review's pictures the room opened ones would take
+- **rooms:** keep an agent's screenshots whose names it built, and past its tests
+- **rooms:** show only the pictures an agent made and knows are shown
+- **rooms:** give the person's pictures before the ones agents opened
+
 ## 5.91.1 (2027-01-02)
 
 ### Fixes
