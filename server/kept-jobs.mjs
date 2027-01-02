@@ -59,7 +59,9 @@ export async function stopKeptJobs(rt, sessionIds, why) {
   if (!jobs.length) return true;
   const epoch = rt.store.epoch;
   const procs = await processesNow(rt);
-  // Unlisted, a shutdown too signals nothing and ends no record: neither is known safe, and the next start’s check lists or ends them.
+  // Unlisted, a shutdown too signals nothing and ends no record: no group can be confirmed as the job’s. The record stays
+  // until this Postbox stops, and the next start ends it as stopped without listing (expireStaleJobs): the job may run on
+  // untracked. A deleted session’s records go with it.
   if (!procs) {
     const which = jobs.length === 1 ? 'the background job' : `any of the ${jobs.length} background jobs`;
     console.error(`Postbox couldn’t list processes, so it didn’t stop ${which} it kept running.`);
@@ -70,7 +72,7 @@ export async function stopKeptJobs(rt, sessionIds, why) {
     for (const g of liveGroups(j, procs)) stopPgid(g.pgid, { kill: rt.signalProcess });
     // The kill stands. The record is written only to the store this began on, and otherwise skipped, not held: the
     // session is being purged or Postbox is stopping. A skipped record leaves the job listed as kept in what the disk
-    // holds, and the next poll after Retry or a restart ends it as done, its groups gone (critic’s and gpt’s reads).
+    // holds: the next poll after Retry ends it as done, its groups gone, and a restart as stopped (critic’s and gpt’s reads).
     if (!rt.store.writable || rt.store.epoch !== epoch) continue;
     // At a shutdown, one already gone had ended by itself since the last poll: its end, not a stop, with its wake.
     if (shutdown && !stopped.includes(j)) rt.endJob(j.sessionId, j.id, 'done');
