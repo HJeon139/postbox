@@ -65,3 +65,17 @@ test('#1606 a command’s leftover group is looked at again when the process lis
     'the group still running is kept',
   );
 });
+
+test('#1606 with no process list at an Antigravity turn’s end, the log says how many commands went unread', async (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  const jobs = /** @type {any[]} */ ([]);
+  const left = commandLeftovers({ job: (/** @type {any} */ j) => jobs.push(j) }, { list: async () => [] });
+  await writeFile(join(left.env.POSTBOX_AGY_GROUPS, 'agy-c0nv3rs4-1'), String(JOB));
+  await writeFile(join(left.env.POSTBOX_AGY_GROUPS, 'agy-c0nv3rs4-2'), String(JOB + 10));
+  left.saw({ step_update: { tool_name: 'run_command', state: 'DONE', conversation_id: 'c0nv3rs4', step_index: 1 } });
+  await left.over();
+  assert.deepEqual(jobs, []);
+  const lines = said.mock.calls.map((c) => String(c.arguments[0]));
+  assert.equal(lines.length, 1, 'only the last look says so');
+  assert.match(lines[0], /can’t tell whether 2 commands left anything running/);
+});
