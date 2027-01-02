@@ -65,3 +65,16 @@ test('the notice of what isn’t installed scrolls with the list, and covers non
   await expect(page.locator('.rail > .install-note')).toHaveCount(1);
   expect((await page.locator('.rail-foot').boundingBox())?.height).toBeLessThan(88);
 });
+
+test('closing what its buttons open leaves the list where it was', async ({ page }) => {
+  await open(page);
+  const rail = page.locator('nav.rail');
+  await rail.evaluate((el) => (el.scrollTop = 120));
+  // By the mouse alone: a locator’s click may scroll to what it clicks first.
+  const at = await page.locator('.rail-foot button').first().boundingBox();
+  await page.mouse.click((at?.x ?? 0) + 40, (at?.y ?? 0) + 10);
+  await expect(page.locator('.backdrop, .sheet').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.rail-foot button').first()).toBeFocused();
+  expect(await rail.evaluate((el) => el.scrollTop)).toBe(120);
+});
