@@ -10,29 +10,33 @@ import { RELEASES } from '../../server/update/release-source.mjs';
 
 /** @type {import('node:http').IncomingMessage[]} */
 const asked = [];
-/** @type {Record<string, (res: import('node:http').ServerResponse) => void>} */
-const answers = {
-  '/file': (res) => res.end('the bytes'),
-  '/zipped': (res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync(Buffer.alloc(100_000))),
-  '/gone': (res) => res.writeHead(404).end('no'),
-  '/long': (res) => res.end(Buffer.alloc(1001)),
-  '/endless': (res) => {
-    const more = () => {
-      if (res.destroyed) return;
-      res.write(Buffer.alloc(65_536));
-      setImmediate(more);
-    };
-    more();
-  },
-  '/slow': (res) => res.write('a'),
-  '/away': (res) => res.writeHead(302, { location: 'http://localhost:1/file' }).end(),
-  '/file-url': (res) => res.writeHead(302, { location: 'file:///etc/hosts' }).end(),
-  '/nowhere': (res) => res.writeHead(302).end(),
-};
-for (const n of [1, 2, 3, 4]) answers[`/hop${n}`] = (res) => res.writeHead(302, { location: n === 1 ? '/file' : `/hop${n - 1}` }).end();
+/** What each path answers. @type {Map<string, (res: import('node:http').ServerResponse) => void>} */
+const answers = new Map(
+  Object.entries({
+    '/file': (res) => res.end('the bytes'),
+    '/zipped': (res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync(Buffer.alloc(100_000))),
+    '/gone': (res) => res.writeHead(404).end('no'),
+    '/long': (res) => res.end(Buffer.alloc(1001)),
+    '/endless': (res) => {
+      const more = () => {
+        if (res.destroyed) return;
+        res.write(Buffer.alloc(65_536));
+        setImmediate(more);
+      };
+      more();
+    },
+    '/slow': (res) => res.write('a'),
+    '/away': (res) => res.writeHead(302, { location: 'http://localhost:1/file' }).end(),
+    '/file-url': (res) => res.writeHead(302, { location: 'file:///etc/hosts' }).end(),
+    '/nowhere': (res) => res.writeHead(302).end(),
+  }),
+);
+for (const n of [1, 2, 3, 4]) answers.set(`/hop${n}`, (res) => res.writeHead(302, { location: n === 1 ? '/file' : `/hop${n - 1}` }).end());
 const server = createServer((req, res) => {
   asked.push(req);
-  answers[req.url ?? '']?.(res);
+  const answer = answers.get(req.url ?? '');
+  if (typeof answer === 'function') answer(res);
+  else res.writeHead(404).end();
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
 after(() => {
