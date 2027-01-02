@@ -109,7 +109,8 @@ const AT_START = Object.freeze({ so: 'this turn didn’t start', andThen: 'press
 export const startFailure = (e, name) => inPostboxWords(e, name, AT_START);
 
 /**
- * A host’s failure for a log line: its kind and host, never ssh’s words; anything else by its own message.
+ * A host’s failure for a log line: a fixed sentence that names the host and the failure’s kind, never ssh’s words;
+ * anything else by its own message.
  * @param {any} e @param {string} name  the host’s
  */
 export const loggedFailure = (e, name) => (e instanceof SshFailure ? `the connection to ${name} failed (${e.kind})` : String(e?.message ?? e));
