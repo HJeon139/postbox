@@ -10,6 +10,7 @@ import { failureClass } from './harness-failure.mjs';
 import { liveEnd, storedStep } from './live-buffer.mjs';
 import { modelStopMessage } from './model-stop-message.mjs';
 import { showOpened } from './opened-pictures.mjs';
+import { keepTold } from './pictures-told.mjs';
 import { keepCut } from './quota-again.mjs';
 import { tellOut } from './quota-teammates.mjs';
 import { picturesSettled } from './review-picture-settle.mjs';
@@ -61,6 +62,7 @@ export function endTurn(rt, turn, err) {
   turn.endErr = err;
   // On its reply before the reply’s mentions wake anyone, who get them with it.
   showOpened(rt, turn);
+  keepTold(rt, turn, err);
   settleReplies(rt, turn, err);
   rt.bus.emit('turn.replied', { turn, se, items, err });
   if (err && err.name !== 'AbortError') {

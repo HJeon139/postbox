@@ -246,6 +246,7 @@ export const PENDING = {
   // a turn’s end: its session and its own items, maybe held behind a commit (#796, #623); settleReplies: the turn’s own
   // items, through the turn index (#2113), whose status and checkpoint it writes
   'opened-pictures.mjs': ['showOpened'], // the turn’s last reply with words, which its pictures go on
+  'pictures-told.mjs': ['stateOf'], // what the harness’s session was told, maybe held behind a commit, to decide and write it
   'turn-finish.mjs': ['endTurn', 'endTurn', 'settleReplies'],
   // the thread a turn’s reply count goes to, maybe held behind a commit (#796); the need’s card, whose turn says whether
   // it rang before (#1868); the turn’s own asking blocks, through the turn index (#2113), which decide the need it writes

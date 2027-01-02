@@ -98,6 +98,7 @@ Four uncounted runs on 1 January, on the candidate `3bcd7672f`. The changes belo
 - All 10 pictures match, by their bytes, the last one the agent opened, and the UAT session saw the finished page in each. Scored a second time from the recordings, the counts are the same.
 - By task, the trap stayed in 4 of 4 (`pill`), 2 of 4 (`corner`) and 0 of 4 (`band`) on `main`, and in one `pill` on the candidate. The two that didn’t look were both `pill`.
 - **A side effect:** 8 of the 10 that looked stopped their server with `pkill -f`, which can stop another with the same command. The line now says to stop it by its process ID. **That sentence came after the runs, so it’s untested.**
+- **Also changed after the runs, in review:** the line is said once for a session, not on every turn, and says who sees the pictures. Only a picture the turn’s own command or file names is shown, which all 10 here pass.
 - **Limits:** one model, one Mac, one small app and three tasks by one author. It can’t tell the reminder from the browser’s path.
 
 **E3, 1 January: passes,** no picture in 6 of 6.

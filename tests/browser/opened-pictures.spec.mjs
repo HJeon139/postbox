@@ -22,8 +22,11 @@ test.beforeAll(async () => {
     },
     async deliver(/** @type {any} */ session, /** @type {any} */ _message, /** @type {any} */ ctx) {
       const path = join(app.root, 'page.png');
-      writeFileSync(path, BYTES);
       const m = createStreamMapper(ctx);
+      ctx.picturesTold();
+      const command = `shot --screenshot=${path} page.html`;
+      m.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_shot', name: 'Bash', input: { command } }] } });
+      writeFileSync(path, BYTES);
       const source = { type: 'base64', media_type: 'image/png', data: BYTES.toString('base64') };
       m.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_look', name: 'Read', input: { file_path: path } }] } });
       m.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_look', content: [{ type: 'image', source }] }] } });
