@@ -22,7 +22,7 @@ import { buildInfo } from './build-info.mjs';
 import { dismissFailed } from './card-needs.mjs';
 import { holdChildren, sweepChildren } from './child-close.mjs';
 import { openDataFolder } from './data-folder.mjs';
-import { diskUse } from './disk-use.mjs';
+import { diskUse, stopDiskUse } from './disk-use.mjs';
 import { dataFolder } from './home.mjs';
 import { checkHosted } from './hosted-settings.mjs';
 import { hostsRoute } from './hosts-routes.mjs';
@@ -460,6 +460,7 @@ export async function start({
   async function close() {
     await worktrees.stop(); // its git too, so the next Postbox to open the folder doesn’t meet it there (#2230)
     agyQuota.stop(); // agy’s /usage, asked as Postbox started, stops with it (#1494)
+    await stopDiskUse(dataDir); // a walk of the data folder Settings asked for, which could hold the close 15 seconds (#2230)
     const tried = models.close(); // a list a harness gives after this keeps nothing in the data folder (#1530)
     stopStreams();
     for (const r of streams) r.destroy();

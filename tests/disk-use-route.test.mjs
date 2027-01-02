@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { Worker } from 'node:worker_threads';
+import { inWorker } from '../server/disk-use.mjs';
 import { folderSize } from '../server/folder-size.mjs';
 import { fakeRequest } from './fake-http.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -27,4 +29,16 @@ test('GET /api/settings/disk answers what the data folder takes and what its dis
   assert.ok(r.json.used <= folderSize(dir).bytes, 'no more than the folder holds now');
   assert.ok(Number.isSafeInteger(r.json.free) && r.json.free > 0, `free: ${r.json.free}`);
   assert.equal(r.json.partial, false);
+});
+
+test('close stops a measure of its data folder still running, so shutting down doesn’t wait for it', async (t) => {
+  const other = tempDir('pb-disk-route-close-');
+  const closing = await start({ port: PORT + 1, dataDir: other, fresh: true, demo: false, quiet: true, claudeHome: other, listen: false });
+  const terminate = t.mock.method(Worker.prototype, 'terminate');
+  // A worker that never answers, as on a folder too big to count soon; it ends by itself after 3 seconds, not answering.
+  const measuring = inWorker(other, 10_000, { script: new URL('data:text/javascript,setTimeout(() => {}, 3000)') });
+  const stopped = assert.rejects(measuring, /^Error: The worker measuring the data folder stopped \(exit code \d\)\.$/);
+  await closing.close();
+  assert.equal(terminate.mock.callCount(), 1, 'close stopped the worker');
+  await stopped;
 });

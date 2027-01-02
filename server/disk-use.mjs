@@ -19,6 +19,8 @@ const WORKER = new URL('./folder-size-worker.mjs', import.meta.url);
 
 /** By data folder, its newest measure: when it started, and its answer. @type {Map<string, { at: number, size: Promise<FolderSize> }>} */
 const measures = new Map();
+/** By data folder, the worker measuring it now, so the Postbox that closes stops its own. @type {Map<string, Worker>} */
+const running = new Map();
 
 /**
  * Measures a folder in a worker, stopped GRACE_MS past its own limit. `script` is a test’s worker in place of WORKER.
@@ -28,6 +30,7 @@ const measures = new Map();
 export const inWorker = (dir, ms, { script = WORKER } = {}) =>
   new Promise((resolve, reject) => {
     const w = new Worker(script, { workerData: { root: dir, ms } });
+    running.set(dir, w);
     const timer = setTimeout(() => {
       reject(new Error(`Measuring the data folder took over ${Math.round((ms + GRACE_MS) / 1000)} seconds, so it was stopped.`));
       void w.terminate();
@@ -43,9 +46,20 @@ export const inWorker = (dir, ms, { script = WORKER } = {}) =>
     });
     w.once('exit', (code) => {
       clearTimeout(timer);
+      if (running.get(dir) === w) running.delete(dir);
       reject(new Error(`The worker measuring the data folder stopped (exit code ${code}).`)); // a no-op once it answered
     });
   });
+
+/**
+ * Stops the worker measuring this data folder, if one is, as its Postbox closes: a walk may have 15 seconds left.
+ * @param {string} dataDir
+ */
+export async function stopDiskUse(dataDir) {
+  const w = running.get(dataDir);
+  running.delete(dataDir);
+  await w?.terminate();
+}
 
 /**
  * What the data folder takes on the disk (used), whether the walk stopped at its limit (partial), and what the disk
