@@ -12,6 +12,7 @@ import { openPalette } from './palette.mjs';
 import { openPlaces } from './places-menu.mjs';
 import { railHidden, railShown, toggleRail } from './rail-collapse.mjs';
 import { directMessages } from './rail-dms.mjs';
+import { railFoot } from './rail-foot.mjs';
 import { refreshRows, row, stripItem, updateRow } from './rail-row.mjs';
 import { ringFor } from './ring.mjs';
 import { roomLineEl } from './room-line-view.mjs';
@@ -188,19 +189,6 @@ function demoNote() {
   return h('span.demo-note', h('span.demo-long', 'Demo mode: scripted agents'), h('span.demo-short', { 'aria-hidden': 'true' }, 'Demo'));
 }
 
-// ── The sidebar ─────────────────────────────────────────────────────────────────────────
-
-/** Which build this is, in tiny text under Personas: “v0.3.0 · 1a2b3c4”, so a screenshot says which build it came from. */
-function buildLine() {
-  const b = client.config?.build;
-  if (!b?.version) return null;
-  return h(
-    'p.rail-build',
-    { 'aria-label': `Postbox version ${b.version}${b.commit ? `, commit ${b.commit}` : ''}` },
-    `v${b.version}${b.commit ? ` · ${b.commit}` : ''}`,
-  );
-}
-
 // ── Rail ────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -212,6 +200,8 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
   const strip = h('nav.ringstrip', { 'aria-label': 'Conversations' });
   // Kept between repaints: it follows its own agents.
   const agents = threadId ? agentsSection(threadId) : null;
+  const foot = railFoot(openSettings);
+  el.append(foot.el);
   const others = otherNeeds(openSettings);
   const projectOf = () => S().threads[threadId]?.projectId ?? pid ?? Object.keys(S().projects)[0];
   const direct = directMessages(threadId, () => openNewThread(projectOf()));
@@ -225,8 +215,9 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
     const projectId = projectOf();
     const threads = threadsOf(projectId);
     others.paint(projectId);
-    fill(
-      el,
+    for (const n of [...el.children]) if (n !== foot.el) n.remove();
+    const rows = fill(
+      h('div'),
       others.el,
       threadsRow(projectId, view === 'threads'),
       agents?.el,
@@ -240,21 +231,8 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
       h('div', { id: 'rail-rooms' }),
       // What isn’t installed, which the overview used to say (#320): nothing while every backend is there.
       installLine(),
-      h(
-        'div.rail-foot',
-        h(
-          'button.row',
-          {
-            type: 'button',
-            style: { minHeight: '32px', background: 'none', font: 'inherit', width: '100%', cursor: 'pointer' },
-            onclick: () => openSettings('personas'),
-          },
-          icon('edit', 'dim'),
-          h('span.name.dim', { style: { textAlign: 'left' } }, 'Personas'),
-        ),
-        buildLine(),
-      ),
     );
+    foot.el.before(...rows.childNodes);
     const rowsR = el.querySelector('#rail-rooms');
     rowsR.id = '';
     direct.paint(threads.filter((x) => x.kind !== 'room'));
@@ -304,6 +282,7 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
     destroy() {
       off();
       clearInterval(tick);
+      foot.destroy();
       agents?.destroy();
     },
   };
