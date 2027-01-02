@@ -5,7 +5,12 @@
 import { cleanTail } from '../../shared/text-parts.mjs';
 import { withNetwork, withQuota, withTransient } from '../harness-failure.mjs';
 import { clip } from '../harness-tools.mjs';
+import { CLAUDE_CODE_CAPABILITIES } from './claude-code-remote.mjs';
 import { exitHow, withSignal } from './exit-how.mjs';
+import { notItsModel } from './try-run.mjs';
+
+/** A result that says the sign-in ran out, as a turn on a host reads it (turns-messages.mjs). @param {any} result */
+const signedOut = (result) => Object.entries(CLAUDE_CODE_CAPABILITIES.remote.signInError).every(([k, v]) => result?.[k] === v);
 
 /** Why a finished stream failed, in words for the person, or null if it didn’t. */
 export function resultError(result) {
@@ -78,5 +83,6 @@ export function exitFailure(mapper, code, stderr, signal = null) {
   const error = withSignal(withQuota(new Error(message), mapper.quota), mapper.result ? null : signal);
   // A provider error that passes, such as 529 Overloaded, by the result’s HTTP status (#1713); an API Claude
   // Code couldn’t reach, by the result’s own word for it, so a scheduled wake retries (#466).
-  return withNetwork(withTransient(error, mapper.result?.api_error_status), mapper.result?.api_error === 'connection_failed');
+  const marked = withNetwork(withTransient(error, mapper.result?.api_error_status), mapper.result?.api_error === 'connection_failed');
+  return signedOut(mapper.result) ? notItsModel(marked) : marked;
 }

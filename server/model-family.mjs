@@ -42,6 +42,19 @@ const newestFirst = (effort) => (a, b) => {
   return effortFit(b, effort) - effortFit(a, effort) || a.length - b.length;
 };
 
+/** Whether two ids are one release of a family under two names, as with an effort or a date. @param {string} a @param {string} b @param {string[]} family */
+const sameRelease = (a, b, family) => of(family)(a) && of(family)(b) && String(version(a)) === String(version(b));
+
+/** Whether an id names a family. @param {string[]} family @returns {(id: string) => boolean} */
+const of = (family) => (id) => family.some((name) => id.toLowerCase().includes(name));
+
+/**
+ * The next newest after `first` of the same families (newestOf), leaving out its own release under another name.
+ * @param {string[]} models @param {string[][]} families @param {string} effort @param {string} first @param {(id: string) => boolean} [keep]
+ */
+export const nextAfter = (models, families, effort, first, keep = () => true) =>
+  newestOf(models, families, effort, (id) => keep(id) && !families.some((family) => sameRelease(id, first, family)));
+
 /**
  * The newest model a harness lists of the first of `families` it lists any of, or null when it lists none, or can’t
  * list: a tier’s (model-tiers.mjs), and the advisor’s strongest (child-advisor.mjs). It reads the last list, which each turn
@@ -63,7 +76,7 @@ export async function familyModel(rt, backend, persona, families, effort, keep) 
 export function newestOf(models, families, effort, keep = () => true) {
   const may = models.filter(keep);
   for (const family of families) {
-    const fit = may.filter((m) => family.some((name) => m.toLowerCase().includes(name)));
+    const fit = may.filter(of(family));
     if (fit.length) return fit.sort(newestFirst(effort))[0];
   }
   return null;

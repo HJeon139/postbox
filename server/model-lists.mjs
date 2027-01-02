@@ -209,6 +209,7 @@ export class ModelLists {
           (/** @type {string[]} */ models) => {
             if (!models.length) return { why: /** @type {NotListed} */ ('not-listed') };
             this.hostListedAt.set(key, this.now());
+            this.#changed(backend, hostId, models);
             this.#keep(key, models);
             return { models };
           },
@@ -224,8 +225,15 @@ export class ModelLists {
     return r.models ? { models: r.models, fresh: true } : { models: last(), fresh: false, why: r.why };
   }
 
+  /** A list of other models than the last one has the ones that kept failing tried again. @param {string} backend @param {string | null} hostId @param {string[]} models */
+  #changed(backend, hostId, models) {
+    const sorted = (/** @type {string[]} */ ids) => JSON.stringify([...ids].sort());
+    if (sorted(models) !== sorted(this.last(backend, hostId))) this.runs.tryAgain(backend, hostId);
+  }
+
   #listed(adapter, backend, models) {
     this.listedAt.set(adapter, this.now());
+    this.#changed(backend, null, models);
     adapter.capabilities = { ...adapter.capabilities, models };
     this.#keep(backend, models);
   }
