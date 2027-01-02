@@ -56,6 +56,12 @@ export function listProcesses() {
 }
 let psFailed = false;
 
+/** The processes listed now, or null if they can’t be told: a real list is never empty, since ps lists itself (#1606). */
+async function processesNow(list) {
+  const procs = await list().catch(() => []);
+  return procs.length ? procs : null;
+}
+
 // Claude Code runs each Bash call in a session of its own (setsid), so its tool shells aren’t in the CLI’s group.
 // Recorded with ps on claude 2.1.296: on SIGINT the CLI stops its tool shells itself, then exits; SIGKILL to the
 // CLI leaves them running with ppid 1, and a background job keeps writing to its output file.
@@ -115,10 +121,12 @@ export async function stopTurn(
 ) {
   if (child?.remote) return stopRemote(child, o);
   const pid = child?.pid;
-  const shells = pid ? shellGroups(await list().catch(() => []), pid) : [];
+  const procs = pid ? await processesNow(list) : [];
+  const shells = procs ? shellGroups(procs, pid) : [];
   /** @type {{ id: string, pgid: number, groups: KeptGroup[] }[]} */
   const kept = [];
-  if (keep.length) {
+  // Without a list no shell can be told to be a job’s: SIGKILL would leave them all running unseen, so keep none.
+  if (keep.length && procs) {
     const { found, others: unmatched } = find(shells, keep);
     /** @param {Proc} s @returns {KeptGroup} */
     const group = (s) => ({ pgid: s.pgid, command: s.command });
@@ -208,7 +216,9 @@ export function stopOnAbort(signal, start) {
 export async function stopJobUnder(child, job, { kill = process.kill, list = listProcesses, find = shellsOf, graceMs = GRACE_MS } = {}) {
   if (child?.remote) return false;
   if (!child?.pid) return null;
-  const { shell } = find(shellGroups(await list().catch(() => []), child.pid), [{ id: '', command: job.command }]).found[0];
+  const procs = await processesNow(list);
+  if (!procs) return null;
+  const { shell } = find(shellGroups(procs, child.pid), [{ id: '', command: job.command }]).found[0];
   if (!shell) return null;
   stopPgid(shell.pgid, { kill, graceMs });
   return shell.pgid;

@@ -57,7 +57,9 @@ export function runtimeOn(store, names, firstPause = {}) {
     }
     return true;
   };
-  const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: tempDir('pb-live-rt-'), spawnImpl, kill, listProcesses: async () => [] });
+  // One process that isn’t the CLI’s: an empty list reads as one ps couldn’t give (#1606).
+  const listProcesses = async () => [{ pid: 1, ppid: 0, pgid: 1, command: 'launchd' }];
+  const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: tempDir('pb-live-rt-'), spawnImpl, kill, listProcesses });
   const rt = new Runtime({
     store,
     adapters: new AdapterRegistry().register(adapter),
