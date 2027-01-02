@@ -43,7 +43,7 @@ export function childStop(sessionId) {
     const se = S().sessions[sessionId];
     const button = /** @type {HTMLButtonElement} */ (e.currentTarget);
     if (!se) return;
-    const ends = button.textContent === 'End';
+    const ends = says(button) === 'End';
     const keyboard = button.matches(':focus-visible'); // a click’s focus isn’t moved
     const above = aboveOf(se); // read at the press: its record can be gone before the answer comes
     stopSession(se, null, ends ? null : button.dataset.turn || null, ends).then(
@@ -55,7 +55,7 @@ export function childStop(sessionId) {
       (/** @type {any} */ e) => toast({ title: `Couldn’t ${ends ? 'end' : 'stop'} ${se.handle}`, text: e.message, level: 'blocking' }),
     );
   };
-  const button = h('button.btn.sm.ghost.child-stop', { type: 'button', hidden: true, onclick: stop }, 'Stop');
+  const button = h('button.btn.sm.ghost.child-stop.stop', { type: 'button', hidden: true, onclick: stop });
   // What it would say now, held while the pointer is on it or it has the keyboard’s focus (paintChild), is drawn once both
   // have left. The pointer is tracked by its own events: a page that repaints around it can drop :hover with the pointer
   // still there.
@@ -85,16 +85,25 @@ function focusRow(above) {
   row.focus();
 }
 
+/** Which of the two a child’s button is: Stop, a square as the composer’s is, or End, a word. @param {HTMLElement} button */
+const says = (button) => (button.classList.contains('stop') ? 'Stop' : 'End');
+
 /** Whether a child’s Stop keeps its word: the pointer is on it, or it has the keyboard’s focus, not a click’s. @param {HTMLElement} button */
 const held = (button) => Boolean(button.dataset.over) || button.matches(':focus-visible');
 
 /**
- * Sets what a child’s Stop says and does: its word, its name for a screen reader, and the turn a Stop is for.
+ * Sets what a child’s Stop says and does: its square or its word, its name, which is its tooltip too, and the turn a Stop
+ * is for.
  * @param {HTMLButtonElement} button @param {[string, string, string]} said  its word, the agent’s handle, the turn’s id or ''
  */
 function label(button, [word, handle, turn]) {
-  if (button.textContent !== word) button.textContent = word; // a new text node under the pointer would end its hover
+  // Only a change is drawn: a new text node under the pointer would end its hover.
+  if (says(button) !== word) {
+    button.classList.toggle('stop', word === 'Stop');
+    button.textContent = word === 'Stop' ? '' : word;
+  }
   button.setAttribute('aria-label', `${word} ${handle}`);
+  button.title = `${word} ${handle}`;
   button.dataset.turn = turn;
   delete button.dataset.next;
 }
@@ -120,6 +129,6 @@ export function paintChild(row, se, depth, idle) {
   /** @type {[string, string, string]} */
   const said = [idle ? 'End' : 'Stop', se.handle, !idle && busy(se) ? (se.lastTurnId ?? '') : ''];
   // Under the pointer or focus, a Stop doesn’t turn into End as its turn ends: the press it was aimed at stops nothing then.
-  if (held(stop) && stop.textContent !== said[0]) stop.dataset.next = JSON.stringify(said);
+  if (held(stop) && says(stop) !== said[0]) stop.dataset.next = JSON.stringify(said);
   else label(stop, said);
 }
