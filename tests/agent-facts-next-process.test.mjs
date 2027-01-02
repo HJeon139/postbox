@@ -52,7 +52,7 @@ test('#1975 through the turn path: the process’s model is kept while it runs o
   });
   const { rt, store, t, se, persona } = room(['background-done', 'block'], { pauseAfter: 33, resume });
   rt.sendMessage(t.id, { text: '@coder run the job in the background' });
-  await until(() => store.state.sessions[se.id].liveProcess?.model === 'claude-opus-5-5', 'its process ran on past its turn, with the model it started with');
+  await until(() => store.state.sessions[se.id].liveProcess?.model === 'opus', 'its process ran on past its turn, with the model it started with');
   arrange.setSession(rt, se.id, { lastModel: 'claude-opus-5-5' });
   rt.updatePersona(persona.id, { model: 'claude-sonnet-5-5' });
   assert.equal(store.state.sessions[se.id].lastModel, 'claude-opus-5-5', 'kept: the old process still runs it');

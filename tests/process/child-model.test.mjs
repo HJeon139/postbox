@@ -89,7 +89,7 @@ test('a harness under another name, or an option of the wrong type, starts nothi
 
 test('the answer names the harness and the model it runs on, every time (#2404)', async () => {
   const own = await asked(room(), {});
-  assert.match(own.message, /^Started [a-z-]+ on it, on Claude Code with Opus 5\.5\. /);
+  assert.match(own.message, /^Started [a-z-]+ on it, on Claude Code with opus\. /);
   const other = await asked(room(), { harness: 'codex', model: 'gpt-6-astra' });
   assert.match(other.message, /, on Codex with gpt-6-astra\. /);
 });

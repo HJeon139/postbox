@@ -123,7 +123,7 @@ test('the picker can choose a working harness and never sees blocked ones as opt
   const { rt, start, sent } = await room(t);
   const ask = t.mock.fn(async () => ({ text: JSON.stringify({ harness: 'kiro-cli', size: 'strong', effort: 'high' }) }));
   rt.adapters.get('codex').tryModel = async () => {};
-  rt.adapters.models = { list: async () => ({ models: ['gpt-6-luna'] }), tries: { ask } };
+  rt.adapters.models = { last: () => ['gpt-6-luna'], list: async () => ({ models: ['gpt-6-luna'] }), tries: { ask } };
   const answer = await start({ task: 'Read', here: true });
   assert.equal(answer.ok, true, answer.message);
   assert.match(ask.mock.calls[0].arguments[3].prompt, /one of claude-code, kiro-cli\./);
@@ -162,7 +162,7 @@ test('a restriction discovered during a pick refuses that start without silently
     return { text: JSON.stringify({ harness: 'codex', size: 'strong', effort: 'high' }) };
   };
   rt.adapters.get('codex').tryModel = async () => {};
-  rt.adapters.models = { list: async () => ({ models: ['gpt-6-luna'] }), tries: { ask } };
+  rt.adapters.models = { last: () => ['gpt-6-luna'], list: async () => ({ models: ['gpt-6-luna'] }), tries: { ask } };
   const answer = await start({ task: 'Read', here: true });
   assert.equal(answer.ok, false);
   assert.match(answer.message, /Codex/);
@@ -173,7 +173,7 @@ test('a named blocked harness is refused before the picker can make a call', asy
   const { rt, start, sent } = await room(t);
   const ask = t.mock.fn(async () => ({ text: '' }));
   rt.adapters.get('codex').tryModel = async () => {};
-  rt.adapters.models = { list: async () => ({ models: ['gpt-6-luna'] }), tries: { ask } };
+  rt.adapters.models = { last: () => ['gpt-6-luna'], list: async () => ({ models: ['gpt-6-luna'] }), tries: { ask } };
   const answer = await start({ task: 'Read', here: true, harness: 'codex' });
   assert.equal(answer.ok, false);
   assert.equal(ask.mock.callCount(), 0);

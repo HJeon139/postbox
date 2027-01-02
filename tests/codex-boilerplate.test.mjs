@@ -45,7 +45,7 @@ function recordedServer(seen) {
 for (const [models, inherited] of [
   [undefined, null],
   [[], null],
-  [['gpt-example'], null],
+  [['gpt-9-astra'], null],
   [[], 'claude-sonnet-5-5'],
 ]) {
   test(`${inherited ?? 'GPT'} uses ${models?.length ? 'the reported Codex model' : `the Codex default with ${models ? 'an empty' : 'no'} catalog`}`, async () => {
@@ -57,6 +57,7 @@ for (const [models, inherited] of [
       adapters: new AdapterRegistry().register(adapter),
       config: { home: GPT_DIR },
     });
+    rt.adapters.models = /** @type {any} */ ({ last: () => models ?? [] });
     const draft = { handle: 'helper' };
     applyBoilerplate(
       draft,

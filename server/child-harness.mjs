@@ -4,6 +4,7 @@
 import { BACKEND_NAMES, codexDefault, MODEL_CHARS } from '../shared/agent-facts.mjs';
 import { usernsAdvice } from '../shared/host-userns.mjs';
 import { tierOf } from '../shared/model-setting.mjs';
+import { ownModel } from '../shared/model-tiers.mjs';
 
 /** The harnesses an agent may name for one. */
 export const HARNESSES = Object.freeze(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
@@ -15,7 +16,8 @@ export const HARNESSES = Object.freeze(['claude-code', 'codex', 'kiro-cli', 'ant
  * @param {string | null} [ran]  the model its parent’s turn reported running (se.lastModel), if any
  */
 export function runsOn(backend, parent, model, small = null, ran = null) {
-  if (model === 'small') return small ? { model: 'low', effort: 'low' } : { effort: 'low' };
+  // Its own by name: naming none would start it on the harness’s default tier, which may be its costliest.
+  if (model === 'small') return { model: small ? 'low' : ownModel(backend), effort: 'low' };
   const like = backend === parent.backend ? { model: sameRoute(parent, ran), effort: parent.effort, contextWindow: parent.contextWindow ?? null } : {};
   return model ? { ...like, model } : like;
 }

@@ -1,12 +1,11 @@
-// The model a new persona gets when it names none (server/personas.mjs): Postbox’s default while the backend
-// offers it, else what the backend’s harness listed (server/model-lists.mjs).
+// The model a new persona gets when it names none (server/personas.mjs): its backend’s default tier, whatever the
+// backend’s harness listed (server/model-lists.mjs).
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { CodexAdapter } from '../server/adapters/codex.mjs';
-import { DEFAULT_MODEL } from '../server/adapters/setup.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
@@ -20,16 +19,17 @@ function setup(claudeModels) {
   return new Runtime({ store: new Store(null), adapters, config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 } });
 }
 
-test('a Claude Code persona that names no model gets Postbox’s default before Claude Code has listed its models', () => {
-  assert.equal(setup(null).createPersona({ handle: 'alpha', backend: 'claude-code' }).model, DEFAULT_MODEL);
+test('a Claude Code persona that names no model gets the newest Opus before Claude Code has listed its models', () => {
+  assert.equal(setup(null).createPersona({ handle: 'alpha', backend: 'claude-code' }).model, 'opus');
 });
 
-test('a Claude Code persona that names no model gets the first model Claude Code lists, once its list has moved on from Postbox’s default', () => {
-  const rt = setup(['claude-opus-6', 'claude-sonnet-6']);
-  assert.equal(rt.createPersona({ handle: 'alpha', backend: 'claude-code' }).model, 'claude-opus-6');
+test('a Claude Code persona that names no model gets the newest Opus whatever Claude Code lists first', () => {
+  const rt = setup(['claude-sonnet-6', 'claude-opus-6']);
+  const { model, modelTier } = rt.createPersona({ handle: 'alpha', backend: 'claude-code' });
+  assert.deepEqual([model, modelTier], ['opus', { tier: 'high', filled: 'opus' }]);
 });
 
-test('a Codex persona that names no model still gets auto, Codex’s own default', () => {
+test('a Codex persona that names no model gets auto, Codex’s own default, until Codex has listed', () => {
   assert.equal(setup(null).createPersona({ handle: 'alpha', backend: 'codex' }).model, 'auto');
 });
 

@@ -215,7 +215,7 @@ function backendFields(st, paint, { idp, fixedBackend = false, personaId = null,
             { id: `${idp}-e-help` },
             // agy names the effort in most model ids, and refuses --effort for them (server/adapters/antigravity-cli.mjs).
             st.backend === 'antigravity-cli'
-              ? 'How much it thinks before it answers. A model whose name ends in -low, -medium or -high runs at that; this applies to one that doesn’t, such as gemini-3.8-flash, up to High.'
+              ? 'How much it thinks before it answers. A model whose name ends in -low, -medium or -high runs at that; this applies to a tier or any other model, up to High.'
               : 'How much it thinks before it answers. Higher is slower and costs more.',
           ),
         )
@@ -339,7 +339,7 @@ function newAgentChoices({ preset, bps, threadId }) {
     where: threadId ? 'join' : 'new',
     backend: defaultBackend(),
     // Postbox’s pick until the person types one, so it follows the models the harness lists (model-field.mjs).
-    model: modelDefault(defaultBackend(), client.config),
+    model: modelDefault(defaultBackend(), modelsFor(defaultBackend())),
     modelDefaulted: true,
     effort: pageConfig().defaultEffort ?? 'medium',
     contextWindow: null,

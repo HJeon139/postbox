@@ -1,6 +1,6 @@
 # Model tiers: an agent runs its harness’s newest model of a tier
 
-Part of [the architecture](../architecture.md). **Status: proposed, 2 January 2027** ([#2980](https://github.com/HJeon139/postbox/issues/2980)). Nothing here is built.
+Part of [the architecture](../architecture.md). **Status: approved, 2 January 2027** ([#2980](https://github.com/HJeon139/postbox/issues/2980)). Parts 1 to 3 of “Order of work” are built; the tools and the lint aren’t yet.
 
 **Why.** Postbox starts agents on a model ID written in its code and saves it as if the person had chosen it, so an agent stays on that version for good. The owner ruled on 17 December 2026 that no model ID is written into the code, and on 2 January 2027 asked that every harness be asked for its newest model by tier.
 
@@ -24,8 +24,8 @@ Family words are in the code; versions and full IDs aren’t. In a family, the n
 | Harness | Low | Medium | High | New agent | What the order rests on |
 |---|---|---|---|---|---|
 | Claude Code | `haiku` | `sonnet` | `opus` | High | The owner named the three. Postbox passes the short name, and Claude Code picks the version |
-| Codex | Luna | Sol, then Terra | Astra | High (owner to decide) | [Codex’s models page](https://learn.chatgpt.com/docs/models.md): Astra “for the hardest end-to-end work”, Sol “for everyday work”, Luna for high-volume tasks. Terra’s place is our judgment |
-| Antigravity | Helium, then Hydrogen | Neon | Carbon | Medium (owner to decide) | [Google’s model list](https://aistudio.google.com/docs/models) and [its post on Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/), below |
+| Codex | Luna | Sol, then Terra | Astra | High | [Codex’s models page](https://learn.chatgpt.com/docs/models.md): Astra “for the hardest end-to-end work”, Sol “for everyday work”, Luna for high-volume tasks. Terra’s place is our judgment |
+| Antigravity | Helium, then Hydrogen | Neon | Carbon | Medium | [Google’s model list](https://aistudio.google.com/docs/models) and [its post on Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/), below |
 | Kiro | Haiku | Sonnet | Opus | `auto` | Claude’s families, where Kiro lists them. `auto` is Kiro’s own default (`default_model`) |
 
 The order is the vendors’ own positioning. Postbox has measured nothing about how well these models work.
@@ -103,25 +103,25 @@ Measured here on 2 January 2027, three runs each: Claude Code answers in 0.13 s,
 
 ## Agents already saved
 
-**This rule waits for the owner’s answer.**
+**The owner approved this rule on 2 January 2027,** with the three IDs it names.
 
 **The log can’t say who chose a model.** A `persona` event holds the whole agent and no chooser, and a snapshot deletes the events before it. So the rule goes by value, and only for an agent or boilerplate with no `modelTier`. It moves to its harness’s default tier when its model is exactly one Postbox has filled in: `claude-opus-5-5` on Claude Code, `gemini-4-hydrogen-high` or `gemini-3.8-flash-high` on Antigravity. Every other one is saved as `named`, temporary agents included, since a parent may have named theirs.
 
 - **It runs once,** as the store loads, because each agent then has the field. Naming the same ID again pins it, through any number of restarts.
 - **Who it would surprise:**
   - Someone who chose one of those IDs on purpose, to stay on it. On Claude Code they move at the first process start after the upgrade, if their `opus` is newer. The Model field shows it.
-  - **Everyone it moves on Antigravity,** since the family changes: Hydrogen is a low-tier model, and medium is Neon, which not every plan has. The effort is taken from the old ID, so it stays high.
+  - **Everyone it moves on Antigravity,** since the family changes: Hydrogen is a low-tier model, and medium is Neon, which not every plan has. The effort is taken from the old ID, so it stays high. A boilerplate keeps it too.
 - **Who it misses:** an agent Postbox gave another ID, because its harness didn’t list the default. Nothing marks that, so it stays where it is.
 - **It also moves agents whose ID a setup file or script named,** if it’s one of these three. In one live room, a lead agent was given `claude-opus-5-5` by its setup file and a second by a script that copied the first, and both would move. The leads on Codex and Antigravity were given other IDs, so they stay until someone sets them to a tier. A study that must stay on `claude-opus-5-5` ([#2574](https://github.com/HJeon139/postbox/issues/2574)) has to name it in the new version, or finish first.
 - **An agent made in an older Postbox after a rollback** has no field, so the rule applies to it at the next upgrade.
-- Those three IDs are the only dated ones left in the code, and they decide only which old agents move. That’s an exception to the owner’s rule, so it needs their yes. The lint allows that one table by name.
+- Those three IDs are the only dated ones left in the code, and they decide only which old agents move. The owner allowed that exception to their rule. The lint will allow that one table (`server/saved-models.mjs`) by name.
 
 ## What the person sees
 
 Effort already uses the words low, medium and high, so a tier is shown by its family. `high` stays the value in files and the API.
 
-- **The Model field** takes a tier or any ID. Its suggestions start with the tiers: “Newest Opus”, with the version it means now from the last list. Claude Code’s three are always offered, with no version when the list doesn’t give one: with `ANTHROPIC_DEFAULT_OPUS_MODEL` set, 2.1.339 leaves the `opus` row out.
-- **The agent’s row** says “Newest Opus (5.6) · medium effort”, and a screen reader hears the same words. The version is the one that last answered.
+- **The Model field** takes a tier or any ID, and the line under it says what the tier means now: “Newest Opus is Opus 5.6 here now.” Its suggestions start with the tiers: “Newest Opus”, with the version it means now from the last list. Claude Code’s three are always offered, with no version when the list doesn’t give one: with `ANTHROPIC_DEFAULT_OPUS_MODEL` set, 2.1.339 leaves the `opus` row out.
+- **The agent’s row** says “Newest Opus (5.6) · medium effort”, and a screen reader hears the same words. The version is the one that last answered. One of another family, which the tier fell back to, is there by its own name: “Newest Opus (Sonnet 5.6)”.
 - **Nothing replaces a tier by itself.** Today the field swaps in the model that last answered, or the list’s default, when it doesn’t find the value in the list (`pickModel`, `selectBackend`). A tier always counts as found. “Try it” tries the model the tier means now.
 - **“Not the model you set”** compares the model that answered with the one Postbox asked for when that process started, which the session keeps. So a tier that moved raises nothing.
 

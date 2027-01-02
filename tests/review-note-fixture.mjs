@@ -26,6 +26,7 @@ export function room({ store = new Store(null), alone = false, backend = 'kiro-c
   const adapters = new AdapterRegistry().register(adapter);
   const asks = [];
   adapters.models = {
+    last: () => [],
     list: async () => ({ models: [backend === 'antigravity-cli' ? 'gemini-4-hydrogen-low' : 'claude-haiku-4-5'] }),
     tries: {
       async ask(backend, host, model, request) {

@@ -10,9 +10,8 @@ import { AGY_CAPABILITIES } from '../../server/adapters/agy-capabilities.mjs';
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
 import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
 import { KIRO_CAPABILITIES } from '../../server/adapters/kiro-cli-remote.mjs';
-import { DEFAULT_EFFORT, DEFAULT_MODEL } from '../../server/adapters/setup.mjs';
+import { DEFAULT_EFFORT } from '../../server/adapters/setup.mjs';
 import { allowAlways } from '../../server/permission-cards.mjs';
-import { AGY_DEFAULT_MODEL } from '../../shared/agent-facts.mjs';
 import { childSession, sessionOf, setup, start, turnsOf, until } from './child-room.mjs';
 
 // As Postbox starts: none has listed its models yet, but Codex, which always offers auto (codex.mjs).
@@ -22,8 +21,8 @@ const REAL = {
   'kiro-cli': KIRO_CAPABILITIES,
   'antigravity-cli': AGY_CAPABILITIES,
 };
-/** The model each starts with then, which its CLI takes. */
-const DEFAULTS = { 'claude-code': DEFAULT_MODEL, codex: 'auto', 'kiro-cli': 'auto', 'antigravity-cli': AGY_DEFAULT_MODEL };
+/** The model each starts with then, before any has listed; agy is given none, and picks its own. */
+const DEFAULTS = { 'claude-code': 'opus', codex: 'auto', 'kiro-cli': 'auto', 'antigravity-cli': '' };
 /** A room whose agents run on `own`, with every harness here. @param {string} own */
 const roomOn = (own) => setup({ harnesses: { [own]: /** @type {any} */ (REAL)[own], ...REAL } });
 

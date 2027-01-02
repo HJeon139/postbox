@@ -442,11 +442,11 @@ test('Stop expires an open permission card and answers no', async () => {
   assert.equal(store.items(t.id).find((i) => i.kind === 'permission').status, 'expired');
 });
 
-test('personas keep a permission mode and a model; real backends default to Claude Opus 5.5', () => {
+test('personas keep a permission mode and a model; Claude Code defaults to the newest Opus', () => {
   const { rt } = setup();
   rt.adapters.register({ name: 'claude-code', deliver: async () => {} });
   const p = rt.createPersona({ handle: 'coder', backend: 'claude-code' });
-  assert.equal(p.model, 'claude-opus-5-5');
+  assert.equal(p.model, 'opus');
   assert.equal(p.permissionMode, 'auto', 'auto mode is the default');
   assert.equal(rt.updatePersona(p.id, { permissionMode: 'bypass' }).permissionMode, 'bypass');
   assert.equal(rt.updatePersona(p.id, { permissionMode: 'acceptEdits' }).permissionMode, 'auto', 'a retired mode is Auto');
@@ -599,7 +599,7 @@ test('moving a persona from the mock to a real backend gives it the default mode
   assert.equal(store.state.personas[a.id].model, 'mock');
   const p = rt.updatePersona(a.id, { backend: 'claude-code' });
   assert.equal(p.backend, 'claude-code');
-  assert.equal(p.model, 'claude-opus-5-5');
+  assert.equal(p.model, 'opus');
   rt.sendMessage(t.id, { text: 'hi' });
   await settle(rt);
   assert.equal(calls.length, 1, 'the existing conversation now runs on Claude Code');

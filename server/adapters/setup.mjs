@@ -9,6 +9,7 @@ import { REFUSE_OTHER_SESSIONS } from '../../shared/claude-inbound.mjs';
 import { LEAN, setupChoice, WITHOUT_CLAUDE_AI } from '../../shared/claude-setup.mjs';
 import { asksForWrites } from '../../shared/hook-modes.mjs';
 import { memoryFolderName } from '../../shared/memory-folders.mjs';
+import { ownModel } from '../../shared/model-tiers.mjs';
 import { POSTBOX_SERVER, POSTBOX_TIMEOUT_MS } from '../../shared/postbox-server.mjs';
 import { isPublishingTool, PUBLISHING_TOOLS } from '../../shared/publishing-tools.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
@@ -36,9 +37,8 @@ export const ISOLATED_SOURCES = ['project', 'local'];
  */
 export const SETTINGS_OVERLAY = { outputStyle: 'default', ...REFUSE_OTHER_SESSIONS };
 
-/** The model a real backend uses when a persona doesn’t name one (or names the mock). */
-export const DEFAULT_MODEL = 'claude-opus-5-5';
-export const modelOf = (persona) => (persona?.model && persona.model !== 'mock' ? String(persona.model) : DEFAULT_MODEL);
+/** The model a real backend uses: the persona’s, else its harness’s own when it names none (or names the mock). */
+export const modelOf = (persona) => (persona?.model && persona.model !== 'mock' ? String(persona.model) : ownModel(persona?.backend));
 /**
  * A persona’s model that leaves the choice to its harness: Kiro’s own name for its router (`kiro-cli chat
  * --list-models` lists it), and for Codex no model at all, so Codex’s configuration decides. Codex offers it beside

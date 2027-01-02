@@ -3,7 +3,9 @@
 // so this is plain data and text, with no DOM. A session runs with its persona’s model and effort from its next turn,
 // as the server does (server/runtime.mjs, personaFor; server/adapters/setup.mjs, modelOf and effortOf).
 import { formatContextWindow } from './codex-context.mjs';
-import { settingOf, tierOf } from './model-setting.mjs';
+import { versionOf } from './model-family.mjs';
+import { isTier, settingOf, tierOf } from './model-setting.mjs';
+import { familyIn, newAgentModel, ownModel, tierName } from './model-tiers.mjs';
 import { olderThan } from './versions.mjs';
 
 export const BACKEND_NAMES = {
@@ -24,18 +26,6 @@ export const BACKENDS = [
   ['codex', 'Codex', 'Runs the Codex app-server with your local Codex sign-in and configuration.'],
   ['mock', 'Mock agent', 'Scripted replies for trying Postbox out.'],
 ];
-/**
- * The model an Antigravity CLI persona runs when it names none, and when the CLI didn’t report its list (#143). With a
- * list, a new agent starts on one the list holds (modelDefault), so this only decides before agy has listed any.
- */
-export const AGY_DEFAULT_MODEL = 'gemini-4-hydrogen-high';
-/**
- * Earlier values of AGY_DEFAULT_MODEL, which agy has since stopped listing (#1977). An agent still on one didn’t choose
- * it: Postbox filled it in. So when agy’s list no longer holds it, its turn runs today’s default (agyModel), where it
- * failed before its first step with “invalid model selection”.
- */
-export const AGY_RETIRED_DEFAULTS = Object.freeze(['gemini-3.8-flash-high']);
-export const GEMINI_MODEL = AGY_DEFAULT_MODEL;
 export const EFFORT_NAMES = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 export const PERMISSIONS = [
   ['auto', 'Auto', 'A safety check approves routine actions; it asks you only when it can’t decide.'],
@@ -112,9 +102,9 @@ export const MODEL_CHARS = 100;
  */
 export const codexDefault = (backend, id) => backend === 'codex' && (!id || id === 'auto' || String(id).startsWith('claude-'));
 
-/** A model’s name for a backend: Codex’s default reads as that, not as `auto` or a Claude model it doesn’t run. */
+/** A model’s name for a backend: Codex’s default reads as that, not as `auto` or a Claude model it doesn’t run, and no model as the harness’s. */
 export function modelName(backend, id) {
-  return codexDefault(backend, id) ? 'Codex’s default' : shortModel(id);
+  return !id || codexDefault(backend, id) ? `${BACKEND_NAMES[backend] ?? backend}’s default` : shortModel(id);
 }
 
 /**
@@ -132,8 +122,9 @@ export function sameModel(answered, set) {
 
 /**
  * @typedef {{ backend: string, mock: true } | { backend: string, mock: false, model: string, setModel: string, answered: boolean,
- *   modelDiffers: boolean, effort: string, setEffort: string, effortDiffers: boolean, contextWindow: number | null,
+ *   modelDiffers: boolean, tier?: import('./model-setting.mjs').Tier, tierName?: string, effort: string, setEffort: string, effortDiffers: boolean, contextWindow: number | null,
  *   nextModel: boolean, nextEffort: boolean }} Facts
+ *   tier, tierName: for an agent set to one, and how it reads, “Newest Opus” (model-tiers.mjs)
  *   nextModel, nextEffort: a changed model or effort waits for the process still running its work to exit (#1975, 2b;
  *   #2119), and the one that answered is the one that process started with
  */
@@ -144,14 +135,14 @@ export function sameModel(answered, set) {
  * turn started with (se.lastEffort), else the one it’s set to. Each says when it differs from the setting.
  * @param {any} se a session
  * @param {any} persona its persona, if it still exists
- * @param {{ defaultModel?: string, defaultEffort?: string }} config
+ * @param {{ defaultEffort?: string }} config
  * @returns {Facts}
  */
 export function runsWith(se, persona, config) {
   const backend = String(persona?.backend ?? se?.backend ?? 'mock');
   if (backend === 'mock') return { backend, mock: true };
   const named = persona?.model;
-  const setNow = String(named && named !== 'mock' ? named : (config.defaultModel ?? ''));
+  const setNow = String(named && named !== 'mock' ? named : ownModel(backend));
   const setEffort = String(persona?.effort ?? config.defaultEffort ?? '');
   const last = typeof se?.lastModel === 'string' && se.lastModel ? se.lastModel : null;
   const lastEffort = typeof se?.lastEffort === 'string' && se.lastEffort ? se.lastEffort : null;
@@ -175,6 +166,7 @@ export function runsWith(se, persona, config) {
     mock: false,
     model: last ?? setModel,
     setModel,
+    ...(tier ? { tier, tierName: tierName(backend, tier, modelChanged ? setNow : (last ?? setNow)) } : {}),
     answered: !!last,
     // Codex’s default is whichever model Codex picks, so the one that answered never differs from it.
     modelDiffers: modelChanged && !nextModel,
@@ -187,11 +179,29 @@ export function runsWith(se, persona, config) {
   };
 }
 
-/** For an agent’s row in the sidebar, where room is short: “Opus 5.5”, or “Sonnet 5.5, not Opus 5.5” when it differs. */
+/** What the agent is set to, short: “Opus 5.5”, or its tier, “Newest Opus”. @param {any} f */
+const chipSet = (f) => f.tierName ?? modelName(f.backend, f.setModel);
+/** The same with the full id, for the menus. @param {any} f */
+const setText = (f) => f.tierName ?? f.setModel;
+
+/** A tier and the version that answered last, “Newest Opus (5.6)”; one of another family by its name. @param {any} f */
+function chipTier(f) {
+  if (!f.answered) return f.tierName;
+  const version = familyIn(f.backend, f.tier, f.model) ? versionOf(bareModel(f.model)) : modelName(f.backend, f.model);
+  return version ? `${f.tierName} (${version})` : f.tierName;
+}
+
+/** For an agent’s row in the sidebar, where room is short: “Opus 5.5”, “Newest Opus (5.6)”, or “Sonnet 5.5, not Opus 5.5” when it differs. */
 export function chipModel(f) {
   if (f.mock) return '';
-  if (f.nextModel) return `${modelName(f.backend, f.model)}, ${modelName(f.backend, f.setModel)} next`;
-  return f.modelDiffers ? `${modelName(f.backend, f.model)}, not ${modelName(f.backend, f.setModel)}` : modelName(f.backend, f.model);
+  if (f.nextModel) return `${modelName(f.backend, f.model)}, ${chipSet(f)} next`;
+  if (f.modelDiffers) return `${modelName(f.backend, f.model)}, not ${chipSet(f)}`;
+  return f.tier ? chipTier(f) : modelName(f.backend, f.model);
+}
+/** Beside an agent’s name in its row: what it’s set to, and for a tier the version that answered; or “mock”. @param {any} f */
+export function chipBeside(f) {
+  if (f.mock) return 'mock';
+  return f.modelDiffers || f.nextModel ? chipSet(f) : chipModel(f);
 }
 /** For the row: “medium effort”, or “high effort, set to medium” when the setting changed since. */
 export function chipEffort(f) {
@@ -214,10 +224,16 @@ export function reportedStale(was, next) {
 /** What waits for the running process to exit, worded by what changed: the model, the effort, or both. @param {any} f */
 function nextClause(f) {
   if (f.nextModel && f.nextEffort)
-    return ` · new model and effort from the next process, after its running work: ${f.setModel}, ${effortWord(f.setEffort)} effort`;
-  if (f.nextModel) return ` · new model from the next process, after its running work: ${f.setModel}`;
+    return ` · new model and effort from the next process, after its running work: ${setText(f)}, ${effortWord(f.setEffort)} effort`;
+  if (f.nextModel) return ` · new model from the next process, after its running work: ${setText(f)}`;
   if (f.nextEffort) return ` · ${effortWord(f.setEffort)} effort from the next process, after its running work`;
   return '';
+}
+
+/** The model as set, with what answered last. @param {any} f */
+function ranText(f) {
+  if (f.tier && !f.nextModel) return f.answered ? `${f.tierName} (${f.model})` : f.tierName;
+  return !f.model || codexDefault(f.backend, f.model) ? modelName(f.backend, f.model) : f.model;
 }
 
 /**
@@ -227,7 +243,7 @@ function nextClause(f) {
 export function factsText(f) {
   const backend = Object.hasOwn(BACKEND_NAMES, f.backend) ? BACKEND_NAMES[f.backend] : f.backend;
   if (f.mock) return `${backend} · scripted replies, not a model`;
-  const model = f.modelDiffers ? `${f.model} · not the model you set: ${f.setModel}` : codexDefault(f.backend, f.model) ? 'Codex’s default' : f.model;
+  const model = f.modelDiffers ? `${f.model} · not the model you set: ${setText(f)}` : ranText(f);
   const effort = f.effortDiffers ? `${effortWord(f.effort)} effort on the last turn, set to ${effortWord(f.setEffort)}` : `${effortWord(f.effort)} effort`;
   const ctx = formatContextWindow(f.contextWindow);
   const next = nextClause(f);
@@ -259,12 +275,9 @@ export function boilerplateUnavailable(b, config = {}) {
   return `${BACKEND_NAMES[b.backend] ?? b.backend} not on this computer`;
 }
 
-/** The model id that leaves the choice to the harness: Codex’s configuration, Kiro’s router (server/adapters/setup.mjs). */
-const HARNESS_CHOOSES = 'auto';
-
 /**
  * The models a backend offers: the last its harness listed (server/model-lists.mjs), or null before it has listed any.
- * Its preferred model (capabilities.preferModel, Antigravity’s Gemini default) stands in for its list until then.
+ * Its preferred model (capabilities.preferModel, Kiro’s `auto`) stands in for its list until then.
  */
 const offeredBy = (id, config) => {
   const caps = config?.backends?.[id];
@@ -272,23 +285,15 @@ const offeredBy = (id, config) => {
 };
 
 /**
- * The model a backend starts with, decided here for the New agent sheet, the server’s persona with no model
- * (server/personas.mjs) and an Antigravity turn (agyModel), so they agree (#390). The backend’s preferred model, or
- * the first of its family, comes before the first it lists, so a Claude model agy lists first isn’t Antigravity’s pick.
- * @param {string} id @param {any} [config]  the page’s config, or the server’s with the backend’s capabilities
- * @param {string[] | null} [offered]  the list to pick from, when it isn’t this computer’s, such as a host’s (#1304)
+ * The model a new agent of a backend starts on, for the New agent sheet and the server’s persona with no model
+ * (server/personas.mjs), so they agree (#390): a tier, or Kiro’s `auto` (model-tiers.mjs, newAgentModel).
+ * @param {string} id @param {string[] | null} [listed]  what its harness lists where the agent runs (#1304)
  */
-export const modelDefault = (id, config, offered = config?.backends?.[id]?.models ?? null) => {
-  const prefer = config?.backends?.[id]?.preferModel;
-  if (!Array.isArray(offered) || !offered.length) return prefer?.id ?? config?.defaultModel;
-  if (offered.includes(config?.defaultModel)) return config.defaultModel;
-  if (offered.includes(HARNESS_CHOOSES)) return HARNESS_CHOOSES;
-  if (prefer && offered.includes(prefer.id)) return prefer.id;
-  return offered.find((m) => prefer && m.startsWith(prefer.prefix)) ?? offered[0];
-};
+export const modelDefault = (id, listed = null) => newAgentModel(id, listed);
 
 /**
- * Switches a sheet’s backend, resetting st.model and st.effort when the new backend doesn’t offer the current model.
+ * Switches a sheet’s backend. A model Postbox picked becomes the new backend’s own; one the person chose is kept unless
+ * the new backend doesn’t offer it, and a tier always is, since every backend has one.
  * @param {any} st @param {string} id @param {any} [config]
  */
 export function selectBackend(st, id, config = {}) {
@@ -299,9 +304,10 @@ export function selectBackend(st, id, config = {}) {
   const offered = offeredBy(id, config);
   // A backend that hasn’t listed its models yet keeps the model, unless it came from the previous backend’s list.
   const prevOffered = prev && prev !== id ? offeredBy(prev, config) : null;
-  const incompatible = Array.isArray(offered) ? !offered.includes(st.model) : Boolean(Array.isArray(prevOffered) && prevOffered.includes(st.model));
-  if (id !== 'mock' && (!st.model || st.model === 'mock' || incompatible)) {
-    st.model = modelDefault(id, config);
+  const unlisted = Array.isArray(offered) ? !offered.includes(st.model) : Boolean(Array.isArray(prevOffered) && prevOffered.includes(st.model));
+  const replaced = st.modelDefaulted || !st.model || st.model === 'mock' || (unlisted && !isTier(st.model));
+  if (id !== 'mock' && replaced) {
+    st.model = modelDefault(id, config?.backends?.[id]?.models);
     st.modelDefaulted = true;
     st.effort = effortNamedBy(id, st.model) ?? config?.defaultEffort ?? 'medium';
   } else {
@@ -311,10 +317,9 @@ export function selectBackend(st, id, config = {}) {
 
 /**
  * Applies a boilerplate to the new-agent sheet’s state. A boilerplate that names a backend (such as Gemini on
- * the Antigravity CLI) selects that backend when it’s available on this computer. One the person saved starts on its
- * own model, listed or not (#1305). Postbox’s own (builtIn) start on theirs when the backend offers it, else on the
- * model a new agent of that backend starts on, else on the boilerplate’s model. Picking a generic boilerplate after a
- * backend-bound one restores the default backend, model and effort.
+ * the Antigravity CLI) selects that backend when it’s available on this computer, and starts on its own tier or model,
+ * listed or not (#1305), or with none, as Postbox’s own have, on what a new agent of that backend does. Picking a
+ * generic boilerplate after a backend-bound one restores the default backend, model and effort.
  * @param {any} st @param {any} b @param {any} [config]
  */
 export function applyBoilerplate(st, b, config = {}) {
@@ -328,18 +333,13 @@ export function applyBoilerplate(st, b, config = {}) {
   if (b.backend && adapters.includes(b.backend)) {
     st.bpFromBackend = true;
     st.backend = b.backend;
-    const offered = config?.backends?.[b.backend]?.models;
-    const list = Array.isArray(offered) ? offered : [];
-    // The model a new agent of this backend starts on, once it has listed any (modelDefault, #390).
-    const preferred = list.length ? modelDefault(b.backend, config) : undefined;
-    // A boilerplate the person saved keeps its model, listed or not, as a typed one does (#1305). Postbox’s own
-    // (builtIn) name a model Postbox picked, so they fall back to one the backend lists.
-    const keep = Boolean(b.model) && (!b.builtIn || list.includes(b.model));
-    st.model = tierOf(b) ?? (keep ? b.model : preferred) ?? b.model ?? config?.defaultModel;
-    st.modelDefaulted = false;
-    st.effort = effortNamedBy(st.backend, st.model) ?? config?.defaultEffort ?? 'medium';
+    const own = settingOf(b);
+    st.model = own || modelDefault(b.backend, config?.backends?.[b.backend]?.models);
+    st.modelDefaulted = !own;
+    st.effort = effortNamedBy(st.backend, st.model) ?? b.effort ?? config?.defaultEffort ?? 'medium';
   } else if (prevFromBp) {
     const def = BACKENDS.map(([id]) => id).find((id) => adapters.includes(id)) ?? 'mock';
+    st.modelDefaulted = true;
     selectBackend(st, def, config);
   }
   return true;

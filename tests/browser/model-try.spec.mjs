@@ -38,8 +38,11 @@ async function openAgent(page, { model = 'claude-opus-5-5', models = ['claude-op
   const tryIt = sheet.getByRole('button', { name: 'Try it', exact: true });
   return { sheet, tries, tryIt, field: sheet.getByLabel('Model', { exact: true }), line: sheet.locator('[data-model-ran]') };
 }
+/** The models suggested, after the tiers (model-field.spec.mjs), and what each says beside its name. */
 const marks = (sheet) =>
-  sheet.locator('#pe-models option').evaluateAll((all) => all.map((o) => [/** @type {HTMLOptionElement} */ (o).value, o.getAttribute('label')]));
+  sheet
+    .locator('#pe-models option')
+    .evaluateAll((all) => all.map((o) => [/** @type {HTMLOptionElement} */ (o).value, o.getAttribute('label')]).filter(([id]) => !id?.startsWith('Newest')));
 
 test('a press tries the model in the field once, says how it ended, and orders the suggestions by it', async ({ page }) => {
   const { sheet, tries, tryIt, field, line } = await openAgent(page);
@@ -119,6 +122,17 @@ test('what they type while a try runs stays, caret and all, and the line is abou
   await expect(field).toHaveValue('claude-soXn');
   await field.fill('claude-haiku-5-5');
   await expect(line).toHaveText('This model’s last turn here answered, just now.');
+});
+
+test('#2980 Try it on a tier tries the model it means now, by the name its harness takes, and the line names the tier', async ({ page }) => {
+  const { tries, tryIt, field, line } = await openAgent(page, { model: 'high', models: ['claude-opus-8-1', 'claude-sonnet-8-2'] });
+  await expect(field).toHaveValue('Newest Opus');
+  await tryIt.click();
+  await expect(line).toHaveText('Newest Opus is Opus 8.1 here now. Trying Newest Opus here…');
+  await expect.poll(() => tries.map((t) => t.model)).toEqual(['opus']);
+  tries[0].answer();
+  await expect(line).toHaveText('Newest Opus is Opus 8.1 here now. This model’s last turn here answered, just now.');
+  await expect(field).toHaveValue('Newest Opus');
 });
 
 test('the field and its button fit a phone, and axe finds nothing', async ({ page }) => {

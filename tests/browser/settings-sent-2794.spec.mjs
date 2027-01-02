@@ -4,7 +4,7 @@
 // was on its way.
 
 import { expect, test } from '@playwright/test';
-import { AGY_CAPABILITIES, AGY_DEFAULT_MODEL } from '../../server/adapters/antigravity-cli.mjs';
+import { AGY_CAPABILITIES } from '../../server/adapters/antigravity-cli.mjs';
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code.mjs';
 import * as arrange from '../arrange.mjs';
 import { startHosts } from './hosts.mjs';
@@ -115,7 +115,7 @@ test('#2794 persona: moving it to another host doesn’t send the folder it open
 /** A persona on a host, with real backends that run here too, its form open, and another page’s move of it to the mock. @param {import('@playwright/test').Page} page */
 async function movedToMock(page) {
   arrange.withAdapter(app.rt, { name: 'claude-code', capabilities: CLAUDE_CODE_CAPABILITIES, deliver: async () => {} });
-  arrange.withAdapter(app.rt, { name: 'antigravity-cli', capabilities: { ...AGY_CAPABILITIES, models: [AGY_DEFAULT_MODEL] }, deliver: async () => {} });
+  arrange.withAdapter(app.rt, { name: 'antigravity-cli', capabilities: { ...AGY_CAPABILITIES, models: ['gemini-9-neon-medium'] }, deliver: async () => {} });
   const [one, two] = ['kept', 'next'].map((name) => {
     const { id } = app.rt.addHost({ name: `${name}-${Date.now()}.example.com` });
     fake.set(id, { state: 'connected', backends: ['claude-code', 'antigravity-cli'] });

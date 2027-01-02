@@ -57,7 +57,7 @@ async function claudeTurn(picks) {
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0, build: { version: VERSION } },
     hosts: fakeHosts(createFakeDaemon({ autoEnd: false })),
   });
-  if (picks) rt.adapters.models = /** @type {any} */ ({ tries: {} });
+  if (picks) rt.adapters.models = /** @type {any} */ ({ last: () => [], tries: {} });
   store.emit('project', { id: 'p1', name: 'P', folder: work });
   const windows = [{ name: '5 h', used: 0.4, resetsAt: Date.now() + 3 * H }];
   store.emit('quota', { id: 'claude-code', backend: 'claude-code', host: null, status: 'ok', seenAt: Date.now(), windows });

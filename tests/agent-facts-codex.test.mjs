@@ -2,24 +2,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { turnFacts } from '../server/adapters/guide.mjs';
-import { DEFAULT_MODEL } from '../server/adapters/setup.mjs';
 import { chipModel, factsText, modelName, runsWith } from '../shared/agent-facts.mjs';
 
-const config = { defaultModel: DEFAULT_MODEL };
+const config = {};
+/** What Postbox filled in for an agent on any backend, before Codex offered `auto`. */
+const CLAUDE = 'claude-opus-5-5';
 
 test('Codex’s unoffered runtime fallback is labeled as its default before the first answer', () => {
-  const persona = { backend: 'codex', model: DEFAULT_MODEL };
+  const persona = { backend: 'codex', model: CLAUDE };
   const facts = runsWith({}, persona, config);
   assert.equal(modelName(facts.backend, facts.setModel), 'Codex’s default');
   assert.equal(chipModel(facts), 'Codex’s default');
-  assert.ok(!factsText(facts).includes(DEFAULT_MODEL));
+  assert.ok(!factsText(facts).includes(CLAUDE));
   const guide = turnFacts({ persona, handles: [] });
   assert.match(guide, /Postbox has you set to Codex · Codex’s default/);
-  assert.ok(!guide.includes(DEFAULT_MODEL));
+  assert.ok(!guide.includes(CLAUDE));
 });
 
 test('an actual Codex model is not a mismatch with its backend default', () => {
-  for (const model of [DEFAULT_MODEL, '']) {
+  for (const model of [CLAUDE, '']) {
     const facts = runsWith({ lastModel: 'gpt-example' }, { backend: 'codex', model }, config);
     assert.equal(facts.modelDiffers, false);
     assert.equal(chipModel(facts), 'gpt-example');

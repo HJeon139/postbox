@@ -1,28 +1,32 @@
 // Model and context-window fields for agent and persona sheets (#1304, #1977; designs/backends.md, “Run real agents”).
 // This module fetches model suggestions from the backend’s harness (local or remote, server/model-lists.mjs), orders
-// them by last-turn outcome (shared/model-ran.mjs), and pairs with Try it (model-try.mjs). What the person types,
-// trimmed, is the model the harness is asked to run, in the adapter’s spelling (Kiro’s adapter writes claude-opus-5-5
+// them by last-turn outcome (shared/model-ran.mjs), and pairs with Try it (model-try.mjs). A tier is st.model’s “high”,
+// shown as “Newest Opus” (shared/tier-words.mjs). Anything else the person types, trimmed, is the model the harness is asked to run, in the adapter’s spelling (Kiro’s adapter writes claude-opus-5-5
 // as claude-opus-5.5, shared/model-ids.mjs).
 
 import { BACKENDS, codexDefault, effortNamedBy, modelDefault, modelName } from '/shared/agent-facts.mjs';
 import { CODEX_CONTEXT_OPTIONS } from '/shared/codex-context.mjs';
 import { byRan, ranDefault, ranWords } from '/shared/model-ran.mjs';
-import { client, pageConfig, S } from './client.mjs';
+import { isTier } from '/shared/model-setting.mjs';
+import { meantNow, readModel, shownModel, tierLine, tiersOffered } from '/shared/tier-words.mjs';
+import { pageConfig, S } from './client.mjs';
 import { ago, h, icon } from './dom.mjs';
 import { triedHere, tryButton, tryHelpLine, tryWords } from './model-try.mjs';
 import { ask } from './requests.mjs';
 
 /** What a backend can do (server/adapters/adapter.mjs, capabilities), as /api/state serves it (#117). */
 export const capsOf = (backend) => pageConfig().backends?.[backend] ?? {};
-/** The models to suggest for a backend: the last its harness listed, else its preferred model (Antigravity’s Gemini), else none. */
+/** The models to suggest for a backend: the last its harness listed, else its preferred model (Kiro’s `auto`), else none. */
 export const modelsFor = (backend) => capsOf(backend).models ?? (capsOf(backend).preferModel ? [capsOf(backend).preferModel.id] : []);
 
 /** Where the suggestions come from: the backend here, or on the host the agent runs on (st.remote). */
 const sourceOf = (st) => (st.remote ? `${st.backend}@${st.remote}` : st.backend);
 /** Where a model would run, as the field’s words say it. */
 const whereOf = (st) => (st.remote ? `on ${S().hosts?.[st.remote]?.name ?? 'the host'}` : 'here');
-/** The models to suggest: the host’s for an agent that runs on one, else this computer’s. */
-const suggested = (st) => byRan(st.remote ? (st.modelLists?.[sourceOf(st)]?.models ?? []) : modelsFor(st.backend), ranOf(st));
+/** The models its harness last listed: the host’s for an agent that runs on one, else this computer’s. @param {any} st @returns {string[]} */
+const listedFor = (st) => (st.remote ? (st.modelLists?.[sourceOf(st)]?.models ?? []) : modelsFor(st.backend));
+/** The model in the field as its harness is asked for it: what a tier means now, or the one named. @param {any} st @returns {string} */
+const meant = (st) => meantNow(st.backend, st.model, listedFor(st), st.effort);
 /** How each model’s last turn ended there, as the last answer about it gave it: the list’s, or a try’s. */
 const ranOf = (st) => st.ran?.[sourceOf(st)] ?? null;
 
@@ -58,19 +62,20 @@ function askModels(st, paint) {
 }
 
 /**
- * The model Postbox picks while the person hasn’t (st.modelDefaulted): one that answered there last, since the
- * harness’s first may be one this sign-in can’t run (#1977); else its default among the list. Run on each paint, so
+ * The model Postbox picks while the person hasn’t (st.modelDefaulted). A tier stays, since its model is worked out as each
+ * turn starts. Where a new agent’s default isn’t one (Kiro): the model that answered there last, since the harness’s
+ * first may be one this sign-in can’t run (#1977); else its default among the list. Run on each paint, so
  * moving the agent to another host or backend and back picks for where it is now. Effort follows a model that changed.
  * @param {any} st
  */
 function pickModel(st) {
   const list = st.modelLists?.[sourceOf(st)];
-  if (!st.modelDefaulted || !list) return;
+  if (!st.modelDefaulted || !list || isTier(st.model)) return;
   const was = st.model;
   const ran = ranOf(st);
   const ranHere = ranDefault(ran);
   if (ranHere && ran[st.model]?.ended !== 'answered') st.model = ranHere;
-  else if (!ranHere && list.models.length && !list.models.includes(st.model)) st.model = modelDefault(st.backend, client.config, list.models);
+  else if (!ranHere && list.models.length && !list.models.includes(st.model)) st.model = modelDefault(st.backend, list.models);
   if (st.model !== was) st.effort = effortNamedBy(st.backend, st.model) ?? st.effort;
 }
 
@@ -156,12 +161,31 @@ function markOf(st, m, ran) {
  */
 function modelLine(st) {
   const where = whereOf(st);
-  const run = ranOf(st)?.[st.model];
-  return tryWords(st, { source: sourceOf(st), where }) ?? ranWords(run, { where, when: run ? ago(run.at) : '', tried: triedHere(st, sourceOf(st)) }) ?? '';
+  const model = meant(st);
+  const run = ranOf(st)?.[model];
+  const tried = tryWords(st, { source: sourceOf(st), where, model, name: shownFor(st) });
+  const ran = tried ?? ranWords(run, { where, when: run ? ago(run.at) : '', tried: triedHere(st, sourceOf(st), model) });
+  return [tierLine(st.backend, st.model, listedFor(st), { effort: st.effort, where }), ran].filter(Boolean).join(' ');
 }
+/** The model in the field as it reads there. @param {any} st @returns {string} */
+const shownFor = (st) => shownModel(st.backend, st.model, listedFor(st));
 
-/** Each suggestion a turn has tried says so beside its name, so the groups are told apart by more than their place. @param {any} st */
-const options = (st) => suggested(st).map((m) => h('option', { value: m, label: markOf(st, m, ranOf(st)) }));
+/**
+ * The suggestions: the tiers, each with the model it means now, then the models. One a turn has tried says so beside its
+ * name, so the groups are told apart by more than their place. What a tier is asked for by isn’t a second suggestion.
+ * @param {any} st
+ */
+function options(st) {
+  const listed = listedFor(st);
+  const tiers = tiersOffered(st.backend, listed, st.effort);
+  const asked = tiers.map(({ tier }) => meantNow(st.backend, tier, listed, st.effort));
+  return [
+    ...tiers.map(({ name, model }) => h('option', { value: name, label: model ? `${modelName(st.backend, model)} now` : null })),
+    ...byRan(listed, ranOf(st))
+      .filter((m) => listed.includes(m) || !asked.includes(m))
+      .map((m) => h('option', { value: m, label: markOf(st, m, ranOf(st)) })),
+  ];
+}
 
 /** The sheet’s state each field was last drawn from, by its ids’ prefix. @type {Map<string, any>} */
 const shown = new Map();
@@ -201,14 +225,14 @@ export function modelField(st, paint, { idp }) {
       'div.input-action',
       h('input.input.mono', {
         id: `${idp}-m`,
-        value: st.model,
+        value: shownFor(st),
         list: `${idp}-models`,
         // How many lists this sheet has asked for and not yet heard: 0 once every answer is in, whatever it held.
         'data-models-asking': Object.values(st.modelLists ?? {}).filter((l) => l === null).length,
         spellcheck: 'false',
         'aria-describedby': [help.shown ? `${idp}-m-help` : null, real ? `${idp}-m-ran` : null].filter(Boolean).join(' ') || null,
         oninput: (e) => {
-          st.model = e.target.value.trim();
+          st.model = readModel(st.backend, e.target.value);
           st.modelDefaulted = false;
           // Written in place: a repaint would take the caret from the field they are typing in.
           const line = document.getElementById(`${idp}-m-ran`);
@@ -224,7 +248,14 @@ export function modelField(st, paint, { idp }) {
           }
         },
       }),
-      real ? tryButton(st, { idp }, { source: sourceOf(st), where }, () => showTry(st, idp)) : null,
+      real
+        ? tryButton(
+            st,
+            { idp },
+            () => ({ source: sourceOf(st), where, model: meant(st), name: shownFor(st) }),
+            () => showTry(st, idp),
+          )
+        : null,
     ),
     h('datalist', { id: `${idp}-models` }, options(st)),
     real ? tryHelpLine(st, { idp }, where) : null,

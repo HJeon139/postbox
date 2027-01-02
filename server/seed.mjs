@@ -8,7 +8,6 @@ import { cp, mkdir, readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { GEMINI_MODEL } from '../shared/agent-facts.mjs';
 import { writeAsset } from './assets.mjs';
 import { agentFolderPath } from './folder-path.mjs';
 import { httpError } from './helpers.mjs';
@@ -105,8 +104,8 @@ export const DEMO_PERSONAS = [
   },
 ];
 
-// Postbox’s own boilerplates, each marked builtIn: its model is Postbox’s pick, so New agent falls back to one the
-// backend lists, where a boilerplate the person saved (toBoilerplate) keeps its own (#1305).
+// Postbox’s own boilerplates, each marked builtIn. None names a model: one with a backend starts on what a new agent of
+// it does, where a boilerplate the person saved (toBoilerplate) keeps its own tier or model (#1305).
 export const BOILERPLATES = [
   {
     builtIn: true,
@@ -140,7 +139,6 @@ export const BOILERPLATES = [
     instructions: GEMINI,
     tools: ['shell', 'web.fetch'],
     backend: 'antigravity-cli',
-    model: GEMINI_MODEL,
   },
   {
     builtIn: true,
@@ -148,7 +146,6 @@ export const BOILERPLATES = [
     name: 'GPT',
     description: 'Helps with questions, writing and code using Codex',
     backend: 'codex',
-    model: '',
     instructions: prompt('gpt'),
     tools: ['shell', 'web.fetch'],
   },

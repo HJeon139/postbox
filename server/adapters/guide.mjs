@@ -18,7 +18,7 @@ import { lookLine } from './guide-look.mjs';
 import { readyReviewFor } from './guide-ready-review.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
 import { turnEnds } from './guide-turn-ends.mjs';
-import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
+import { DEFAULT_EFFORT, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 
 /** CX-4: every backend uses the same notice when its earlier conversation cannot be resumed. */
@@ -187,7 +187,7 @@ The person turned these off for you in Postbox, so their tools aren’t in your 
 
 /** What Postbox knows about this session’s backend, model and effort (#131): this session’s, not another command’s. */
 function sessionText(session, persona) {
-  const facts = runsWith(session, persona, { defaultModel: DEFAULT_MODEL, defaultEffort: DEFAULT_EFFORT });
+  const facts = runsWith(session, persona, { defaultEffort: DEFAULT_EFFORT });
   const text = facts.mock
     ? `Postbox runs you with ${factsText(facts)}.`
     : facts.answered
