@@ -16,7 +16,7 @@ test('#2978 the guide’s evidence rule links what has an https address and writ
   assert.match(rule, /With nothing to show, say it’s unchecked or your inference\./);
   assert.match(renderMarkdown('[3 of 40 tests failed](https://github.com/o/r/actions/runs/1)'), /href="https:\/\/github\.com\/o\/r\/actions\/runs\/1"/);
   for (const address of ['/path/to/test.log', 'server/limits.mjs:12', 'it_4kQ2xY9a']) {
-    assert.doesNotMatch(renderMarkdown(`[the claim](${address})`), new RegExp(address.replace(/[./]/g, '\\$&')), address);
+    assert.ok(!renderMarkdown(`[the claim](${address})`).includes(address), address);
   }
 });
 
