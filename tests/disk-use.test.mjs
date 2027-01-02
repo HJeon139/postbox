@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { DISK_USE_FRESH_MS, diskUse } from '../server/disk-use.mjs';
+import { folderSize } from '../server/folder-size.mjs';
+import { tempDir } from './temp-dirs.mjs';
+
+const statfs = async () => ({ bsize: 4096, bavail: 1000 });
+
+test('diskUse answers what the data folder takes and what its disk has free, and no more', async () => {
+  const dir = tempDir('pb-disk-use-');
+  const got = await diskUse(dir, { statfs, measure: async () => ({ bytes: 1234, partial: false }) });
+  assert.deepEqual(got, { used: 1234, free: 4096 * 1000, partial: false });
+});
+
+test('diskUse measures the data folder once for every ask within a minute, then again', async () => {
+  const dir = tempDir('pb-disk-use-');
+  let measured = 0;
+  let clock = 0;
+  const opts = { statfs, now: () => clock, measure: async () => ({ bytes: ++measured, partial: false }) };
+  const [a, b] = await Promise.all([diskUse(dir, opts), diskUse(dir, opts)]);
+  clock = DISK_USE_FRESH_MS;
+  const c = await diskUse(dir, opts);
+  assert.deepEqual([a.used, b.used, c.used, measured], [1, 1, 1, 1], 'two asks at once and one a minute on share one measure');
+  clock = DISK_USE_FRESH_MS + 1;
+  assert.equal((await diskUse(dir, opts)).used, 2, 'past a minute, it measures again');
+});
+
+test('diskUse keeps no failed measure: the next ask measures again', async () => {
+  const dir = tempDir('pb-disk-use-');
+  let tries = 0;
+  const measure = async () => {
+    if (++tries === 1) throw new Error('the worker stopped');
+    return { bytes: 5, partial: false };
+  };
+  await assert.rejects(diskUse(dir, { statfs, measure }), /the worker stopped/);
+  assert.equal((await diskUse(dir, { statfs, measure })).used, 5);
+});
+
+test('diskUse measures in a worker, as folderSize does on the server’s own thread', async () => {
+  const dir = tempDir('pb-disk-use-');
+  mkdirSync(join(dir, 'blobs'));
+  writeFileSync(join(dir, 'blobs', 'one'), Buffer.alloc(200_000, 7));
+  const got = await diskUse(dir, { statfs });
+  assert.deepEqual({ used: got.used, partial: got.partial }, { used: folderSize(dir).bytes, partial: false });
+});

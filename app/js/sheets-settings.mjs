@@ -1,10 +1,11 @@
 // Tabs of Settings (app/js/sheets.mjs, openSettings) that stand on their own: Appearance, light or dark, and
 // Backends, which shows each backend’s quota (quota-details.mjs), how many temporary agents start at once on this
-// computer (#2576), how real agents reach Postbox’s tools and what this computer has.
+// computer (#2576), how real agents reach Postbox’s tools and what this computer has, its disk use included (#2230).
 
 import { HELPERS_AT_ONCE, RANGES } from '/shared/remote-settings.mjs';
 import { checkField } from './check-field.mjs';
 import { api, client, pageConfig, S } from './client.mjs';
+import { diskLine } from './disk-line.mjs';
 import { h } from './dom.mjs';
 import { onChangeWhileAlive } from './held-weakly.mjs';
 import { quotaDetails } from './quota-details.mjs';
@@ -220,7 +221,7 @@ const atOnce = () => {
   );
 };
 
-/** The Backends tab of Settings: each backend’s quota, the local concurrency limit and adapter info. */
+/** The Backends tab of Settings: each backend’s quota, the local concurrency limit, adapter info and disk use. */
 export const connect = () => [
   quotaDetails(),
   atOnce(),
@@ -228,5 +229,5 @@ export const connect = () => [
     'p',
     'Real agents reach Postbox’s UI tools over MCP. Postbox connects each backend it runs, with a token for each turn, so only an agent turn Postbox started can call them.',
   ),
-  h('dl.facts', h('dt', 'Adapters'), h('dd', pageConfig().adapters.join(', '))),
+  h('dl.facts', h('dt', 'Adapters'), h('dd', pageConfig().adapters.join(', ')), diskLine()),
 ];

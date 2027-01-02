@@ -22,6 +22,7 @@ import { buildInfo } from './build-info.mjs';
 import { dismissFailed } from './card-needs.mjs';
 import { holdChildren, sweepChildren } from './child-close.mjs';
 import { openDataFolder } from './data-folder.mjs';
+import { diskUse } from './disk-use.mjs';
 import { dataFolder } from './home.mjs';
 import { checkHosted } from './hosted-settings.mjs';
 import { hostsRoute } from './hosts-routes.mjs';
@@ -441,6 +442,7 @@ export async function start({
     }
     if (path === '/api/me' && req.method === 'PUT') return send(res, 200, who.saveProfile(person, body));
     if (path === '/api/settings' && req.method === 'PUT') return send(res, 200, saveSettings(store, body));
+    if (path === '/api/settings/disk' && req.method === 'GET') return send(res, 200, await diskUse(dataDir)); // #2230: two numbers, no state
     if (demo && path === '/api/demo/offline' && req.method === 'POST') {
       // Drops every live connection and refuses new ones for a while, to show reconnecting.
       offlineUntil = Date.now() + Math.min(60000, Number(body.ms) || 5000);
