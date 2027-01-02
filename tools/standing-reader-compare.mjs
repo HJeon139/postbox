@@ -1,36 +1,37 @@
 #!/usr/bin/env node
 // Runs the standing-ask reader over saved conversations and compares what it kept with a list the person wrote before
 // it ran (#2310; designs/architecture/walk-away-uat.md, “What stays in front of agents”). The data folder is only read:
-// its store files are copied to a temp folder, which the server’s own Store loads. Each thread is read from its first
-// item, with Postbox’s own readStanding, as a live reader would have read it. With --go it calls Claude Code’s low-cost
-// model, which costs real usage; without it, a dry run prints what each call would send and calls nothing.
+// the server’s Store loads a temp copy. Each thread is read from its first item with readStanding, by the reader Postbox
+// would choose for its conversation (readerPersona). Only --go calls that reader’s model, which costs real usage.
 
 import { copyFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { findClaude } from '../server/adapters/claude-bin.mjs';
-import { claudeOnce } from '../server/claude-once.mjs';
+import { AdapterRegistry } from '../server/adapters/adapter.mjs';
+import { registerBackends } from '../server/backends.mjs';
+import { modelListsIn } from '../server/model-lists.mjs';
+import { readerOf, readerPersona } from '../server/standing-model.mjs';
 import { readStanding } from '../server/standing-reader.mjs';
 import { Store } from '../server/store.mjs';
 import { noteMarked } from '../shared/marked-items.mjs';
 
-/** The model --go reads with: Claude Code’s newest low-cost one. */
-const DEFAULT_MODEL = 'claude-haiku-5-5';
-
-export const HELP = `Usage: node tools/standing-reader-compare.mjs --data <Postbox data folder> --list <list.json> [--go] [--model <id>] [--show]
+export const HELP = `Usage: node tools/standing-reader-compare.mjs --data <Postbox data folder> --list <list.json> [--go] [--show]
 
 Runs the standing-ask reader over the conversations the list names, read only from the data folder, and compares
 what it kept with the list: per conversation, kept and listed, kept but not listed, and listed but not kept.
 
---go calls a paid model: Claude Code on this computer, with its own sign-in, once for each 5,000 characters of
-the person’s words. Without --go it’s a dry run: it prints what each call would send, and calls nothing.
+Each conversation is read by the reader Postbox would choose for it: a harness its agents use, Claude Code first,
+with that harness’s newest low-cost model of its own vendor. One with no such harness on this computer, or whose
+reader runs on a host, is skipped, and the run says why.
+
+--go calls a paid model: that reader, with its own sign-in, once for each 5,000 characters of the person’s words.
+Without --go it’s a dry run: it prints what each call would send, and calls nothing.
 
 The list is JSON, written before the reader runs:
   [{ "conversation": "th_…", "item": "it_…", "kind": "request" | "rule" | "rejection", "sentence": "optional" }]
 
-  --model  the model --go reads with (default ${DEFAULT_MODEL})
   --show   print each call’s whole prompt`;
 
 /** The kinds a kept item can have. */
@@ -65,11 +66,14 @@ function rootOf(threads, id) {
   return t?.id ?? id;
 }
 
+/** @typedef {{ threads: { thread: any, items: any[] }[], sessions: any[], personas: Record<string, any> }} Saved  one conversation, as copied */
+
 /**
  * The threads of each conversation named, copied from a data folder that is only read: its store files are copied to a
  * temp folder, which the server’s Store loads and which is removed after. Each thread comes with a copy of its items,
- * with no kept field and no cursor, so the reader starts fresh.
- * @param {string} data @param {Set<string>} ids @returns {Promise<Map<string, { thread: any, items: any[] }[]>>}
+ * with no kept field and no cursor, so the reader starts fresh; each conversation with its agents’ sessions and the
+ * personas they run as, which choose its reader.
+ * @param {string} data @param {Set<string>} ids @returns {Promise<Map<string, Saved>>}
  */
 export async function loadConversations(data, ids) {
   const copy = await mkdtemp(join(tmpdir(), 'postbox-standing-compare-'));
@@ -77,15 +81,24 @@ export async function loadConversations(data, ids) {
     const names = (await readdir(data)).filter((n) => n === 'snapshot.json' || n === 'format.json' || /^events-\d+\.jsonl$/.test(n));
     for (const n of names) await copyFile(join(data, n), join(copy, n));
     const store = await new Store(copy).load();
-    const { threads, items } = store.state;
-    /** @type {Map<string, { thread: any, items: any[] }[]>} */
-    const out = new Map([...ids].map((id) => [id, []]));
+    const { threads, items, sessions, personas } = store.state;
+    /** @type {Map<string, Saved>} */
+    const out = new Map(
+      [...ids].map((id) => [
+        id,
+        {
+          threads: [],
+          sessions: structuredClone((threads[id]?.members ?? []).map((/** @type {string} */ s) => sessions[s]).filter(Boolean)),
+          personas: structuredClone(personas),
+        },
+      ]),
+    );
     for (const id of Object.keys(threads)) {
       const conv = rootOf(threads, id);
       if (!out.has(conv)) continue;
       const list = structuredClone(items[id] ?? []).map((/** @type {any} */ { kept: _, ...it }) => it);
       const { standingCursor: _c, ...thread } = structuredClone(threads[id]);
-      out.get(conv)?.push({ thread, items: list });
+      out.get(conv)?.threads.push({ thread, items: list });
     }
     await store.close();
     return out;
@@ -171,47 +184,77 @@ const dryReader = (prompts) => async (/** @type {string} */ prompt) => {
   return { text: DRY_ANSWER, costUsd: 0 };
 };
 
+/**
+ * A room for the reader’s own choice over one copied conversation: its agents, the personas they run as, and the
+ * harnesses here. @param {string} conv @param {Saved} saved @param {any} adapters
+ */
+const choosing = (conv, saved, adapters) => ({
+  threads: { lineage: () => [conv] },
+  sessions: { in: () => saved.sessions },
+  personas: { get: (/** @type {string} */ id) => saved.personas[id] },
+  adapters,
+});
+
+/**
+ * Who reads a conversation, by the reader’s own rule, or why none does. A reader on a host is skipped: this script
+ * runs only here, and reading elsewhere would send the person’s words to a vendor the room doesn’t use.
+ * @param {any} room  from choosing @param {boolean} go @param {{ reader?: (prompt: string) => Promise<any> }} deps
+ * @returns {Promise<{ backend: string, read?: (prompt: string) => Promise<any> } | { skip: string }>}
+ */
+async function readerFor(room, go, { reader }) {
+  const persona = readerPersona(room, room.threads.lineage().at(-1));
+  if (!persona) return { skip: 'none of its agents’ harnesses can read on this computer' };
+  if (persona.remote) return { skip: `its reader, ${persona.backend}, runs on a host, which this script doesn’t reach` };
+  if (!go) return { backend: persona.backend };
+  const read = reader ?? (await readerOf(room, room.threads.lineage().at(-1)));
+  return read ? { backend: persona.backend, read } : { skip: `${persona.backend} lists no low-cost model of its own vendor` };
+}
+
 /** The ids a prompt asks about, between its said markers. @param {string} prompt */
 const readIds = (prompt) => [...prompt.slice(prompt.lastIndexOf('<said-')).matchAll(/^\[(\w+)\]/gm)].map((m) => m[1]);
 
 /**
- * Runs the comparison. Without go, a dry run: each call is recorded and answered with nothing kept, and no model is
- * called. With go, `reader` reads, else Claude Code’s model through claudeOnce.
- * @param {{ data: string, list: Listed[], go?: boolean, model?: string, show?: boolean }} opts
- * @param {{ reader?: (prompt: string) => Promise<any>, log?: (line: string) => void }} [deps]
+ * Runs the comparison. Each conversation is read by the reader its agents’ harnesses give (readerFor), or skipped.
+ * Without go, a dry run: each call is recorded and answered with nothing kept, and no model is called. With go, that
+ * reader’s model reads; `reader`, in a test, stands in for its call, not for the choice.
+ * @param {{ data: string, list: Listed[], go?: boolean, show?: boolean }} opts
+ * @param {{ adapters: any, reader?: (prompt: string) => Promise<any>, log?: (line: string) => void }} deps
+ *   adapters: the harnesses here, as Postbox registers them
  */
-export async function compare({ data, list, go = false, model = DEFAULT_MODEL, show = false }, { reader, log = console.log } = {}) {
+export async function compare({ data, list, go = false, show = false }, { adapters, reader, log = console.log }) {
   const ids = new Set(list.map((l) => l.conversation));
   const conversations = await loadConversations(data, ids);
   /** @type {string[]} */
   const prompts = [];
-  const bin = go && !reader ? findClaude() : null;
-  if (go && !reader && !bin) throw new Error('--go reads with Claude Code, and its CLI isn’t installed here.');
-  const read = !go
-    ? dryReader(prompts)
-    : (reader ?? ((/** @type {string} */ prompt) => claudeOnce(/** @type {string} */ (bin), prompt, { model, timeoutMs: 120_000 })));
-  const totals = { both: 0, keptOnly: 0, listedOnly: 0, calls: 0, failed: 0 };
-  /** @type {Record<string, ReturnType<typeof agreement> & { calls: number, failed: number }>} */
+  const totals = { both: 0, keptOnly: 0, listedOnly: 0, calls: 0, failed: 0, skipped: 0 };
+  /** @type {Record<string, ReturnType<typeof agreement> & { calls: number, failed: number, reader: string | null }>} */
   const results = {};
-  for (const [conv, threads] of conversations) {
-    if (!threads.length) log(`${conv}: not in the data folder.`);
+  for (const [conv, saved] of conversations) {
+    if (!saved.threads.length) log(`${conv}: not in the data folder.`);
+    const by = await readerFor(choosing(conv, saved, adapters), go, { reader });
+    const listed = list.filter((l) => l.conversation === conv);
+    if ('skip' in by) {
+      log(`${conv}: skipped, since ${by.skip}.`);
+      results[conv] = { ...agreement([], listed), calls: 0, failed: 0, reader: null };
+      totals.skipped++;
+      continue;
+    }
+    log(`${conv}: read with ${by.backend}.`);
     const start = prompts.length;
-    const { kept, calls, failed } = await readConversation(conv, threads, read);
+    const { kept, calls, failed } = await readConversation(conv, saved.threads, by.read ?? dryReader(prompts));
     for (const p of prompts.slice(start)) {
       log(`${conv}: a call would read ${readIds(p).join(', ')}: ${p.length} characters, about ${Math.ceil(p.length / 4)} tokens`);
       if (show) log(p);
     }
-    const a = agreement(
-      kept,
-      list.filter((l) => l.conversation === conv),
-    );
-    results[conv] = { ...a, calls, failed };
+    const a = agreement(kept, listed);
+    results[conv] = { ...a, calls, failed, reader: by.backend };
     for (const k of /** @type {const} */ (['both', 'keptOnly', 'listedOnly'])) totals[k] += a[k].length;
     totals.calls += calls;
     totals.failed += failed;
     if (go) printAgreement(conv, a, { calls, failed }, log);
   }
-  if (!go) log(`Dry run: ${prompts.length} calls, ${prompts.reduce((n, p) => n + p.length, 0)} characters. No model was called; --go calls one.`);
+  const skipped = totals.skipped ? ` ${totals.skipped} skipped.` : '';
+  if (!go) log(`Dry run: ${prompts.length} calls, ${prompts.reduce((n, p) => n + p.length, 0)} characters.${skipped} No model was called; --go calls one.`);
   else log(totalLine(totals));
   return { results, totals, prompts };
 }
@@ -233,11 +276,26 @@ function printAgreement(conv, a, n, log) {
   for (const l of a.listedOnly) log(`    ${l.item} ${l.kind}${l.sentence ? `: ${l.sentence}` : ''}`);
 }
 
-/** The whole run’s agreement. @param {{ both: number, keptOnly: number, listedOnly: number, calls: number, failed: number }} t */
+/**
+ * The whole run’s agreement. @param {{ both: number, keptOnly: number, listedOnly: number, calls: number, failed: number, skipped?: number }} t
+ */
 export function totalLine(t) {
   const all = t.both + t.keptOnly + t.listedOnly;
   const share = all ? `${Math.round((100 * t.both) / all)}%` : 'nothing kept or listed';
-  return `\nTotal: ${t.both} kept and listed, ${t.keptOnly} kept but not listed, ${t.listedOnly} listed but not kept (${share} agree), in ${t.calls} calls, ${t.failed} failed.`;
+  const skipped = t.skipped ? `, ${t.skipped} conversation${t.skipped === 1 ? '' : 's'} skipped` : '';
+  return `\nTotal: ${t.both} kept and listed, ${t.keptOnly} kept but not listed, ${t.listedOnly} listed but not kept (${share} agree), in ${t.calls} calls, ${t.failed} failed${skipped}.`;
+}
+
+/**
+ * The harnesses on this computer, as Postbox registers them as it starts, with their model lists, in a temp folder of
+ * their own that the run removes. @returns {Promise<{ adapters: any, done: () => Promise<void> }>}
+ */
+async function harnessesHere() {
+  const dir = await mkdtemp(join(tmpdir(), 'postbox-standing-harnesses-'));
+  const adapters = new AdapterRegistry();
+  await registerBackends(adapters, { dataDir: dir, demo: false });
+  modelListsIn(dir, adapters, null, () => ({ s: { hosts: {} } }));
+  return { adapters, done: () => rm(dir, { recursive: true, force: true }) };
 }
 
 async function main() {
@@ -246,7 +304,6 @@ async function main() {
       data: { type: 'string' },
       list: { type: 'string' },
       go: { type: 'boolean' },
-      model: { type: 'string' },
       show: { type: 'boolean' },
       help: { type: 'boolean' },
     },
@@ -257,7 +314,12 @@ async function main() {
     return;
   }
   const list = parseList(await readFile(resolve(values.list), 'utf8'));
-  await compare({ data: resolve(values.data), list, go: Boolean(values.go), model: values.model ?? DEFAULT_MODEL, show: Boolean(values.show) });
+  const { adapters, done } = await harnessesHere();
+  try {
+    await compare({ data: resolve(values.data), list, go: Boolean(values.go), show: Boolean(values.show) }, { adapters });
+  } finally {
+    await done();
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

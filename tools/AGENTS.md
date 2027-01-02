@@ -29,6 +29,13 @@ Browser checks are Playwright specs in `tests/browser/`: see `tests/AGENTS.md`, 
 
 `tools/harness-checks.mjs` (its checks in `tools/harness/`) has a real agent on each harness do one short job for each function the harness carries its own way, and reads what Postbox recorded (tests/uat/e2e/README.md, “Live harness checks”). It spends real usage, so it’s opt-in and never runs in `npm run check` or CI. A change to an adapter, an agent’s tools, the guide or delivery says in its pull request which checks ran, on which harnesses, or that none did. A check reads Postbox’s records, throws what’s broken in words, and names in `tried` what in the raw stream shows the agent went for it, so a run that tested nothing can’t pass. `tests/harness-checks.test.mjs` tests the verdicts, with no CLI.
 
+## The standing-ask reader’s scripts
+
+Two scripts check the reader that keeps what the person asked for in front of agents (#2310; designs/architecture/walk-away-uat.md, “What stays in front of agents”). Neither runs in `npm run check` or CI; their unit tests do, with no CLI and no model.
+- `tools/standing-reader-cost.mjs [claude] [codex]` measures one reader call’s request on each path in characters, about 4 a token. It starts the real CLIs, in a temp HOME with a placeholder key, against a fake model endpoint on 127.0.0.1, so it calls no model and costs nothing. Run it when the reader’s prompt or its call changes.
+- `tools/standing-reader-compare.mjs --data <folder> --list <list.json>` runs the reader over a data folder’s saved conversations, which it only reads, and compares what it kept with a list the person wrote before it ran. Each conversation is read by the reader Postbox would choose for it, a harness its agents use with that harness’s own low-cost model, or skipped when there’s none here. Without `--go` it’s a dry run: it prints what each call would send and calls no model.
+- `--go` calls a paid model for every 5,000 characters of the person’s words. Only the owner runs it, with a list the person wrote.
+
 ## The UAT runner and the screenshot tools
 
 - `tools/uat-run.mjs` runs real agents and costs real usage. `tools/shoot-app.mjs` and `tools/shoot-uat.mjs` take the screenshots. The demo’s go to `screenshots/latest/app/` and aren’t committed (CI’s artifact on `main` has the current ones); only the UAT docs’ `tests/uat/screenshots/` are, and the reviewing session commits those (designs/developing.md, “Screenshots”). Run the screenshot tools only when the task asks for them, or when you’re the reviewing session, and `tools/uat-run.mjs` only with the owner’s go-ahead for that run (designs/developing.md, “Rules for every session”). axe on the demo’s scenes isn’t theirs: it’s a spec, `tests/browser/demo-a11y.spec.mjs`.
