@@ -138,8 +138,10 @@ async function stopKept(rt, job, by) {
   const shares = (/** @type {any} */ o) => liveGroups(o, procs).some((g) => stopped.has(g.pgid));
   const other = by === 'agent' ? keptJobs(rt).find((o) => o.sessionId !== job.sessionId && shares(o)) : null;
   if (other) {
-    const owner = rt.store.pending.session(other.sessionId)?.handle;
-    throw httpError(409, `Its processes are @${owner}’s job ${other.id} too, so Postbox stopped nothing. Ask @${owner} to stop it.`);
+    // Its owner is only named, in an answer that leaves the process, so it’s read published (store.md, “The pending read”).
+    const owner = rt.s.sessions[other.sessionId]?.handle;
+    const whose = owner ? `@${owner}’s` : 'another agent’s';
+    throw httpError(409, `Its processes are ${whose} job ${other.id} too, so Postbox stopped nothing. Ask ${owner ? `@${owner}` : 'its agent'} to stop it.`);
   }
   for (const pgid of stopped) stopPgid(pgid, { kill: rt.signalProcess });
   // The kill stands; how it ended is written once writes are open, so Retry doesn’t leave it to pollKept as done. The

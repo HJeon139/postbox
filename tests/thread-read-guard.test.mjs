@@ -76,6 +76,9 @@ const NO_READER = {
   'entry-queue.mjs': ['holderOf'],
   'remote/turns-snapshot.mjs': ['inConversation'], // which host turns a change marks dirty: the snapshot leaves the process
   'review-note.mjs': ['recentItems'], // only the published conversation goes to the one-shot model (#2824)
+  // The room’s sessions: read_jobs lists their jobs, a read tool’s answer, and stop_job names the owner of a job not the
+  // caller’s in its refusal; the caller’s own job is found by its session, not here
+  'room-jobs.mjs': ['roomSessions'],
   'runtime.mjs': ['resolveProposal'], // the person’s Create on a proposal card they see: the agent joins its conversation
   'send-message.mjs': ['threadRefs'], // a prompt for a later turn: the threads the person’s message links to
   'standing-ask.mjs': ['askedFor', 'askedFor'], // the prompt for a later turn: the conversation’s, and its topic thread’s; and whose inboxes to read
