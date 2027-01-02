@@ -26,7 +26,9 @@ export async function roomFor(message, pathOf, { remote, as }) {
     const text = Buffer.byteLength(JSON.stringify(formatMessage(message, pathOf))) + LINE_MARGIN;
     return { count, bytes: Math.max(0, Math.min(bytes, Math.floor(((REMOTE_LIMITS.fileBytes - text) * 3) / 4) - taken)) };
   }
-  const files = (Array.isArray(message?.attachments) ? message.attachments : []).map((a) => pathOf(a)).filter(Boolean);
+  // Those an agent opened come after a review’s, in what’s left (remote/attachments.mjs).
+  const first = (Array.isArray(message?.attachments) ? message.attachments : []).filter((/** @type {any} */ a) => !a?.opened);
+  const files = first.map((/** @type {any} */ a) => pathOf(a)).filter(Boolean);
   const sizes = await Promise.all(
     files.map((f) =>
       stat(/** @type {string} */ (f)).then(

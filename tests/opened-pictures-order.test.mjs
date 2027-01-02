@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { describeItem } from '../server/item-lines.mjs';
 import { withAttachedPictures, withOpenedPictures } from '../server/message-pictures.mjs';
+import { roomFor } from '../server/review-picture-room.mjs';
+import { REMOTE_LIMITS } from '../shared/remote-protocol.mjs';
 import { png } from './png.mjs';
 import { room, sized } from './review-pictures-room.mjs';
 
@@ -50,6 +52,15 @@ test('opened pictures take only the room a review’s leave', async () => {
   const f = await room();
   const shots = [await upload(f, 'large.png', sized(1_500_000, 0x33), true), await upload(f, 'small.png', png(52, 50), true)];
   assert.deepEqual(names(await sent(f, shots, [{ name: 'chart.png', size: 1_500_000 }])), ['small.png']);
+});
+
+test('on a host, a review’s pictures that go as files get the room opened ones would take', async () => {
+  const f = await room();
+  const shots = [];
+  for (let i = 0; i < REMOTE_LIMITS.attachments; i++) shots.push(await upload(f, `shot${i}.png`, png(60 + i, 20), true));
+  const pathOf = (/** @type {any} */ a) => f.rt.assets.attachmentPath(f.t.id, a);
+  const left = (/** @type {any[]} */ attachments) => roomFor({ text: 'Go.', attachments }, pathOf, { remote: true, as: 'paths' });
+  assert.deepEqual(await left(shots), await left([]));
 });
 
 test('an agent that can’t see an opened picture isn’t told to ask the person for it', async () => {
