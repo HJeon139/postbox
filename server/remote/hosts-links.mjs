@@ -5,7 +5,7 @@
 import { hostOf, instanceOf, tokenOf, update } from './hosts-status.mjs';
 import { createHostLink } from './link.mjs';
 import { failure as sshFailure } from './ssh.mjs';
-import { installFailure } from './start-failure.mjs';
+import { installFailure, keptFailure } from './start-failure.mjs';
 import { WITHDRAWN } from './update-withdrawn.mjs';
 
 /** How long a connected host that nothing needs keeps its session, so back-to-back turns share one. */
@@ -139,7 +139,7 @@ export function linkOf(m, id) {
     });
   }
   if (e) return e.link;
-  const token = tokenOf(m, id);
+  const token = kept(host, () => tokenOf(m, id));
   if (!token) {
     const f = sshFailure('not-installed', host.name, { why: 'This Postbox has no token for it, so it hasn’t installed it there.' });
     throw Object.assign(f, { code: 'not-installed' });
@@ -147,6 +147,18 @@ export function linkOf(m, id) {
   const made = makeLink(m, id, host, token).link;
   update(m, id);
   return made;
+}
+
+/**
+ * What this Postbox keeps for the host on this computer, read: Node’s failure to read it names a path here, so it goes
+ * on in Postbox’s words (#732). @template T @param {Host} host @param {() => T} read @returns {T}
+ */
+function kept(host, read) {
+  try {
+    return read();
+  } catch (e) {
+    throw keptFailure(e, host.name);
+  }
 }
 
 /** Until the link has no session, if it has one. @param {HostLink} l */

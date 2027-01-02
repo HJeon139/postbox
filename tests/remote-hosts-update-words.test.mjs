@@ -3,12 +3,14 @@
 // try or start_agent, which agents read. ssh is never run: tests/remote-hosts-update-fixtures.mjs’s fake answers.
 
 import assert from 'node:assert/strict';
+import { chmodSync } from 'node:fs';
 import fsp from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
 import { tokenFile } from '../server/remote/install-token.mjs';
 import { SshFailure } from '../server/remote/ssh-failures.mjs';
+import { startFailure } from '../server/remote/start-failure.mjs';
 import { installs, rig } from './remote-hosts-update-fixtures.mjs';
 
 test('#732: an install whose token can’t be kept gives the waiting caller Postbox’s words, with no path of this computer', async (t) => {
@@ -43,6 +45,36 @@ test('#732: an install whose token can’t be kept gives the waiting caller Post
     assert.equal(e.cause, undefined, 'nor a cause that holds them');
     assert.ok(e.message.includes('host.example.com'), 'it names the host');
     assert.match(e.message, /\. \S.+\.$/, 'what happened, then what to do next');
+  } finally {
+    r.done();
+  }
+});
+
+/**
+ * What a file of this Postbox’s own for its hosts that it can’t read leaves the caller: Postbox’s words, naming the host,
+ * with Node’s code and no path here, no cause holding one, and a turn’s start saying the same. @param {any} r @param {any} e
+ */
+function inPostboxWordsOnly(r, e) {
+  assert.ok(e instanceof Error, 'it rejects');
+  assert.ok(!(e instanceof SshFailure), 'not a host’s failure: what’s decided from one isn’t, as before');
+  assert.equal(e.code, 'EACCES', 'its code is kept');
+  assert.ok(!e.message.includes(r.dataDir), e.message);
+  assert.doesNotMatch(e.message, /\/|\\|EACCES|permission denied|open/i, 'no path, nor Node’s words');
+  assert.equal(e.cause, undefined, 'nor a cause that holds them');
+  assert.ok(e.message.includes('host.example.com'), 'it names the host');
+  assert.match(e.message, /\. \S.+\.$/, 'what happened, then what to do next');
+  assert.equal(startFailure(e, 'host.example.com'), e, 'a turn’s start passes it on as it is');
+}
+
+const ROOT = process.getuid?.() === 0 && 'root reads a file of mode 000';
+
+test('#732: a host whose token this computer can’t read gives the caller Postbox’s words, with no path of this computer', { skip: ROOT }, async (t) => {
+  const r = rig({ attach: 'daemon' });
+  const file = tokenFile(r.dataDir, 'h1');
+  chmodSync(file, 0o000);
+  t.after(() => chmodSync(file, 0o600));
+  try {
+    inPostboxWordsOnly(r, await r.mgr.ensureWelcome('h1').catch((f) => f));
   } finally {
     r.done();
   }

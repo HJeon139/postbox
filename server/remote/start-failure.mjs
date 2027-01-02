@@ -122,6 +122,18 @@ export function installFailure(e, name) {
 }
 
 /**
+ * A failure to read or write what this Postbox keeps for a host on this computer, such as its token, in Postbox’s
+ * words, with its `code` kept, since Node’s own words name a path here, and a turn’s start, a model try and
+ * start_agent pass it on. @param {any} e @param {string} name  the host’s
+ */
+export function keptFailure(e, name) {
+  const said = new Error(
+    `Postbox couldn’t read what it keeps for ${name} in its data folder on this computer, so it didn’t connect to ${name}. Check that Postbox can read and write its data folder, then try again.`,
+  );
+  return e?.code === undefined ? said : Object.assign(said, { code: e.code });
+}
+
+/**
  * A host’s failure for a log line: a fixed sentence that names the host and the failure’s kind, never ssh’s words;
  * anything else by its own message.
  * @param {any} e @param {string} name  the host’s
