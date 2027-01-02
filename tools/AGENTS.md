@@ -31,10 +31,7 @@ Browser checks are Playwright specs in `tests/browser/`: see `tests/AGENTS.md`, 
 
 ## The standing-ask reader’s scripts
 
-Two scripts check the reader that keeps what the person asked for in front of agents (#2310; designs/architecture/walk-away-uat.md, “What stays in front of agents”). Neither runs in `npm run check` or CI. The comparison script’s unit test does, with no CLI and no model; the cost script has no unit test.
-- `tools/standing-reader-cost.mjs [claude] [codex]` measures one reader call’s request on each path in characters, about 4 a token. It starts the real CLIs, in a temp HOME with a placeholder key, against a fake model endpoint on 127.0.0.1, so it calls no model and costs nothing. Run it when the reader’s prompt or its call changes.
-- `tools/standing-reader-compare.mjs --data <folder> --list <list.json>` runs the reader over a data folder’s saved conversations, which it only reads, and compares what it kept with a list the person wrote before it ran. Each conversation is read by the reader Postbox would choose for it, a harness its agents use with that harness’s own low-cost model, or skipped when there’s none here. Without `--go` it’s a dry run: it prints what each call would send and calls no model.
-- `--go` calls a paid model for every 5,000 characters of the person’s words. Only the owner runs it, with a list the person wrote.
+`tools/standing-reader-cost.mjs` and `tools/standing-reader-compare.mjs` check the reader that keeps what the person asked for in front of agents (#2310; designs/architecture/walk-away-uat.md, “What stays in front of agents”). Neither runs in `npm run check` or CI; the comparison script’s unit test does, with no model. The cost script calls only a fake model endpoint on 127.0.0.1, so it costs nothing. The comparison script calls a paid model only with `--go`, which only the owner runs, with a list the person wrote.
 
 ## The UAT runner and the screenshot tools
 
