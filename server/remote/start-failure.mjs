@@ -109,6 +109,19 @@ const AT_START = Object.freeze({ so: 'this turn didn’t start', andThen: 'press
 export const startFailure = (e, name) => inPostboxWords(e, name, AT_START);
 
 /**
+ * An install’s failure on this computer’s side rather than the host’s, such as one keeping the host’s token, for a
+ * caller that waited for it: in Postbox’s words, with its `code` kept, since Node’s own words name a path here. A
+ * host’s failure goes on as it is, for the caller to word. @param {any} e @param {string} name  the host’s
+ */
+export function installFailure(e, name) {
+  if (e instanceof SshFailure) return e;
+  const said = new Error(
+    `Postbox couldn’t install its host program on ${name}: something failed on this computer. Install it from ${name}’s card in Settings › Hosts to see what.`,
+  );
+  return e?.code === undefined ? said : Object.assign(said, { code: e.code });
+}
+
+/**
  * A host’s failure for a log line: a fixed sentence that names the host and the failure’s kind, never ssh’s words;
  * anything else by its own message.
  * @param {any} e @param {string} name  the host’s

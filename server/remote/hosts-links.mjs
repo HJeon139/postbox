@@ -5,6 +5,7 @@
 import { hostOf, instanceOf, tokenOf, update } from './hosts-status.mjs';
 import { createHostLink } from './link.mjs';
 import { failure as sshFailure } from './ssh.mjs';
+import { installFailure } from './start-failure.mjs';
 import { WITHDRAWN } from './update-withdrawn.mjs';
 
 /** How long a connected host that nothing needs keeps its session, so back-to-back turns share one. */
@@ -211,7 +212,8 @@ export async function ensureWelcome(m, id, { signal } = {}) {
     const outcome = await untilAborted(install.done, signal);
     // An install the consent withdrew before it started ran nothing: the caller gets the host’s own failure.
     if (!outcome.ok && outcome.failure?.message === WITHDRAWN) throw failure;
-    if (!outcome.ok && !busyInstall(outcome.failure)) throw outcome.failure;
+    // Node’s words for a failure on this computer’s side name a path here, and the caller passes them on (#732).
+    if (!outcome.ok && !busyInstall(outcome.failure)) throw installFailure(outcome.failure, m.getHost(id)?.name ?? 'the host');
     return await welcomeAfterInstall(m, id);
   }
 }
