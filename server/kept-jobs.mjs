@@ -192,7 +192,8 @@ async function stopKept(rt, job, by) {
 
 /**
  * A kept job’s process groups, with their leaders’ command lines when it was kept (#164). A job kept before those were
- * recorded has only its pgid. Bounded and checked: these come from an adapter, or from saved state.
+ * recorded has only its pgid, and one kept before #1606 has ps’s STAT padding before the command. Bounded and checked:
+ * these come from an adapter, or from saved state.
  * @param {{ pgid?: unknown, groups?: unknown }} job
  * @returns {{ pgid: number, command: string|null }[]}
  */
@@ -202,7 +203,7 @@ export function keptGroupsOf(job) {
     return job.groups
       .filter((g) => ok(g?.pgid))
       .slice(0, 20)
-      .map((g) => ({ pgid: g.pgid, command: typeof g.command === 'string' ? g.command.slice(0, 8000) : null }));
+      .map((g) => ({ pgid: g.pgid, command: typeof g.command === 'string' ? g.command.trimStart().slice(0, 8000) : null }));
   return ok(job.pgid) ? [{ pgid: /** @type {number} */ (job.pgid), command: null }] : [];
 }
 
