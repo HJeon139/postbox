@@ -66,14 +66,21 @@ function one(src) {
 }
 
 /**
+ * The parser’s answer for a diagram’s source: { ok }, { error } for a syntax error, { unknown } for what only the page
+ * can tell, or null when it gave none within its time limit. @param {string} src
+ * @returns {Promise<{ ok?: true, error?: { message: string, line: number | null }, unknown?: true } | null>}
+ */
+export function parseDiagram(src) {
+  const run = queue.then(() => one(src));
+  queue = run.catch(() => null);
+  return run.catch(() => null);
+}
+
+/**
  * Mermaid’s syntax error for a diagram’s source, as the sandbox page would report it, or null when it parses or
  * can’t be told here. @param {string} src
  */
-export function syntaxError(src) {
-  const run = queue.then(() => one(src));
-  queue = run.catch(() => null);
-  return run.then((m) => m?.error ?? null).catch(() => null);
-}
+export const syntaxError = (src) => parseDiagram(src).then((m) => m?.error ?? null);
 
 /**
  * For a test: the worker script to run and the time limit, with any worker running now ended.

@@ -210,9 +210,9 @@ test('a review that moves to the end with the person near its end keeps what the
 });
 
 /** Another message from the author, after everything else. @param {any} r @param {string} title @param {string} [content] */
-function post(r, title, content = title) {
+async function post(r, title, content = title) {
   const block = { id: `${title}-${r.blockId}`, type: 'review', version: 1, title: `${title}.md`, fallback: title, format: 'markdown', content };
-  const said = r.tools('author').show_block({ block });
+  const said = await r.tools('author').show_block({ block });
   expect(said.ok, said.message).toBe(true);
 }
 
@@ -235,7 +235,7 @@ for (const [then, view] of /** @type {const} */ ([
     await turn(3);
     expect(await reply(r, above, MORE), `threads above line ${above}`).toBeGreaterThan(0);
     await turn(6);
-    post(r, 'later');
+    await post(r, 'later');
     await turn(6);
     if (then === 'twice') {
       // The last again, but with a place of its own to leave behind from each move.
@@ -262,7 +262,7 @@ test('a review that moved while it was full screen closes where it was, with foc
   const r = await room.open(page, 'Closed, long', { revisions: 1 });
   seedBigRoom(room.app.store, r.thread.id, { count: 100 });
   await r.round();
-  post(r, 'after', draftAt(1));
+  await post(r, 'after', draftAt(1));
   await page.goto('about:blank');
   await page.goto(`${room.app.origin}/#/t/${r.thread.id}`);
   await synced(page, room.app);
