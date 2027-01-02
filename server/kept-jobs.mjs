@@ -21,12 +21,22 @@ export function watchKept(rt) {
   rt.keptPoll = setInterval(() => rt.pollKept(), KEPT_POLL_MS);
   rt.keptPoll.unref?.();
 }
+/**
+ * The processes on this computer, or null when Postbox couldn’t list them. listProcesses gives [] when ps fails or passes
+ * its time limit, and a list ps made is never empty, since ps is in it: an empty list shows no job has ended (#1606).
+ * @param {any} rt @returns {Promise<import('./adapters/process-group.mjs').Proc[] | null>}
+ */
+export async function processesNow(rt) {
+  const procs = await rt.listProcesses().catch(() => null);
+  return procs?.length ? procs : null;
+}
+
 export async function pollKept(rt) {
   if (!rt.store.writable) return; // a job’s end is recorded at the next tick after Retry, not into memory only
   if (!rt.keptJobs().length) return;
   const epoch = rt.store.epoch;
-  const procs = await rt.listProcesses().catch(() => null);
-  // Closed, or another history installed, while the processes were listed: this tick applies nothing; the next one looks again.
+  const procs = await processesNow(rt);
+  // Unlisted, or closed or another history installed while listing: this tick applies nothing; the next one looks again.
   if (!procs || !rt.store.writable || rt.store.epoch !== epoch) return;
   for (const j of rt.keptJobs()) if (!liveGroups(j, procs).length) rt.endJob(j.sessionId, j.id, 'done');
   if (!rt.keptJobs().length && rt.keptPoll) {
@@ -47,7 +57,12 @@ export async function stopKeptJobs(rt, sessionIds, why) {
   const jobs = rt.keptJobs().filter((j) => sessionIds.includes(j.sessionId));
   if (!jobs.length) return;
   const epoch = rt.store.epoch;
-  const procs = await rt.listProcesses().catch(() => []);
+  const procs = await processesNow(rt);
+  // Unlisted, a shutdown too signals nothing and ends no record: neither is known safe, and the next start’s check lists or ends them.
+  if (!procs) {
+    console.error(`Postbox couldn’t list processes, so it stopped none of the ${jobs.length} background jobs it kept running.`);
+    return;
+  }
   const stopped = jobs.filter((j) => liveGroups(j, procs).length);
   for (const j of jobs) {
     for (const g of liveGroups(j, procs)) stopPgid(g.pgid, { kill: rt.signalProcess });
@@ -86,8 +101,9 @@ export async function endLeft(rt, sessionId) {
 /** Waits, up to LEFT_MS, for stopped jobs’ groups to go. @param {any} rt @param {any[]} jobs @param {string} what  for the log */
 async function untilGone(rt, jobs, what) {
   for (const until = Date.now() + LEFT_MS; Date.now() < until; ) {
-    const procs = await rt.listProcesses().catch(() => []);
-    if (!jobs.some((j) => liveGroups(j, procs).length)) return;
+    const procs = await processesNow(rt);
+    // A list that couldn’t be read shows nothing gone: it waits on, and never past LEFT_MS, so the close doesn’t hang.
+    if (procs && !jobs.some((j) => liveGroups(j, procs).length)) return;
     await new Promise((done) => setTimeout(done, 100));
   }
   console.error(`${what} hadn’t ended ${LEFT_MS / 1000} s after it was told to.`);
@@ -136,7 +152,8 @@ export async function stopJob(rt, sessionId, jobId, by = 'you') {
  * @param {any} rt @param {any} job @param {'you' | 'agent'} by
  */
 async function stopKept(rt, job, by) {
-  const procs = await rt.listProcesses().catch(() => []);
+  const procs = await processesNow(rt);
+  if (!procs) throw httpError(409, 'Postbox couldn’t list this computer’s processes, so it stopped nothing. Try again.');
   const stopped = new Set(liveGroups(job, procs).map((g) => g.pgid));
   const shares = (/** @type {any} */ o) => liveGroups(o, procs).some((g) => stopped.has(g.pgid));
   const other = by === 'agent' ? keptJobs(rt).find((o) => o.sessionId !== job.sessionId && shares(o)) : null;

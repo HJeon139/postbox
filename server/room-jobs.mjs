@@ -4,7 +4,7 @@
 // its agents and its temporary agents, whichever thread they speak in.
 
 import { clipText } from './helpers.mjs';
-import { liveGroups } from './kept-jobs.mjs';
+import { liveGroups, processesNow } from './kept-jobs.mjs';
 
 /** The sessions of the conversation a thread belongs to. @param {any} rt @param {string} threadId */
 const roomSessions = (rt, threadId) => rt.sessions.in(rt.threads.lineage(threadId).at(-1));
@@ -17,7 +17,7 @@ const roomSessions = (rt, threadId) => rt.sessions.in(rt.threads.lineage(threadI
 export async function readJobs(rt, sessionId, threadId) {
   const all = roomSessions(rt, threadId).flatMap((se) => (se.jobs ?? []).map((/** @type {any} */ j) => ({ se, j })));
   const local = all.some(({ j }) => j.kept && !j.host);
-  const procs = local ? await rt.listProcesses().catch(() => null) : [];
+  const procs = local ? await processesNow(rt) : [];
   const jobs = all.map(({ se, j }) => ({
     id: j.id,
     agent: `@${se.handle}`,

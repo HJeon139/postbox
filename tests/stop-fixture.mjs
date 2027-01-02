@@ -49,12 +49,14 @@ export function setup(store = new Store(null)) {
   const k = fakeKill();
   /** @type {import('../server/adapters/process-group.mjs').Proc[]} what a fake ps lists: the kept jobs’ shells */
   const procs = [];
+  // With ps itself, as a list ps made always has: an empty one is a list that couldn’t be read (kept-jobs.mjs, processesNow).
+  const ps = { pid: 9001, ppid: 1, pgid: 9001, command: 'ps axww -o pid=,ppid=,pgid=,stat=,command=' };
   const rt = new Runtime({
     store,
     adapters: new AdapterRegistry().register(adapter),
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
     signalProcess: k.kill,
-    listProcesses: async () => procs,
+    listProcesses: async () => [ps, ...procs],
   });
   adapter.rt = rt;
   store.emit('project', { id: 'p1', name: 'P', folder: STOP_DIR });
