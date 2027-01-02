@@ -122,7 +122,7 @@ Each of these was considered and left out, because nothing measured asks for it 
 |---|---|
 | Send the roster and the tools turned off only when they change | It needs a record, per session, of what was last given, and a way to know the session lost it. Only Claude Code and Codex report a compaction (Codex since #425) |
 | Search by meaning | It needs an embedding model, a new dependency. It waits until a search by words is measured to miss |
-| A notice or an index after a compaction | Nothing shows what agents fail to find after one. The one filed loss is review thread ids ([#791](https://github.com/HJeon139/postbox/issues/791)) |
+| An index of the conversation after a compaction | Nothing shows that agents fail to find items after one, but for review thread ids ([#791](https://github.com/HJeon139/postbox/issues/791)). What one can lose is a rule of the person’s, whose messages come back whole once ([#2035](https://github.com/HJeon139/postbox/issues/2035); [architecture/walk-away-uat.md](architecture/walk-away-uat.md), “What agents are told”) |
 | A one-line answer when an agent reads an item again | Of 54 repeat reads, 30 were reading on through a long item. An agent that reads twice usually can’t find the item ([#499](https://github.com/HJeon139/postbox/issues/499)) |
 | A shorter catch-up | Issue #1 was agents answering from partial information. It can be tried once search exists |
 | A session per thread, or thread isolation | Tried. Forks went with #228, and the person ruled against thread isolation in #469, which is still open |

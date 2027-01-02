@@ -84,6 +84,8 @@ export function atWork(rt, se, turn, { takesAllowOnce = true } = {}) {
   const needs = rt.turnService.asks.needAtStart(se, movesOn);
   // Rules the person allowed once (from a refusal card) apply to this turn only.
   turn.allowOnce = takesAllowOnce ? (se.allowOnce ?? []) : [];
+  // The compactions so far, if one came since the agent was last given the person’s messages whole (standing-ask.mjs, #2035).
+  turn.asksDue = (se.compactions ?? 0) > (se.asksAt ?? 0) ? se.compactions : null;
   rt.sessions.update(se.id, {
     ...(takesAllowOnce ? { allowOnce: [] } : {}),
     endingSubagents: [],
