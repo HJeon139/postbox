@@ -149,6 +149,7 @@ Each is one line: the decision, why, and where its detail is.
 | [walk-away-uat.md](architecture/walk-away-uat.md) | That a team finishes what the person asked for while they’re away: the rooms and checks that test it, the sandbox they run in, and what agents are told so they settle, solve and keep to the ask |
 | [adapters.md](architecture/adapters.md) | The four backends, the harness-event contract, the guide and the shared limits |
 | [agent-setup.md](architecture/agent-setup.md) | What a turn is given: setting sources, publishing tools, writes outside Postbox, MCP servers, skills, hooks, tools, model and effort |
+| [model-tiers.md](architecture/model-tiers.md) | An agent runs its harness’s newest model of a tier, read from that harness’s own list (proposed, #2980): the tiers, what is stored, when an agent moves and the fallbacks |
 | [permissions.md](architecture/permissions.md) | Modes, permission cards, prompts bound to their calls, refusals, answers and the permissions panel |
 | [review-threads.md](architecture/review-threads.md) | A review’s threads and comments with no cap: one append-only file a review and an index in memory derived from it (built, #2217), and pages of a fixed size (proposed) |
 | [review-move.md](architecture/review-move.md) | How a review’s comments are changed and read in that file: its rules on threads, one event a change, the page’s view of it, and how old reviews moved |
