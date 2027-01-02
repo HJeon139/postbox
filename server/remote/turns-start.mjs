@@ -14,6 +14,7 @@ import { noteScheduledTurn, retryHostWake } from '../scheduled-wakes.mjs';
 import { wokeOf } from '../turn-marks.mjs';
 import { carryAttachments } from './attachments.mjs';
 import { hostFolder } from './host-folder.mjs';
+import { keptOnTurn } from './ssh-failures.mjs';
 import { listen, needHost, releaseHost } from './turns-need.mjs';
 import { continueAs, keepOrigin } from './turns-origin.mjs';
 import { claimShown, endOrphanCards } from './turns-prompts.mjs';
@@ -160,7 +161,7 @@ async function welcomeOf(rts, hosts, live, ctx, se) {
     link = hosts.link(live.hostId);
   } catch (e) {
     if (ctx.signal.aborted) throw abortError();
-    throw renamedBusy(rts, e, live.hostId, se) ?? e;
+    throw renamedBusy(rts, e, live.hostId, se) ?? keptOnTurn(e, live.hostId);
   }
   if (ctx.signal.aborted) throw abortError();
   return { welcome, link };

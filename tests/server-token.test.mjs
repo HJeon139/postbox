@@ -82,6 +82,8 @@ const WRITE_ROUTES = {
   'POST ^\\/api\\/hosts\\/([^/]+)\\/install$': ['/api/hosts/ho_none/install'],
   'POST ^\\/api\\/hosts\\/([^/]+)\\/retry$': ['/api/hosts/ho_none/retry'],
   'PUT ^\\/api\\/hosts\\/([^/]+)\\/keep-updated$': ['/api/hosts/ho_none/keep-updated'],
+  // Install this Postbox and reconnect, from a reply whose turn failed as not installed on its host (#732).
+  'POST ^\\/api\\/threads\\/([^/]+)\\/items\\/([^/]+)\\/install$': ['/api/threads/th_none/items/it_none/install'],
   'PUT ^\\/api\\/projects\\/([^/]+)\\/hosts\\/([^/]+)\\/folder$': ['/api/projects/pr_none/hosts/ho_none/folder'],
   'POST /api/projects': ['/api/projects'],
   'PUT ^\\/api\\/projects\\/([^/]+)\\/push-url$': ['/api/projects/pr_none/push-url'],

@@ -6,6 +6,7 @@ export const REMOTE_PENDING = {
   // The projects whose folder on a host goes with it, and the project a host folder is set on, any of them maybe deleted
   // behind a held commit, so the write doesn’t bring one back (#119).
   'remote/host-admin.mjs': ['removeHost', 'setProjectHostFolder'],
+  'remote/install-reconnect.mjs': ['note'], // the reply the install from it patches with how it went (#732)
   'remote/turns-end.mjs': ['stoppedHung'], // the hung host turn’s own replies
   // The jobs left running on hosts, and the session one’s end wakes: each decides a write (#1614).
   'remote/turns-jobs.mjs': ['jobsOnHosts', 'ended'],

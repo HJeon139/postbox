@@ -21,10 +21,13 @@ const never = () => {
 };
 
 /**
- * A spawn whose attach exits 127 until an install has run, then reaches the daemon. runs: the install runs.
+ * A spawn whose attach exits 127 until an install has run, then reaches the daemon. runs: the install runs. fail: an
+ * install’s exit and stderr, after which the version is still missing, as the older one is still there. held: the first
+ * attach exits only once it settles.
  * @param {ReturnType<typeof createFakeDaemon>} d
+ * @param {{ hang?: boolean, fail?: { code: number, stderr: string } | null, held?: Promise<void> | null }} [o]
  */
-export function hostWithoutVersion(d, { hang = false } = {}) {
+export function hostWithoutVersion(d, { hang = false, fail = null, held = null } = {}) {
   const ssh = fakeSsh({ daemon: d });
   const plain = fakeSsh({ script: (/** @type {any} */ child) => child.plan(child) });
   const t = { installed: false, runs: /** @type {any[]} */ ([]), dials: 0 };
@@ -35,7 +38,8 @@ export function hostWithoutVersion(d, { hang = false } = {}) {
     if (attach) t.dials++;
     if (attach && t.installed) return ssh.spawn(program, args, options);
     const child = /** @type {any} */ (plain.spawn(program, args, options));
-    if (attach) child.plan = (/** @type {any} */ c) => c.fail(127, NOT_INSTALLED);
+    const wait = attach && t.dials === 1 ? held : null;
+    if (attach) child.plan = (/** @type {any} */ c) => (wait ? wait.then(() => c.fail(127, NOT_INSTALLED)) : c.fail(127, NOT_INSTALLED));
     else if (last === tokenCommand(VERSION)) {
       child.plan = (/** @type {any} */ c) => {
         c.stdout.write(`${FAKE_TOKEN}\n`);
@@ -45,6 +49,7 @@ export function hostWithoutVersion(d, { hang = false } = {}) {
       t.runs.push(child);
       child.plan = (/** @type {any} */ c) => {
         if (hang) return;
+        if (fail) return c.fail(fail.code, fail.stderr);
         t.installed = true;
         installs(c);
       };
@@ -56,11 +61,12 @@ export function hostWithoutVersion(d, { hang = false } = {}) {
 
 /**
  * A Postbox with one Claude Code persona placed on a host that has this Postbox’s token but not its version. hang: the
- * install never ends, until Postbox closes.
+ * install never ends, until Postbox closes; fail and held: hostWithoutVersion’s.
+ * @param {{ hang?: boolean, fail?: { code: number, stderr: string } | null, held?: Promise<void> | null }} [o]
  */
-export function postbox({ hang = false } = {}) {
+export function postbox({ hang = false, fail = null, held = null } = {}) {
   const d = createFakeDaemon({ autoEnd: false });
-  const host = hostWithoutVersion(d, { hang });
+  const host = hostWithoutVersion(d, { hang, fail, held });
   const dataDir = tempDir('pbe-auto-');
   const store = new Store(null);
   const claude = new ClaudeCodeAdapter({ bin: 'claude', workRoot: '/tmp/pb-remote-never', spawnImpl: never, kill: never, listProcesses: async () => never() });
@@ -84,5 +90,5 @@ export function postbox({ hang = false } = {}) {
     await rt.stopTurns({ graceMs: 50 });
     hosts.close();
   };
-  return { rt, store, d, host, hosts, hostId: h.id, threadId: thread.id, done };
+  return { rt, store, d, host, hosts, hostId: h.id, threadId: thread.id, dataDir, done };
 }
