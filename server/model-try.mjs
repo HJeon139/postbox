@@ -14,12 +14,15 @@ import { httpError } from './helpers.mjs';
 import { saysNothingOfItsModel, WHY_MAX } from './model-runs.mjs';
 import { advisorFolder } from './remote/host/cleanup-advisor.mjs';
 import { remoteSpawn } from './remote/process.mjs';
+import { inPostboxWords } from './remote/start-failure.mjs';
 
 /**
  * How long a try may take, connecting to its host included: under the 60 s a load balancer in front of a hosted
  * Postbox commonly holds a request that has no answer yet.
  */
 export const TRY_TIMEOUT_MS = 50_000;
+/** What a try or an ask on a host that failed didn’t do, and what to do then. */
+const NOT_ASKED = Object.freeze({ so: 'Postbox couldn’t ask the model there', andThen: 'try again' });
 /** How long Postbox’s close waits for what’s under way to stop: past the grace a CLI has before SIGKILL (process-group.mjs). */
 const CLOSE_MS = GRACE_MS + 2000;
 
@@ -161,7 +164,10 @@ export class ModelTries {
     this.hosts.need(hostId, why);
     try {
       const welcome = await this.hosts.ensureWelcome(hostId, { signal }).catch((/** @type {any} */ e) => {
-        throw notItsModel(new Error(`Postbox couldn’t reach ${this.hostName(hostId)}: ${e?.message ?? e}`, { cause: e }));
+        // A host’s failure in Postbox’s words, even as the cause: an advisor’s asking agent reads it (#732).
+        const name = this.hostName(hostId);
+        const kept = inPostboxWords(e, name, NOT_ASKED);
+        throw notItsModel(new Error(kept === e ? `Postbox couldn’t reach ${name}: ${e?.message ?? e}` : kept.message, { cause: kept }));
       });
       if (signal.aborted) return;
       // An advisor’s ask runs in a new folder of its own, which the host removes as the turn ends (cleanup-advisor.mjs).
