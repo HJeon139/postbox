@@ -44,7 +44,7 @@ for (const [name, stderr, kind] of CASES)
     assert.doesNotMatch(JSON.stringify(r.store.state), HERE_PATH, 'nor in the state: the session’s need, the notifications');
     assert.doesNotMatch(JSON.stringify(events), HERE_PATH, 'nor in any event the store’s log keeps');
     assert.match(reply.error, /this turn didn’t start\. .+/, 'what happened, then what to do next');
-    assert.match(reply.error, new RegExp(HOST.replaceAll('.', '\\.')), 'it names the host');
+    assert.ok(reply.error.includes(HOST), 'it names the host');
     assert.doesNotMatch(reply.error, /ssh said/);
     assert.equal(`${failure.message}|${failure.next}`, said, 'the host manager’s failure, the host’s status, keeps ssh’s words');
     // The host is back: the agent’s next turn starts, and nothing it’s given names a path here.
