@@ -50,13 +50,16 @@ export function checkTurn(checks, turn, se, took = []) {
   // mention-entries.mjs from the replies alone, not by open_topic or a review), or one that goes back to the agents
   // whose mentions woke the turn, as reply-back decides it.
   const own = checks.store.pending.items(turn.threadId);
-  const blocks = checks.store.pending.turnItems(turn.threadId, turn.id).filter((it) => it.kind === 'block' && it.valid);
+  const made = checks.store.pending.turnItems(turn.threadId, turn.id);
+  const blocks = made.filter((it) => it.kind === 'block' && it.valid);
   const shown = blocks.map((it) => it.block.type);
   const toAgent = Boolean(turn.addressed) || (turn.backTo ?? backTo(took)).length > 0;
   const asked = own.findLast((it) => it.kind === 'user')?.text ?? '';
   problems.push(...blockProblems(turn.said, shown, asked, { toAgent }));
-  // Show, don’t tell: a picture this turn showed, an app, an image or a review with its pictures, answers a description.
-  const pictured = blocks.some((it) => ['app', 'image'].includes(it.block.type) || it.files?.length > 0);
+  // Show, don’t tell: a picture this turn showed, an app, an image, a review with its pictures or one the agent opened
+  // (opened-pictures.mjs, on its reply by now), answers a description.
+  const opened = made.some((it) => it.attachments?.some((/** @type {any} */ a) => a.opened));
+  const pictured = opened || blocks.some((it) => ['app', 'image'].includes(it.block.type) || it.files?.length > 0);
   problems.push(...visualProblems(turn.said, { pictured, asked, toAgent }));
   problems.push(...skippedPictureProblems(blocks));
   return problems;
