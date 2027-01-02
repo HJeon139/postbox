@@ -82,3 +82,10 @@ test('an older daemon’s refusal of the ask is that ask’s alone: another chil
   assert.ok(!(closed instanceof Error), `the close failed: ${closed?.message}`);
   assert.deepEqual(closed.left, left);
 });
+
+test('a child on another computer than its starter asks its starter’s host nothing, and every path becomes its copy’s', async () => {
+  const rt = hostAnswering((msg) => ({ type: 'placed', id: msg.id, ignored: [paths[0]] }));
+  const back = { hostId: 'h1', repo: '/srv/app', name: 'th_1-brisk-otter', base: 'a'.repeat(40) };
+  assert.deepEqual(await ignoredAt(rt, parent, place, paths, back), []);
+  assert.deepEqual(rt.sent, [], 'its starter’s host was asked');
+});

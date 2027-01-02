@@ -83,11 +83,12 @@ export async function openAt(rt, parent, { folder, name, branch }) {
  * Those of `paths` git ignores where the child’s copy is, so its task keeps them its parent’s (designs/architecture/
  * child-sessions.md, “An ignored input”): here, or asked of its parent’s host. A host names only paths it was asked about.
  * None when it can’t say, as a daemon from before the ask can’t: then each becomes the copy’s, as before, and the child
- * still starts. @param {any} rt @param {any} parent  its persona @param {Place} place @param {string[]} paths
+ * still starts. None for a child on another computer than its parent (`back`), without asking: it reads only its copy.
+ * @param {any} rt @param {any} parent  its persona @param {Place} place @param {string[]} paths @param {object | null} [back]
  * @returns {Promise<string[]>}
  */
-export async function ignoredAt(rt, parent, place, paths) {
-  if (!paths.length) return [];
+export async function ignoredAt(rt, parent, place, paths, back = null) {
+  if (!paths.length || back) return [];
   const hostId = hostOf(parent);
   if (!hostId) return ignoredOf(place, paths);
   try {
