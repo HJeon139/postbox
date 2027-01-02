@@ -68,11 +68,12 @@ export class Apps {
    * update_app: a new version of the agent’s app, brought to the newest point; with new code, each open review of it is
    * revised in the same write (app-review.mjs).
    * @param {string} sessionId @param {any} turn @param {() => string} threadId @param {() => void} endSegment @param {any} args @param {{ files?: AppFile[] }} [given]
+   * @param {any} [period]  between turns, the background period the call writes in (background-period.mjs)
    */
-  updateApp(sessionId, turn, threadId, endSegment, args, given) {
+  updateApp(sessionId, turn, threadId, endSegment, args, given, period = null) {
     const update = (/** @type {import('./app-review.mjs').Read | null} */ read) => {
       const was = appCodeOf(this, args.id);
-      const r = updateApp(this, sessionId, turn, threadId, endSegment, args, given);
+      const r = updateApp(this, sessionId, turn, threadId, endSegment, args, given, period);
       if (!r.ok || appCodeOf(this, args.id) === was) return r;
       return { ...r, message: r.message + reviseReviews(this, args.id, { turn, threadId, endSegment }, read) };
     };

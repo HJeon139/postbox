@@ -192,3 +192,20 @@ test('#2146 a call that came between turns, whose period a turn settled while it
   go();
   await until(() => !rt.running.executionOf(se.id), 'the process exited');
 });
+
+test('#2146 an update_app between turns moves the app under the background period it lands in', { timeout: 15_000 }, async () => {
+  const { rt, store, t, se, token, lastTurn, go } = await between();
+  const shown = await call(rt, se.id, 'show_app', { id: 'sweep', title: 'Sweep', code: '<p>0 of 9</p>' }, token);
+  assert.equal(shown.result?.isError, false, shown.result?.content[0].text);
+  const itemOf = () => store.items(t.id).find((/** @type {any} */ i) => i.kind === 'block' && i.block?.id === 'sweep');
+  assert.equal(itemOf()?.turnId, `${lastTurn}:bg`);
+  // A turn in the process settles that period and opens its own; then the subagent shows more, and updates its app.
+  settlePeriod(rt, { id: 'tu_next', sessionId: se.id, threadId: t.id, token }, null);
+  await call(rt, se.id, 'show_block', { block: progress('bk_after') }, token);
+  const updated = await call(rt, se.id, 'update_app', { id: 'sweep', code: '<p>3 of 9</p>' }, token);
+  assert.equal(updated.result?.isError, false, updated.result?.content[0].text);
+  assert.match(updated.result.content[0].text, /newest point/, 'the app moved');
+  assert.equal(itemOf()?.turnId, 'tu_next:bg', 'stamped with the period it landed in, under that period’s sender line');
+  go();
+  await until(() => !rt.running.executionOf(se.id), 'the process exited');
+});

@@ -78,7 +78,7 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
       return rt.apps.showApp(sessionId, this, args, given);
     },
     update_app(args, given) {
-      return rt.apps.updateApp(sessionId, turn, threadId, endSegment, args, given);
+      return rt.apps.updateApp(sessionId, turn, threadId, endSegment, args, given, period);
     },
     retire_app(args) {
       return rt.apps.retire(sessionId, args);
