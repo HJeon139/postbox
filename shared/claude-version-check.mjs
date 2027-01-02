@@ -12,6 +12,11 @@ import { olderThan } from './versions.mjs';
 export const REMOTE_CLAUDE_MIN = '2.1.187';
 /** The oldest claude with `--permission-prompts none` (the CLI reference), for a host with denyPrompts on (D2). */
 export const DENY_PROMPTS_MIN = '2.1.259';
+/**
+ * The oldest claude checked to take `--system-prompt-snapshot off` (#2533): 2.1.296, 2.1.318 and 2.1.339 list it in
+ * `claude --help`. An older one may know it too, but one that doesn’t refuses the flag and doesn’t start.
+ */
+export const FRESH_PROMPT_MIN = '2.1.296';
 
 /** What a daemon’s welcome says of the host’s claude: where it is and its version, or undefined. @param {any} welcome */
 export const hostClaudeOf = (welcome) => (Array.isArray(welcome?.harnesses) ? welcome.harnesses : []).find((x) => x?.name === 'claude-code');
