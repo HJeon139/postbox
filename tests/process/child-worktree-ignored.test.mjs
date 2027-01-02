@@ -16,8 +16,8 @@ const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
 
 /** A repository whose ignored scratch folder holds a draft, beside a tracked file and a new one git doesn’t ignore. */
-function repo() {
-  const top = tempDir('pb-ignored-repo-');
+function repo(prefix = 'pb-ignored-repo-') {
+  const top = tempDir(prefix);
   run(top, 'init', '-q', '-b', 'main');
   writeFileSync(join(top, '.gitignore'), 'scratch/\n*.log\n');
   mkdirSync(join(top, 'app'));
@@ -49,6 +49,13 @@ test('an ignored path that is nowhere yet, or an ignored folder, with or without
   const place = /** @type {any} */ (await openPlace({ folder: top, ...at('calm-heron') }));
   const task = `Use ${top}/scratch/none.md, ${top}/out/run.log, ${top}/scratch and ${top}/scratch/.`;
   assert.equal(await childsTask(task, place), task);
+});
+
+test('in a folder whose path has a space, an ignored draft keeps its starter’s path and a tracked file’s becomes the copy’s', async () => {
+  const { top } = repo('pb ignored repo-');
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('open-field') }));
+  const task = `Read ${top}/scratch/draft.md and fix ${top}/app/a.txt.`;
+  assert.equal(await childsTask(task, place), `Read ${top}/scratch/draft.md and fix ${place.dir}/app/a.txt.`);
 });
 
 test('a path git doesn’t ignore becomes the copy’s: tracked, new, one to make, and the folder’s top itself', async () => {

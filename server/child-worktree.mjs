@@ -31,22 +31,17 @@ export function copiesOf(places, folder) {
 }
 
 /**
- * Each spelling of the folder’s top as a whole name, the longest first: followed by a path in it, or by what ends a path,
- * but not by more of a name. @param {string[]} repos
+ * Each path to the folder in a task, whole, so none is read again from inside another: a spelling of the folder’s top as
+ * a whole name, the longest first, as its group, then what follows it up to a space, a quote, a bracket or another mark
+ * that ends a path in a sentence. @param {string[]} repos
  */
-const topsIn = (repos) => {
+const pathsThrough = (repos) => {
   const tops = repos.toSorted((a, b) => b.length - a.length);
-  return new RegExp(`(?:${tops.map((top) => escapeRegExp(top)).join('|')})(?=/|$|[^\\w.-]|\\.(?:\\s|$))`, 'g');
+  return new RegExp(`(${tops.map((top) => escapeRegExp(top)).join('|')})(?=/|$|[^\\w.-]|\\.(?:\\s|$))[^\\s'"\`‘’“”<>()[\\]{},;:|]*`, 'g');
 };
 
-/** What a path runs through: no space, quote, bracket or other mark that ends one in a sentence. */
-const PATH_RUN = /[^\s'"`‘’“”<>()[\]{},;:|]*/y;
-
-/** The path that starts at `at` in `text`, without a sentence’s end or a folder’s slash. @param {string} text @param {number} at */
-function pathAt(text, at) {
-  PATH_RUN.lastIndex = at;
-  return (PATH_RUN.exec(text)?.[0] ?? '').replace(/[.!?]+$/, '').replace(/\/+$/, '');
-}
+/** The path a match names: without a sentence’s end or a folder’s slash. @param {string} run */
+const pathOf = (run) => run.replace(/[.!?]+$/, '').replace(/\/+$/, '');
 
 /**
  * The paths in the parent’s folder the task names, each once, spelled as a host’s path must be: none with “..”, “.”
@@ -54,7 +49,7 @@ function pathAt(text, at) {
  * @returns {string[]}
  */
 export function pathsIn(task, { repos }) {
-  const paths = [...task.matchAll(topsIn(repos))].map((m) => pathAt(task, m.index));
+  const paths = [...task.matchAll(pathsThrough(repos))].map(([run]) => pathOf(run));
   return [...new Set(paths)].filter((path) => checkHostPath(path, 'path').ok).slice(0, NAMED_FILES);
 }
 
@@ -62,11 +57,11 @@ export function pathsIn(task, { repos }) {
  * The task with each path to the parent’s folder turned into the same one in the child’s copy: an agent names files as it
  * sees them, and a child that followed such a path worked in its parent’s folder. Those in `kept` stay as they are: git
  * ignores them, so the copy hasn’t them, and the child reads its parent’s (designs/architecture/child-sessions.md, “An
- * ignored input”). Each path is read once, with the longest spelling of the folder first.
+ * ignored input”). Each path is read once and decided whole: only the folder’s top at its start is rewritten.
  * @param {string} task @param {Place} place @param {string[]} [kept]
  */
 export function inPlace(task, { repos, dir }, kept = []) {
-  return task.replace(topsIn(repos), (top, at) => (kept.includes(pathAt(task, at)) ? top : dir));
+  return task.replace(pathsThrough(repos), (run, top) => (kept.includes(pathOf(run)) ? run : `${dir}${run.slice(top.length)}`));
 }
 
 /**
