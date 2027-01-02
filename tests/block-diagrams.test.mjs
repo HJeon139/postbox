@@ -80,6 +80,33 @@ test('each other field a card draws as Markdown is checked: body, prompt, statem
   assert.equal(blocks(store, t.id).length, 0, 'none was shown');
 });
 
+test('the refusal says whoever reads it sees Mermaid’s error only where the page draws diagrams, and the source elsewhere', async () => {
+  const { rt, t, adapter } = setup();
+  const bad = fence(BROKEN);
+  const drawn = [
+    ['content', { ...review, id: 'd1', content: bad }],
+    ['comment in thread “t1”', { ...review, id: 'd2', threads: [{ id: 't1', line: 1, status: 'open', comments: [{ author: '@critic', text: bad }] }] }],
+  ];
+  for (const [field, block] of drawn) {
+    const r = await turn(rt, adapter, t, (tools) => tools.show_block({ block }));
+    assert.ok(r.message.includes(`in its ${field}, line 7 (“${NOTE.trim()}”), so whoever reads it would see Mermaid’s error in its place.`), r.message);
+  }
+  const shownAsSource = [
+    ['body', { id: 's1', type: 'card', version: 1, fallback: 'A card', body: bad }],
+    ['fallback', { ...choice, id: 's2', fallback: bad }],
+  ];
+  for (const [field, block] of shownAsSource) {
+    const r = await turn(rt, adapter, t, (tools) => tools.show_block({ block }));
+    assert.ok(
+      r.message.includes(
+        `in its ${field}, line 7 (“${NOTE.trim()}”). That field shows a diagram’s source for now, so whoever reads it gets source that won’t draw.`,
+      ),
+      r.message,
+    );
+    assert.doesNotMatch(r.message, /Mermaid’s error in its place/, r.message);
+  }
+});
+
 test('an outcome and a comment sent by update_block are checked too', async () => {
   const { rt, store, t, adapter } = setup();
   await turn(rt, adapter, t, (tools) => tools.show_block({ block: choice }));
