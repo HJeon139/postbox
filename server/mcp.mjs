@@ -64,39 +64,47 @@ async function one(rt, sessionId, msg, turnToken, gone) {
       return reply({});
     case 'tools/list':
       return reply({ tools: TOOL_DEFS.filter((t) => offered(rt, sessionId, turnToken, t.name)) });
-    case 'tools/call': {
-      if (!rt.s.sessions[sessionId]) return fail(-32602, 'Unknown Postbox session. Connect with /mcp?session=<id>.');
-      const name = msg.params?.name;
-      const args = msg.params?.arguments ?? {};
-      const gated = gate(rt, sessionId, turnToken, name);
-      if (gated) return gated.refused ? fail(-32001, gated.refused) : reply(gated.result);
-      if (closedTo(rt, name)) return reply({ content: [{ type: 'text', text: closedTo(rt, name) }], isError: true }); // tool-gate.mjs
-      const turn = rt.turns.get(sessionId) ?? null;
-      const tools = { ...rt.toolsFor(sessionId, turn), ...recordedTools(rt, turn, notedTools(turn, ownTools(rt, sessionId, turn))) };
-      if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, gone) : NOT_YOUR_PROMPT);
-      if (Object.hasOwn(GONE_TOOLS, name)) return reply({ content: [{ type: 'text', text: GONE_TOOLS[name] }], isError: true });
-      if (!(name in tools) || !TOOL_DEFS.some((t) => t.name === name)) return fail(-32602, `There’s no tool called “${name}”.`);
-      // Which agent in the turn made it, if it says (#2780). A client that left while it waited to learn that made no call.
-      const goneBefore = gone?.aborted;
-      const by = await callBy(turn, name, msg.params, gone);
-      if (gone?.aborted && !goneBefore) return fail(-32001, 'The call’s connection closed before it ran, so Postbox didn’t run it.');
-      try {
-        // An app’s files (#54) and a review’s images (#780) may come from the agent’s folder, which Postbox reads itself.
-        const app =
-          name === 'show_app' || name === 'update_app'
-            ? await rt.assets.appFiles(sessionId, args)
-            : await rt.assets.blockFiles(sessionId, name, args, { threadId: turn?.threadId });
-        // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
-        const late = () => refusedLate(rt, { sessionId, turnToken, turn, name, args: app.args, by });
-        const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given, by)), gone, turn);
-        return reply(await answerOf(rt, sessionId, { name, r, turn }));
-      } catch (e) {
-        if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
-        return reply({ content: [{ type: 'text', text: e.userMessage ?? e.message }], isError: true });
-      }
-    }
+    case 'tools/call':
+      return callTool(rt, sessionId, msg, turnToken, gone, { reply, fail });
     default:
       return fail(-32601, `Method “${msg.method}” isn’t supported.`);
+  }
+}
+
+/**
+ * A tools/call: whose it is, whether it may run, and its answer.
+ * @param {any} rt @param {string} sessionId @param {any} msg @param {string | null} turnToken @param {AbortSignal | null} gone
+ * @param {{ reply: (result: any) => any, fail: (code: number, message: string) => any }} answer  how one() answers it
+ */
+async function callTool(rt, sessionId, msg, turnToken, gone, { reply, fail }) {
+  if (!rt.s.sessions[sessionId]) return fail(-32602, 'Unknown Postbox session. Connect with /mcp?session=<id>.');
+  const name = msg.params?.name;
+  const args = msg.params?.arguments ?? {};
+  const gated = gate(rt, sessionId, turnToken, name);
+  if (gated) return gated.refused ? fail(-32001, gated.refused) : reply(gated.result);
+  if (closedTo(rt, name)) return reply({ content: [{ type: 'text', text: closedTo(rt, name) }], isError: true }); // tool-gate.mjs
+  const turn = rt.turns.get(sessionId) ?? null;
+  const tools = { ...rt.toolsFor(sessionId, turn), ...recordedTools(rt, turn, notedTools(turn, ownTools(rt, sessionId, turn))) };
+  if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, gone) : NOT_YOUR_PROMPT);
+  if (Object.hasOwn(GONE_TOOLS, name)) return reply({ content: [{ type: 'text', text: GONE_TOOLS[name] }], isError: true });
+  if (!(name in tools) || !TOOL_DEFS.some((t) => t.name === name)) return fail(-32602, `There’s no tool called “${name}”.`);
+  // Which agent in the turn made it, if it says (#2780). A client that left while it waited to learn that made no call.
+  const goneBefore = gone?.aborted;
+  const by = await callBy(turn, name, msg.params, gone);
+  if (gone?.aborted && !goneBefore) return fail(-32001, 'The call’s connection closed before it ran, so Postbox didn’t run it.');
+  try {
+    // An app’s files (#54) and a review’s images (#780) may come from the agent’s folder, which Postbox reads itself.
+    const app =
+      name === 'show_app' || name === 'update_app'
+        ? await rt.assets.appFiles(sessionId, args)
+        : await rt.assets.blockFiles(sessionId, name, args, { threadId: turn?.threadId });
+    // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
+    const late = () => refusedLate(rt, { sessionId, turnToken, turn, name, args: app.args, by });
+    const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given, by)), gone, turn);
+    return reply(await answerOf(rt, sessionId, { name, r, turn }));
+  } catch (e) {
+    if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
+    return reply({ content: [{ type: 'text', text: e.userMessage ?? e.message }], isError: true });
   }
 }
 
