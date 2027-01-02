@@ -66,6 +66,18 @@ export function holdFocus() {
   };
 }
 
+/**
+ * Notes whether an item has focus itself before it’s drawn again; the function it returns gives focus to the node
+ * drawn in its place. Only for a redraw the person didn’t cause, where an article has no id for holdFocus to match:
+ * the first loaded item, when a load above joins the range (#866’s W5). @param {HTMLElement | undefined} node
+ */
+export function holdItemFocus(node) {
+  const had = !!node && document.activeElement === node;
+  return (/** @type {HTMLElement | undefined} */ next) => {
+    if (had && next && next !== node && next.isConnected) giveBackFocus(next);
+  };
+}
+
 /** The open details an item holds, to keep while it’s off the page (the window, #866). @param {HTMLElement} node */
 export const saveDetails = (node) => detailsState(node);
 

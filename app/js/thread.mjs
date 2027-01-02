@@ -47,7 +47,7 @@ import { pressing, still } from './press-still.mjs';
 import { hostOf } from './remote.mjs';
 import { processStoppedTag, stoppedSaid, stoppedTag } from './reply-stop.mjs';
 import { ask } from './requests.mjs';
-import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
+import { holdFocus, holdItemFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
 import { backInPlace, hasFull, redrawnFull } from './review-full.mjs';
 import { findMark, noteOf } from './review-mark.mjs';
@@ -235,13 +235,18 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   };
   /**
    * A range loaded past an edge of the list joins the window where it is, with nothing on the page drawn again (#2101,
-   * window-extend.mjs); says whether it did. The item that was first now follows one, so its speaker line can change.
+   * window-extend.mjs); says whether it did. The item that was first now follows one, so its speaker line can change,
+   * and drawn again for it, it keeps focus (#866’s W5).
    * @param {'before' | 'after' | 'replace'} how
    */
   const joinedRange = (how) => {
     const first = win?.entry.ids[0];
     if (!win?.joined(how, itemsOf(threadId))) return false;
-    if (how === 'before' && first && nodes.has(first)) speakerLine(itemsOf(threadId), placeIn(threadId, first));
+    if (how === 'before' && first && nodes.has(first)) {
+      const back = holdItemFocus(nodes.get(first));
+      speakerLine(itemsOf(threadId), placeIn(threadId, first));
+      back(nodes.get(first));
+    }
     return true;
   };
   openThread(threadId);
