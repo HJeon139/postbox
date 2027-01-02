@@ -8,7 +8,7 @@ import { folderAt } from '../server/child-places.mjs';
 import { startAgent } from '../server/children.mjs';
 import { classifyExit, SshFailure } from '../server/remote/ssh-failures.mjs';
 import { trying } from './model-try-fixture.mjs';
-import { HOST, rig } from './remote-turns-helpers.mjs';
+import { HOST, rig, running, settled } from './remote-turns-helpers.mjs';
 
 /** A path of this computer, as ssh’s stderr can quote one. */
 const HERE_PATH = /\/Users\/someone|\.ssh\/|known_hosts/;
@@ -62,5 +62,26 @@ test('#732: start_agent on a host that can’t be reached refuses without ssh’
     assert.ok(answer.message.includes(HOST), answer.message);
     assert.doesNotMatch(answer.message, HERE_PATH);
     assert.doesNotMatch(answer.message, /ssh said/);
+  }
+});
+
+test('#732: a link that gives up mid-turn leaves a reply with none of ssh’s words, and an agent reads none', async () => {
+  for (const failure of FAILURES()) {
+    const r = rig();
+    const events = /** @type {any[]} */ ([]);
+    r.store.subscribe((/** @type {any} */ ev) => events.push(ev));
+    await running(r);
+    r.link.destination = HOST; // as the host’s link names it
+    r.link.connected = false;
+    r.link.emit('error', failure);
+    await settled(r);
+    const reply = r.store.items(r.t.id).find((i) => i.kind === 'agent');
+    assert.ok(reply?.error, 'the reply says what happened');
+    assert.ok(reply.error.includes(HOST), reply.error);
+    assert.doesNotMatch(JSON.stringify(reply), HERE_PATH, 'no path of this computer on the stored reply');
+    assert.doesNotMatch(JSON.stringify(r.store.state), HERE_PATH, 'nor in the state');
+    assert.doesNotMatch(JSON.stringify(events), HERE_PATH, 'nor in any event the store’s log keeps');
+    assert.match(`${failure.message} ${failure.next}`, HERE_PATH, 'the link’s own failure, the host’s status, keeps ssh’s words');
+    r.rt.remote.close();
   }
 });
