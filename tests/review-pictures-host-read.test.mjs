@@ -151,7 +151,7 @@ test('a review read on the host while Postbox is away names its pictures and how
     await offline(undefined),
     /\[Postbox\] This review’s pictures \(chart\.png\) didn’t come with this read: Postbox isn’t connected to this host\. Once it is, read_message \{ id: "it_\w+" \} again returns them with its answer\.$/,
   );
-  // A backend that sees no picture in a tool’s answer (Codex, Kiro) never has them from a read on a host.
+  // A backend that sees no picture in a tool’s answer never has them from a read on a host.
   const files = await offline({ promptImages: 'files' });
   assert.match(
     files,

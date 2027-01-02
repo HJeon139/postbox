@@ -17,11 +17,12 @@ export class Memory {
    *           sessions: { update: (id: string, change: any) => void, pendingIn: (threadId: string) => any[] },
    *           personas: { forSession: (se: any) => any }, placement: { hostOf: (persona: any) => any, adapters?: import('./adapters/adapter.mjs').AdapterRegistry },
    *           assets: { attachmentPath: (threadId: string, a: any) => string|null }, apps: { appOf: (item: any) => any, reviews: import('./review-store.mjs').ReviewStore },
-   *           catchUpLines: (se: any) => string[] }} deps
+   *           catchUpLines: (se: any) => string[], picturesGot: (se: any, it: any) => Set<string>|null }} deps
    *   catchUpLines: the lines code that waits for rooms at scale adds to an agent’s catch-up (the port;
    *   designs/architecture/services.md, “The services”): the messages held for it on a card waiting for the person (#693).
+   *   picturesGot: the names of a review’s pictures its reader has had (gotOf, review-picture-had.mjs).
    */
-  constructor({ store, threads, sessions, personas, placement, assets, apps, catchUpLines }) {
+  constructor({ store, threads, sessions, personas, placement, assets, apps, catchUpLines, picturesGot }) {
     this.store = store;
     this.threads = threads;
     this.sessions = sessions;
@@ -30,6 +31,7 @@ export class Memory {
     this.assets = assets;
     this.apps = apps;
     this.catchUpLines = catchUpLines;
+    this.picturesGot = picturesGot;
   }
 
   // ── A turn’s start ─────────────────────────────────────────────────────────────────

@@ -37,7 +37,7 @@ function rig({ host = null, lines = [] } = {}) {
     asked.push(se.id);
     return lines.splice(0);
   };
-  const memory = new Memory({ store, threads, sessions, personas, placement, assets, apps, catchUpLines });
+  const memory = new Memory({ store, threads, sessions, personas, placement, assets, apps, catchUpLines, picturesGot: () => null });
   return { store, threads, sessions, memory, asked, shownApps };
 }
 

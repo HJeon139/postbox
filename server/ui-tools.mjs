@@ -16,7 +16,7 @@ import { subagentsReaction } from './ending-reaction.mjs';
 import { withReadPictures } from './message-pictures.mjs';
 import { reactTool } from './reactions.mjs';
 import { owesNoteReport } from './review-note.mjs';
-import { picturesReceived } from './review-picture-verdict.mjs';
+import { reviewTold } from './review-picture-verdict.mjs';
 import { readJobs, stopOwnJob } from './room-jobs.mjs';
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
@@ -73,8 +73,8 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     update_block(args, given = {}) {
       return rt.apps.updateBlock(sessionId, args, { turn, period, se, threadId, endSegment }, given);
     },
-    // With a verdict it keeps whether the reviewer had the review’s pictures (#2581): it never refuses one for it.
-    review_block: (args) => rt.apps.reviewBlock(sessionId, args, (se, it) => picturesReceived(rt, se, it)),
+    // A verdict keeps whether the reviewer had the review’s pictures, and the answer names those it lacked (#2581, #2931).
+    review_block: (args) => reviewTold(rt, se(), turn, args),
     show_app(args, given = {}) {
       return rt.apps.showApp(sessionId, this, args, given);
     },

@@ -11,9 +11,10 @@ import { appCheckText } from './app-check-status.mjs';
 import { attachedText } from './attachment-lines.mjs';
 import { closedText } from './block-update.mjs';
 import { clipText, fenced } from './helpers.mjs';
+import { commandLine } from './ran-command-line.mjs';
+import { namedOnly } from './review-picture-named.mjs';
 import { reviewText } from './review-text.mjs';
 
-const COMMAND_CONTEXT = 4000;
 const count = (n) => n.toLocaleString('en-US');
 /**
  * An item’s text cut to n characters for an agent’s history. A cut says how much was kept and gives the id
@@ -188,7 +189,7 @@ export function topicRootLine(memory, se, t) {
       // The title names it; what it holds is the text an agent can quote (a draft, or a table’s rows) (#153).
       const b = root.block ?? {};
       const body = (root.valid && blockContent(memory.store, root, se)) || String(b.fallback ?? root.fallback ?? '');
-      return `${from} @${root.handle}’s ${blockNoun(b.type)}${titled(b.title)}: ${text(body)}`;
+      return `${from} @${root.handle}’s ${blockNoun(b.type)}${titled(b.title)}: ${text(body)}${namedOnly(memory, root, se)}`;
     }
     default: {
       const line = describeItem(memory, root, se, READING.item, se);
@@ -255,7 +256,9 @@ export function describeItem(memory, i, se, n, reader) {
       const what = i.block.type === 'app' ? 'an app' : `a ${i.block.type} block`;
       const title = i.block.title ?? (i.block.type === 'app' ? i.block.fallback : null);
       const holds = body ? `${body.includes('\n') ? ':\n' : ': '}${body}` : '';
-      return text(`@${i.handle} showed ${what}${titled(title)}${holds}`);
+      // read_message, which reads it whole, gives the pictures themselves.
+      const unseen = n === Number.POSITIVE_INFINITY ? '' : namedOnly(memory, i, se ?? reader);
+      return `${text(`@${i.handle} showed ${what}${titled(title)}${holds}`)}${unseen}`;
     }
     case 'voice':
       return answerLine(memory, i, se ?? reader, text, n);
@@ -284,24 +287,6 @@ export function describeItem(memory, i, se, n, reader) {
     default:
       return null;
   }
-}
-
-/** A `!command` the person ran (#67), with its output, as describeItem gives it. */
-function commandLine(i) {
-  const out = String(i.text ?? '');
-  const tail = out.length > COMMAND_CONTEXT ? `…${out.slice(-COMMAND_CONTEXT)}` : out;
-  const ran = `The person ran \`${clipText(String(i.command), 500)}\` in ${i.cwd} (${commandEnd(i)}).`;
-  if (!tail.trim()) return `${ran} No output.`;
-  const which = i.cut || tail !== out ? ', the end of it' : '';
-  return `${ran} Output${which}:\n\`\`\`\n${tail}\n\`\`\``;
-}
-
-/** How a `!command` stands: still running, stopped, never started, or exited with its code or signal. */
-function commandEnd(i) {
-  if (i.status === 'running') return 'it’s still running';
-  if (i.status === 'stopped') return 'they stopped it';
-  if (i.error) return `it couldn’t start: ${i.error}`;
-  return `it exited with ${i.exitCode ?? i.signal}`;
 }
 
 /** What became of a child agent, by its line’s state (child-close.mjs). */

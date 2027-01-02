@@ -1,9 +1,10 @@
-// A backend that sees a tool’s images but opens only the files its turn named at its start, as Antigravity: a review’s
+// A backend that sees a tool’s images but opens only the files its turn named at its start, as Antigravity and Kiro: a review’s
 // picture comes as an image in read_message’s answer, and one no answer carries is never named by a path it can’t open.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AGY_CAPABILITIES } from '../server/adapters/agy-capabilities.mjs';
+import { KIRO_CAPABILITIES } from '../server/adapters/kiro-cli.mjs';
 import { png } from './png.mjs';
 import { imageParts, room } from './review-pictures-room.mjs';
 
@@ -17,11 +18,15 @@ async function readAs(caps) {
   return { images: imageParts(out).length, svg: lines.filter((/** @type {string} */ l) => /plan\.svg/.test(l) && !l.startsWith('![')) };
 }
 
-test('a read gives Antigravity the PNG as an image, and says of the SVG what it said before it saw images', async () => {
-  const caps = { ...AGY_CAPABILITIES, remote: undefined };
-  const [now, before] = [await readAs(caps), await readAs({ ...caps, images: false })];
-  assert.deepEqual([now.images, before.images], [1, 0]);
-  assert.equal(now.svg.length, 1);
-  assert.match(now.svg[0], /plan\.svg\. Postbox has no route that gives an agent here a file of it/);
-  assert.deepEqual(now.svg, before.svg);
-});
+for (const [name, capabilities] of /** @type {const} */ ([
+  ['Antigravity', AGY_CAPABILITIES],
+  ['Kiro', KIRO_CAPABILITIES],
+]))
+  test(`a read gives ${name} the PNG as an image, and says of the SVG what it said before it saw images`, async () => {
+    const caps = { ...capabilities, remote: undefined };
+    const [now, before] = [await readAs(caps), await readAs({ ...caps, images: false })];
+    assert.deepEqual([now.images, before.images], [1, 0]);
+    assert.equal(now.svg.length, 1);
+    assert.match(now.svg[0], /plan\.svg\. Postbox has no route that gives an agent here a file of it/);
+    assert.deepEqual(now.svg, before.svg);
+  });
