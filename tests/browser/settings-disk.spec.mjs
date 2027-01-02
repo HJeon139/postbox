@@ -1,5 +1,5 @@
-// How much disk Postbox uses (#2230; the owner, 1 January 2027: “No warning. A line in Settings shows how much disk
-// space Postbox uses and how much is free.”): one read-only line in Settings › Backends, among what this computer has.
+// How much disk Postbox uses (#2230; the owner chose a line in Settings over a warning, 1 January 2027): one read-only
+// line in Settings › Backends, among what this computer has.
 // It counts the data folder, worktrees included, and says what the disk holding it has free. At 1280 and 375 px,
 // with axe.
 
