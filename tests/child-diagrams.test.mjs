@@ -4,21 +4,30 @@
 // slower than the agent’s exit, as the race on #2975 has it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { brokenDiagrams } from '../server/child-diagrams.mjs';
 import { useParser } from '../server/diagram-parse.mjs';
 import { setup } from './blocks-fixture.mjs';
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 const REPLY = 'Done. The flow:\n\n```mermaid\nsequenceDiagram\n  A->>S: go\n  Note over S: waits (5 s); each retry doubles\n```';
 
-/** A room where critic is a temporary agent that lead started, with what lead is sent. */
-function ledByLead() {
+/**
+ * A room where critic is a temporary agent that lead started, with what lead is sent. asker, beside lead, may have
+ * written the message critic answers; `child` adds to critic’s record, with the room’s ids.
+ * @param {(ids: { home: string, topic: string, rt: any }) => Record<string, any>} [child]
+ */
+function ledByLead(child = () => ({})) {
   const { rt, store, t, adapter } = setup();
   const lead = rt.createPersona({ handle: 'lead' });
-  const home = rt.createThread({ projectId: 'p1', title: 'Lead', personaIds: [lead.id] });
-  const leadSe = /** @type {any} */ (Object.values(store.pending.sessions())).find((s) => s.handle === 'lead');
-  const critic = /** @type {any} */ (Object.values(store.pending.sessions())).find((s) => s.handle === 'critic');
+  const asker = rt.createPersona({ handle: 'asker' });
+  const home = rt.createThread({ projectId: 'p1', title: 'Lead', personaIds: [lead.id, asker.id] });
+  const sessions = () => /** @type {any[]} */ (Object.values(store.pending.sessions()));
+  const leadSe = sessions().find((s) => s.handle === 'lead');
+  const askerSe = sessions().find((s) => s.handle === 'asker');
+  const critic = sessions().find((s) => s.handle === 'critic');
   const persona = store.pending.persona(critic.personaId);
-  store.emit('persona', { ...persona, child: { by: leadSe.id, topicId: t.id, replyTo: home.id } });
+  const more = child({ home: home.id, topic: t.id, rt });
+  store.emit('persona', { ...persona, child: { by: leadSe.id, topicId: t.id, replyTo: home.id, ...more } });
   /** @type {any[]} */
   const sent = [];
   const send = rt.delivery.send.bind(rt.delivery);
@@ -26,7 +35,17 @@ function ledByLead() {
     sent.push(e);
     return send(e);
   };
-  return { rt, store, t, adapter, critic, result: () => sent.find((e) => e.sessionId === leadSe.id && e.from === 'critic') };
+  const to = (/** @type {string} */ id) => sent.filter((e) => e.sessionId === id);
+  return {
+    rt,
+    store,
+    t,
+    adapter,
+    critic,
+    toLead: () => to(leadSe.id),
+    toAsker: () => to(askerSe.id),
+    result: () => sent.find((e) => e.sessionId === leadSe.id && e.from === 'critic'),
+  };
 }
 
 test('a temporary agent’s last reply with a broken diagram, the parser slower than its exit: its starter’s result says so', async () => {
@@ -69,4 +88,37 @@ test('a temporary agent’s last reply with diagrams that hang the parser: its r
   // The turn-end check parses the same three first, so without a limit of its own the close would wait 6 × 400 ms.
   assert.ok(took < 1500, `the result took ${took} ms`);
   assert.match(result().text, /Postbox couldn’t check diagrams 1, 2 and 3 of its last reply in time, so they may not draw\./);
+});
+
+test('a temporary agent that answered a message handed to it: who wrote it, and its starter, hear of the broken diagram', async () => {
+  useParser({ url: new URL('../server/diagram-parse-worker.mjs', import.meta.url), ms: 5000 });
+  const { rt, t, adapter, toLead, toAsker } = ledByLead(({ home }) => ({ handed: { from: 'asker', threadId: home, itemId: 'it_asked' } }));
+  adapter.next.push(async (/** @type {any} */ c) => c.text(REPLY));
+  rt.sendMessage(t.id, { text: 'answer it' });
+  for (let i = 0; i < 200 && !toAsker().length; i++) await sleep(25);
+  const [answer] = toAsker();
+  assert.match(answer?.text ?? '', /critic, a temporary agent, answered for lead what you wrote to it/);
+  assert.match(answer.text, /Its last reply has a diagram Mermaid can’t draw/);
+  const note = toLead().find((e) => /critic answered asker for you/.test(e.text));
+  assert.match(note?.text ?? '', /Its last reply has a diagram Mermaid can’t draw/);
+});
+
+test('one of several agents started together: the batch’s one result says its diagram is broken', async () => {
+  useParser({ url: new URL('../server/diagram-parse-worker.mjs', import.meta.url), ms: 5000 });
+  const batch = { id: 'b1', index: 0, tasks: 1 };
+  const { rt, t, adapter, result } = ledByLead(({ topic, rt }) => {
+    const line = rt.threads.addItem(topic, { kind: 'system', variant: 'child', handle: 'critic', state: 'working', batch });
+    return { batch, lineId: line.id };
+  });
+  adapter.next.push(async (/** @type {any} */ c) => c.text(REPLY));
+  rt.sendMessage(t.id, { text: 'draw the flow' });
+  for (let i = 0; i < 200 && !result(); i++) await sleep(25);
+  assert.match(result()?.text ?? '', /^All 1 agents you started together/);
+  assert.match(result().text, /## Task 1: critic[\s\S]*Its last reply has a diagram Mermaid can’t draw/);
+});
+
+test('once Postbox is closing, a temporary agent’s last diagrams aren’t parsed', async () => {
+  useParser({ url: new URL('../server/diagram-parse-worker.mjs', import.meta.url), ms: 5000 });
+  assert.match(await brokenDiagrams({ closing: false }, REPLY), /Mermaid can’t draw/, 'the same reply, while Postbox runs');
+  assert.equal(await brokenDiagrams({ closing: true }, REPLY), '');
 });
