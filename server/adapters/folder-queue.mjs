@@ -4,7 +4,9 @@ import { resolve } from 'node:path';
 
 /**
  * One turn at a time per folder: each turn’s plugin holds its own conversation’s MCP URL, so a second turn in the
- * same folder would overwrite the first’s, and the first’s cleanup would remove the second’s.
+ * same folder would overwrite the first’s, and the first’s cleanup would remove the second’s. Two agents in one
+ * project start in worktrees or folders of their own, so it holds only one agent’s turns in two conversations, and
+ * personas that name one folder (designs/backends.md, “What still takes turns”).
  */
 export class FolderQueue {
   constructor() {
