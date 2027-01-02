@@ -7,6 +7,9 @@ const FRONT_MATTER = /^-{3}\s*[\n\r](.*?)[\n\r]-{3}\s*[\n\r]+/gs;
 const DIRECTIVE = /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*))?\s*(?:}%{2})?/gi;
 const COMMENT = /^\s*%%(?!{)[^\n]+\n?/gm;
 const LEADING_SPACE = /^\s+/g;
+// Mermaid’s comment pattern rescans a run of blank lines from each line in it, so mapping a long source with comments
+// grows with the square of its lines: past this many, no line is named, rather than hold the server.
+const LONGEST = 10000;
 
 /** @typedef {{ text: string, from: number[] }} Traced  text, and the source line (from 0) of each of its characters */
 
@@ -33,6 +36,8 @@ function cut({ text, from }, re) {
 export function sourceLine(src, line) {
   // A lone “\r” is a line end to Mermaid but not to the source’s lines as Postbox reads them.
   if (/\r(?!\n)/.test(src)) return null;
+  const marked = src.includes('%%');
+  if (marked && src.split('\n').length > LONGEST) return null;
   const from = [];
   let n = 0;
   for (let i = 0; i < src.length; i++) {
@@ -41,7 +46,8 @@ export function sourceLine(src, line) {
   }
   /** @type {Traced} */
   let t = cut({ text: src, from }, /\r(?=\n)/g);
-  for (const re of [FRONT_MATTER, DIRECTIVE, COMMENT, LEADING_SPACE]) t = cut(t, re);
+  // Without a “%%”, the directive and comment patterns match nothing, so they needn’t scan it.
+  for (const re of marked ? [FRONT_MATTER, DIRECTIVE, COMMENT, LEADING_SPACE] : [FRONT_MATTER, LEADING_SPACE]) t = cut(t, re);
   // The characters of Mermaid’s line, its end included, so an empty line has one.
   let start = 0;
   for (let k = 1; k < line; k++) {

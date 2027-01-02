@@ -66,7 +66,7 @@ function scopeOf(block) {
 function failedProblem(error, block) {
   const said = mermaidSaid(error);
   const { n, note } = lineIn(block.src, error);
-  const line = n ? ` (line ${Math.min(n, 9999)})` : '';
+  const line = n ? ` (line ${n})` : '';
   return {
     code: 'diagram-error',
     message: `Mermaid couldn’t draw it, so the person sees an error and its source instead. Mermaid said${line}: “${said}”.${note} Fix the syntax.`,

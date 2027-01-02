@@ -21,13 +21,21 @@ test('a line past the end, or made of several source lines, is none', () => {
   assert.equal(sourceLine('flowchart TD\rA --> B', 2), null);
 });
 
-test('a long diagram with many comment lines maps in one pass, and a line past 9,999 keeps its number', async () => {
-  let src = 'flowchart TD\n';
-  for (let i = 0; i < 16000; i++) src += `%% note ${i}\nA${i} --> B${i}\n`;
-  src += 'B -->';
-  const started = performance.now();
-  assert.equal(sourceLine(src, 16002), 32002);
-  assert.ok(performance.now() - started < 200, 'each cut is linear in the source, not in its matches');
+test('a long diagram maps in one pass, a line past 9,999 keeps its number, and a huge one with comments names none', async () => {
   const { brokenAt } = await import('../server/diagram-said.mjs');
-  assert.match(brokenAt(src, { message: 'Parse error', line: 16002 }).line, /^, line 32002 \(“B -->”\)$/);
+  let commented = 'flowchart TD\n';
+  for (let i = 0; i < 4000; i++) commented += `%% note ${i}\nA${i} --> B${i}\n`;
+  commented += 'B -->';
+  let started = performance.now();
+  assert.equal(sourceLine(commented, 4002), 8002);
+  assert.ok(performance.now() - started < 200, 'each cut is linear in the source, not in its matches');
+  let plain = 'flowchart TD\n';
+  for (let i = 0; i < 12000; i++) plain += `A${i} --> B${i}\n`;
+  plain += 'B -->';
+  assert.match(brokenAt(plain, { message: 'Parse error', line: 12002 }).line, /^, line 12002 \(“B -->”\)$/);
+  const blank = `flowchart TD\n%% a note\n${'\n'.repeat(150000)}B -->`;
+  started = performance.now();
+  assert.equal(sourceLine(blank, 3), null);
+  assert.equal(sourceLine(`flowchart TD${'\n'.repeat(150000)}B -->`, 150001), 150001);
+  assert.ok(performance.now() - started < 500, 'a run of blank lines doesn’t hold the server');
 });
