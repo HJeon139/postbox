@@ -16,23 +16,35 @@ import { trying } from './model-try-fixture.mjs';
 import { HOST, rig, running, settled, until } from './remote-turns-helpers.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
-/** A path of this computer, as ssh’s stderr can quote one. */
-const HERE_PATH = /\/Users\/someone|\.ssh\/|known_hosts/;
+/** What ssh’s words can carry here: a path of this computer, a line of ssh’s stderr, or Postbox’s quote of one. */
+const SSH_WORDS = /\/Users\/|known_hosts|Load key|ssh said|terminating|Offending|bad permissions|Permission denied|connect to host|Connection refused/;
 
-/** ssh exits 255 on a bad ~/.ssh/config, or on a changed host key, whose line in known_hosts goes in `next`. */
-const FAILURES = () => [
-  classifyExit({ destination: HOST, code: 255, signal: null, stderr: '/Users/someone/.ssh/config: terminating, 1 bad configuration options\n' }),
-  classifyExit({
-    destination: HOST,
-    code: 255,
-    signal: null,
-    stderr:
-      '@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@\nOffending ECDSA key in /Users/someone/.ssh/known_hosts:12\nHost key verification failed.\n',
-  }),
-];
+/**
+ * Each of ssh’s failures, ssh exiting 255: a bad ~/.ssh/config, a changed host key whose known_hosts line goes in
+ * `next`, a sign-in whose key ssh couldn’t load, and a host it couldn’t reach, whose line it quotes.
+ */
+const FAILURES = () =>
+  [
+    '/Users/someone/.ssh/config: terminating, 1 bad configuration options\n',
+    '@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@\nOffending ECDSA key in /Users/someone/.ssh/known_hosts:12\nHost key verification failed.\n',
+    `Load key "/Users/someone/.ssh/id_ed25519": bad permissions\nsomeone@${HOST}: Permission denied (publickey).\n`,
+    `ssh: connect to host ${HOST} port 22: Connection refused\n`,
+  ].map((stderr) => classifyExit({ destination: HOST, code: 255, signal: null, stderr }));
 
-test('the failures here quote a path of this computer, in their message or in what to do next', () => {
-  for (const f of FAILURES()) assert.match(`${f.message} ${f.next}`, HERE_PATH);
+/** That `text`, what a route leaves, holds none of ssh’s words, nor the failure’s own. @param {unknown} text @param {SshFailure} failure @param {string} [what] */
+function noSshWords(text, failure, what = failure.kind) {
+  const s = String(text);
+  assert.doesNotMatch(s, SSH_WORDS, what);
+  assert.ok(!s.includes(failure.message) && !s.includes(failure.next), `${what}: the failure’s own words, ${s}`);
+}
+
+test('the failures here are each of ssh’s kinds, and each carries ssh’s words', () => {
+  const failures = FAILURES();
+  assert.deepEqual(
+    failures.map((f) => f.kind),
+    ['failed', 'host-key', 'sign-in', 'unreachable'],
+  );
+  for (const f of failures) assert.match(`${f.message} ${f.next} ${f.detail.stderr}`, SSH_WORDS);
 });
 
 /**
@@ -80,11 +92,11 @@ test('#732: a model try or an advisor’s ask on a host that can’t be reached 
     const tried = await tries.try('claude-code', 'ho_1', 'm-1');
     assert.equal(tried.ended, 'unclear', 'it says nothing of the model, as before');
     assert.match(String(tried.why), /build-box.*\. \S.+/, 'what happened, then what to do next');
-    assert.doesNotMatch(String(tried.why), HERE_PATH);
+    noSshWords(String(tried.why), failure);
     const asked = await tries.ask('claude-code', 'ho_1', 'm-1', { prompt: 'Q' }, new AbortController().signal);
     assert.equal(asked.text, undefined);
     assert.ok(asked.why?.includes('build-box'));
-    assert.doesNotMatch(String(asked.why), HERE_PATH, 'nor in what the asking agent reads');
+    noSshWords(String(asked.why), failure, 'nor in what the asking agent reads');
   }
 });
 
@@ -104,8 +116,7 @@ test('#732: start_agent on a host that can’t be reached refuses without ssh’
     const answer = await startAgent(rt, parent.id, turn, { task: 'Read the notes' });
     assert.equal(answer.ok, false);
     assert.ok(answer.message.includes(HOST), answer.message);
-    assert.doesNotMatch(answer.message, HERE_PATH);
-    assert.doesNotMatch(answer.message, /ssh said/);
+    noSshWords(answer.message, failure);
   }
 });
 
@@ -117,15 +128,16 @@ test('#732: a link that gives up mid-turn leaves a reply with none of ssh’s wo
     await running(r);
     r.link.destination = HOST; // as the host’s link names it
     r.link.connected = false;
+    const said = `${failure.message}|${failure.next}`;
     r.link.emit('error', failure);
     await settled(r);
     const reply = r.store.items(r.t.id).find((i) => i.kind === 'agent');
     assert.ok(reply?.error, 'the reply says what happened');
     assert.ok(reply.error.includes(HOST), reply.error);
-    assert.doesNotMatch(JSON.stringify(reply), HERE_PATH, 'no path of this computer on the stored reply');
-    assert.doesNotMatch(JSON.stringify(r.store.state), HERE_PATH, 'nor in the state');
-    assert.doesNotMatch(JSON.stringify(events), HERE_PATH, 'nor in any event the store’s log keeps');
-    assert.match(`${failure.message} ${failure.next}`, HERE_PATH, 'the link’s own failure, the host’s status, keeps ssh’s words');
+    noSshWords(JSON.stringify(reply), failure, 'none on the stored reply');
+    noSshWords(JSON.stringify(r.store.state), failure, 'nor in the state');
+    noSshWords(JSON.stringify(events), failure, 'nor in any event the store’s log keeps');
+    assert.equal(`${failure.message}|${failure.next}`, said, 'the link’s own failure, the host’s status, keeps ssh’s words');
     r.rt.remote.close();
   }
 });
@@ -138,7 +150,7 @@ test('#732: a host ask for a temporary agent’s folder that runs out of time th
     assert.equal(e.final, undefined);
     assert.ok(e.message.includes(HOST), e.message);
     assert.match(e.message, /\. .+/, 'what happened, then what to do next');
-    assert.doesNotMatch(e.message, HERE_PATH);
+    noSshWords(e.message, failure);
   }
 });
 
@@ -162,7 +174,7 @@ test('#732: start_agent whose host is lost while the agent’s folder is made th
     assert.equal(answer.ok, false);
     assert.ok(welcomes > 1, 'the host was asked to make the folder');
     assert.ok(answer.message.includes(HOST), answer.message);
-    assert.doesNotMatch(answer.message, HERE_PATH);
+    noSshWords(answer.message, failure);
   }
 });
 
@@ -173,7 +185,7 @@ test('#732: closing a temporary agent on a host that can’t be reached says why
     const left = await closeAt(rt, { remote: { hostId: 'h1' }, child: { place } }, 'x');
     assert.equal(left.branch, place.branch);
     assert.ok(left.why?.includes(HOST), left.why);
-    assert.doesNotMatch(String(left.why), HERE_PATH);
+    noSshWords(String(left.why), failure);
   }
 });
 
@@ -188,18 +200,18 @@ test('#732: a temporary agent’s branch that can’t come back from a host, or 
     const untaken = await closeElsewhere(ends({ answer: () => closed, reachable: 1 }), { at: 'h1', place, back, message: 'x' });
     assert.match(String(untaken.why), /couldn’t come back/);
     assert.ok(untaken.why?.includes(HOST), untaken.why);
-    assert.doesNotMatch(String(untaken.why), HERE_PATH);
+    noSshWords(String(untaken.why), failure);
     // Its branch’s bundle can’t be read from its own host once the close there has answered.
     const bundled = { ...closed, bundle: { transfer: 'tf_1', size: 10, sha256: 'b'.repeat(64) } };
     const unread = await closeElsewhere(ends({ answer: () => bundled, reachable: 1 }), { at: 'h1', place, back, message: 'x' });
     assert.match(String(unread.why), /couldn’t come back/);
     assert.ok(unread.why?.includes(HOST), unread.why);
-    assert.doesNotMatch(String(unread.why), HERE_PATH);
+    noSshWords(String(unread.why), failure);
     // Its own host can’t be reached to close it: the close throws, and its words are logged.
     const unclosed = await closeElsewhere(ends(), { at: 'h1', place, back, message: 'x' }).catch((e) => e);
     assert.ok(unclosed instanceof Error);
     assert.ok(unclosed.message.includes(HOST), unclosed.message);
-    assert.doesNotMatch(unclosed.message, HERE_PATH);
+    noSshWords(unclosed.message, failure);
   }
 });
 
@@ -211,7 +223,7 @@ test('#732: a file from a host that can’t be reached fails in Postbox’s word
     assert.ok(e instanceof Error && !(e instanceof SshFailure), 'a plain Error, as before');
     assert.match(e.message, /^Nothing moved for \d+ min: /);
     assert.ok(e.message.includes(HOST), e.message);
-    assert.doesNotMatch(e.message, HERE_PATH);
+    noSshWords(e.message, failure);
   }
 });
 
@@ -233,7 +245,7 @@ test('#732: a host renamed or given new settings whose link can’t be refreshed
     for (const line of logged) {
       assert.ok(line.includes(HOST), line);
       assert.ok(line.includes(failure.kind), line);
-      assert.doesNotMatch(line, HERE_PATH);
+      noSshWords(line, failure);
     }
   }
 });
