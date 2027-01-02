@@ -189,7 +189,7 @@ export function topicRootLine(memory, se, t) {
       // The title names it; what it holds is the text an agent can quote (a draft, or a table’s rows) (#153).
       const b = root.block ?? {};
       const body = (root.valid && blockContent(memory.store, root, se)) || String(b.fallback ?? root.fallback ?? '');
-      return `${from} @${root.handle}’s ${blockNoun(b.type)}${titled(b.title)}: ${text(body)}${namedOnly(memory.store, root, se)}`;
+      return `${from} @${root.handle}’s ${blockNoun(b.type)}${titled(b.title)}: ${text(body)}${namedOnly(memory, root, se)}`;
     }
     default: {
       const line = describeItem(memory, root, se, READING.item, se);
@@ -257,7 +257,7 @@ export function describeItem(memory, i, se, n, reader) {
       const title = i.block.title ?? (i.block.type === 'app' ? i.block.fallback : null);
       const holds = body ? `${body.includes('\n') ? ':\n' : ': '}${body}` : '';
       // read_message, which reads it whole, gives the pictures themselves.
-      const unseen = n === Number.POSITIVE_INFINITY ? '' : namedOnly(memory?.store, i, se ?? reader);
+      const unseen = n === Number.POSITIVE_INFINITY ? '' : namedOnly(memory, i, se ?? reader);
       return `${text(`@${i.handle} showed ${what}${titled(title)}${holds}`)}${unseen}`;
     }
     case 'voice':

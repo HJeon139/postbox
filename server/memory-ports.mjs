@@ -3,6 +3,7 @@
 // is at its ceiling, so it calls this (designs/architecture/services.md, “The composition root”).
 
 import { Memory } from './memory-service.mjs';
+import { gotOf } from './review-picture-had.mjs';
 import { heldFor } from './wake-cards.mjs';
 
 /** What an agent reads of its conversation (designs/architecture/services.md, “Memory”). @param {any} rt */
@@ -17,6 +18,7 @@ export function memoryFor(rt) {
     apps: rt.apps,
     // The messages held for an agent on a card waiting for the person come into its catch-up (#693).
     catchUpLines: (se) => heldFor(rt, se),
+    picturesGot: (se, it) => gotOf(rt, se, it),
   });
   // The readers of an item brought forward read on from its stub, before the call returns (#1041).
   rt.bus.on('item.moved', ({ threadId, id, stubId }) => memory.moveMarkers(threadId, id, stubId));

@@ -10,7 +10,7 @@ A turn here lets its agent open the copies it names. A picture sent as a part ge
 
 ## A review’s line in a turn
 
-An agent the review doesn’t ask, such as one the person asks directly, gets the review as a line of its turn (`server/item-lines.mjs`), whose Markdown gives a picture as its name. The line says so, with the `read_message` that gives the picture (`namedOnly`, `server/review-picture-named.mjs`). Without it, reviewers asked the person to attach a picture they could have read, or said what one showed without looking. A reviewer whose turn carries the pictures, the review’s author and `read_message` itself don’t get it.
+An agent the review doesn’t ask, such as one the person asks directly, gets the review as a line of its turn (`server/item-lines.mjs`), whose Markdown gives a picture as its name. The line says so, with the `read_message` that gives the picture (`namedOnly`, `server/review-picture-named.mjs`). Without it, reviewers asked the person to attach a picture they could have read, or said what one showed without looking. A reviewer whose turn carries the pictures, the review’s author and `read_message` itself don’t get it. Nor does an agent that has had the pictures at this revision, by the record `read_message` goes by (`gotOf`, “The record”); one that has had some is told of the rest.
 
 ## Reads
 
