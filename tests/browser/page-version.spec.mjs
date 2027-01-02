@@ -51,7 +51,8 @@ test('3 a page whose HTML is another build’s than its first state loads itself
   await page.addInitScript(() =>
     addEventListener('pagehide', () => sessionStorage.setItem('drew', String(document.querySelector('#main[data-thread]') !== null))),
   );
-  await open(page, { loaded: () => expect.poll(() => pages, { message: 'it loads itself' }).toBe(2) });
+  // A whole page load, which takes CI more than an expect’s own 5 s when it’s busy.
+  await open(page, { loaded: () => expect.poll(() => pages, { message: 'it loads itself', timeout: 15_000 }).toBe(2) });
   expect(await page.evaluate(() => sessionStorage.getItem('drew')), 'before it drew').toBe('false');
   for (let i = 0; i < 4; i++) await still(page);
   await synced(page, app);
