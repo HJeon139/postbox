@@ -1,0 +1,59 @@
+// #2146 (designs/architecture/background-processes.md, “Writes between turns”, “Progress steps follow the work, not the
+// turn”): a progress block a background period shows holds at a turn’s end while the process’s latest
+// `background_tasks_changed` snapshot lists work, and stalls, with the agent told, at the first result after which it
+// lists none. Through the normal turn path, with the real Claude Code adapter playing a hand-cut recording.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { between, call, HELD, progress, STREAM, SUBAGENT } from './between-turns-room.mjs';
+import { until } from './live-process-room.mjs';
+
+/**
+ * STREAM with a turn the CLI starts itself while the subagent still runs, as a Monitor event’s would: the recording’s
+ * job-end turn (lines 47 to 58), played after the hold and before the subagent’s end, whose snapshot still lists it.
+ */
+const LISTED_TURN = [...STREAM.slice(0, HELD), ...SUBAGENT.slice(46, 58), ...STREAM.slice(HELD)];
+
+/**
+ * The room between turns, with the step of a block the period showed, and what each turn’s end in the process left:
+ * the step’s state, and the problems that turn’s lint turn carries to the agent. Not the lint turn’s own end.
+ */
+async function shownBetween() {
+  const r = await between({ stream: LISTED_TURN });
+  const shown = await call(r.rt, r.se.id, 'show_block', { block: progress('bk_sweep') }, r.token);
+  assert.equal(shown.result?.isError, false, shown.result?.content[0].text);
+  const item = r.store.items(r.t.id).find((/** @type {any} */ i) => i.kind === 'block' && i.block.id === 'bk_sweep');
+  const step = () => r.store.item(r.t.id, item.id)?.block.steps[0].state;
+  const ends = /** @type {{ turn: string, step: string, told: string[] }[]} */ ([]);
+  const endTurn = r.rt.checks.endTurn.bind(r.rt.checks);
+  r.rt.checks.endTurn = (/** @type {any} */ turn, /** @type {any} */ se, /** @type {any[]} */ took) => {
+    endTurn(turn, se, took);
+    if (turn.kind === 'lint') return; // the lint turn that tells the agent, in a process of its own
+    const problems = r.rt.checks.lints.get(turn.id)?.problems ?? [];
+    ends.push({
+      turn: turn.id,
+      step: step(),
+      told: problems.filter((/** @type {any} */ p) => p.scope?.id === 'bk_sweep').map((/** @type {any} */ p) => p.code),
+    });
+  };
+  r.go(); // a turn of the CLI’s own with the subagent still listed, then the subagent’s end and the turn for it
+  const exited = () => until(() => !r.rt.running.executionOf(r.se.id), 'the process exited');
+  return { ...r, step, ends, exited };
+}
+
+test('#2146 a step a background period showed isn’t stalled at a turn’s end while the snapshot lists the subagent', { timeout: 15_000 }, async () => {
+  const { ends, exited } = await shownBetween();
+  await until(() => ends.length > 0, 'a turn ended in the process with the subagent still listed');
+  assert.deepEqual(ends[0].told, [], 'the agent isn’t told of it');
+  assert.equal(ends[0].step, 'running', 'it holds: the work it follows runs on');
+  await exited();
+});
+
+test('#2146 a step a background period showed stalls, with the agent told, at the result after which nothing is listed', { timeout: 15_000 }, async () => {
+  const { ends, step, exited } = await shownBetween();
+  await exited();
+  assert.equal(ends.length, 2, `two turns ended in the process: ${JSON.stringify(ends)}`);
+  assert.equal(ends[1].step, 'stalled', 'it stalls at that turn’s end, not later at the exit');
+  assert.deepEqual(ends[1].told, ['steps-left-running'], 'and the agent is told, in that turn’s lint turn');
+  assert.equal(step(), 'stalled');
+});

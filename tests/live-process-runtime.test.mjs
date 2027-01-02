@@ -83,8 +83,11 @@ test('#1975 a turn ends at its result while its job runs on, and what waits for 
   await until(() => spawned.length === 2, 'the waiting message started a turn of its own, in a new process');
   await until(() => !rt.running.busy(se.id), 'and it ended');
   assert.notEqual(store.state.sessions[se.id].background, true, 'nothing left waiting on background work');
-  assert.equal(stepState(), 'stalled', 'the step held while the process ran stalls at its exit');
-  assert.match(spawned[1].stdin, /Your background work ended while progress steps were running/, 'and the agent is told, in its next turn');
+  // It stalls at the result after which the snapshot listed nothing, the job’s turn’s, not later at the exit (#2146).
+  assert.equal(stepState(), 'stalled', 'the step held while the job ran stalls once nothing is listed');
+  const told = (/** @type {RegExp} */ re) => spawned.some((s) => re.test(s.stdin));
+  await until(() => told(/Step “Run the job” was still running when your turn ended/), 'and the agent is told, in that turn’s lint turn');
+  assert.equal(told(/Your background work ended while progress steps were running/), false, 'not again at the exit');
   const kinds = store
     .items(t.id)
     .filter((i) => i.kind === 'agent')

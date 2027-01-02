@@ -13,7 +13,7 @@ export const call = (
   /** @type {string} */ token,
 ) => handleMcp(rt, sessionId, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, token);
 
-const SUBAGENT = fixture('background-subagent');
+export const SUBAGENT = fixture('background-subagent');
 /**
  * Hand-cut from background-subagent (2.1.296): its first lines, to the Agent call’s result (line 23), with the
  * background subagent listed (line 20), then a result of our own making, so the first turn ends with only the subagent
@@ -21,8 +21,13 @@ const SUBAGENT = fixture('background-subagent');
  * the subagent’s call to Postbox. Then the subagent’s end (lines 44 to 46), and the turn the CLI starts for it, to its
  * result (lines 47 to 58).
  */
-const STREAM = [...SUBAGENT.slice(0, 23), { type: 'result', subtype: 'success', is_error: false, result: 'Started.' }, SUBAGENT[33], ...SUBAGENT.slice(43, 58)];
-const HELD = 25;
+export const STREAM = [
+  ...SUBAGENT.slice(0, 23),
+  { type: 'result', subtype: 'success', is_error: false, result: 'Started.' },
+  SUBAGENT[33],
+  ...SUBAGENT.slice(43, 58),
+];
+export const HELD = 25;
 
 /** A progress block, as a background subagent shows it. @param {string} id */
 export const progress = (id) => ({
@@ -36,14 +41,15 @@ export const progress = (id) => ({
 
 /**
  * A room whose first turn ended at its result, in a topic thread if asked, with its process held between turns by the
- * background subagent. @param {{ topic?: boolean }} [o]
+ * background subagent, playing `stream` (STREAM unless given), held after its line HELD.
+ * @param {{ topic?: boolean, stream?: any[] }} [o]
  */
-export async function between({ topic = false } = {}) {
+export async function between({ topic = false, stream = STREAM } = {}) {
   let go = () => {};
   const resume = new Promise((r) => {
     go = () => r(undefined);
   });
-  const r = room([STREAM, 'block'], { pauseAfter: HELD, resume });
+  const r = room([stream, 'block'], { pauseAfter: HELD, resume });
   let where = r.t.id;
   if (topic) {
     const root = r.rt.threads.addItem(r.t.id, { kind: 'user', text: 'Look into the sweep.' });
