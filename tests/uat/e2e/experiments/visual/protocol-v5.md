@@ -1,6 +1,6 @@
 # Visual protocol 5: do the checks still add anything once agents show their pictures?
 
-Drafted on 2 January 2027 (UTC). Not approved, and not run. It waits for #2950, which puts an agent’s last screenshot on its reply and gives it to the agents it wakes. Protocols [1](protocol-v1.md) to [3](protocol-v3.md) tested this pull request’s checks without that, and they beat `main` on no case.
+Drafted on 2 January 2027 (UTC), and approved by the owner that day (“test first”). Not run yet. It follows #2950, which puts an agent’s last screenshot on its reply and gives it to the agents it wakes. Protocols [1](protocol-v1.md) to [3](protocol-v3.md) tested this pull request’s checks without that, and they beat `main` on no case.
 
 ## What a free replay says first
 
@@ -14,6 +14,8 @@ The checks as they are at `24f0a11e5`, run over the finished replies of protocol
 - **The one flag with #2950** counts a sentence about an unrelated fault on the page (“looks grey in the screenshot, not red”), which is worth telling the person.
 - **No diagram drawn in text and no arrow chain** in the 34.
 - **What it can’t say:** those requests said “tell me when it’s done”. None asked how the page looks now, and none was a hand-off. So two cases are left where the checks could still matter.
+
+**Changed before any run:** the checks looked for a picture only in the turn’s blocks. So with #2950 they called a screenshot already on the reply “not shown”, and asked for it again. They now count it (`tests/visual-opened-pictures.test.mjs`). The replay above already counted it, by hand.
 
 ## Cases
 
@@ -29,10 +31,10 @@ V2’s look sentences are counted by two readers from the final text, not by the
 
 ## Arms
 
-| Arm | Code                                                                   |
-| --- | ---------------------------------------------------------------------- |
-| D0  | `main` once #2950 is merged                                            |
-| D1  | This pull request on that same commit, kept as a branch before any run |
+| Arm | Code                                                           |
+| --- | -------------------------------------------------------------- |
+| D0  | `main` at `073eebefa`, which merged #2950                      |
+| D1  | This pull request on that same commit, kept as `exp/visual-d1` |
 
 Claude Code with Sonnet 5.5 at medium effort, on the owner’s Mac, one run at a time, a project of its own.
 
