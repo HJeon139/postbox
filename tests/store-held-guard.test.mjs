@@ -39,6 +39,7 @@ const PUBLISHED = {
   'share-back.mjs': ['shareToConversation'], // the topic’s question before the item; the item itself reads store.pending (#2067)
   'shell-runs.mjs': ['stopShellCommand'], // the person’s Stop on a command they see
   'standing-ask.mjs': ['askedFor'], // the prompt for a later turn: what the person has said
+  'standing-kept.mjs': ['keptFor'], // the prompt for a later turn: what still stands of what the person has said (#2310)
   'store-outage.mjs': ['settleOrphanTurns'], // at a reload, when nothing is held
   'thread-catch-up.mjs': ['threadTail', 'threadCatchUp', 'threadLines', 'readUpTo', 'reactionLines'], // prompts for a later turn
   'thread-summary.mjs': ['lineOf', 'lineOf', 'summarizeThread', 'summarizeThread'], // summaries for a later turn

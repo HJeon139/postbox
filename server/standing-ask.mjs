@@ -3,6 +3,7 @@
 
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
+import { KEPT_CHARS, KEPT_HEADING, keptFor, keptText } from './standing-kept.mjs';
 
 /** The most of one message a turn carries whole. */
 export const ASK_CHARS = 1_500;
@@ -14,11 +15,17 @@ const LINE = 100;
 /** After a compaction: the most of one message to the agent, and of all the whole ones, about 15,000 tokens (#2035). */
 const AGAIN_CHARS = 5_000;
 const AGAIN_WHOLE_CHARS = 60_000;
+/**
+ * The most the section holds outside a compaction’s first turn: under 5,200 for the newest, then the kept part’s
+ * heading and lines (server/standing-kept.mjs).
+ */
+export const SECTION_CHARS = 5_200 + KEPT_HEADING.length + KEPT_CHARS;
 
 /** @typedef {{ id: string, text: string, to: string[], answered?: boolean }} Said  one message of the person’s, whom it was to, and whether they’ve answered */
 /**
- * The messages a turn carries, oldest first, and how many came before them. again: the agent’s handle, on its first turn
- * after a compaction. @typedef {{ said: Said[], left: number, again?: string | null }} Asked
+ * The messages a turn carries, oldest first, and how many came before them. kept: what still stands, which the newest
+ * leave out. again: the agent’s handle, on its first turn after a compaction.
+ * @typedef {{ said: Said[], left: number, kept?: import('./standing-kept.mjs').Kept[], again?: string | null }} Asked
  */
 
 const NOTHING = Object.freeze({ said: [], left: 0 });
@@ -67,8 +74,13 @@ const MOST = Math.ceil((WHOLE_CHARS + LINES_CHARS) / 20);
  */
 export function askedFor(rt, turn) {
   const given = givenBy(turn.asked?.message);
+  // Nor one the person removed for this agent before it was read (#1404).
+  const skip = (/** @type {any} */ it) => given.has(it.id) || Boolean(it.removedFor?.includes(turn.sessionId));
+  const lineage = rt.threads.lineage(turn.threadId);
+  const kept = keptFor(rt, lineage, skip);
+  const inKept = new Set(kept.map((k) => k.id));
   let left = 0;
-  const said = rt.threads.lineage(turn.threadId).map((/** @type {string} */ id) => {
+  const said = lineage.map((/** @type {string} */ id) => {
     const here = markedItemsOf(rt.store.items(id), 'said');
     left += Math.max(0, here.length - MOST);
     return here.slice(-MOST);
@@ -76,12 +88,12 @@ export function askedFor(rt, turn) {
   const list = said
     .reverse()
     .flat()
-    // Nor one the person removed for this agent before it was read (#1404).
-    .filter((/** @type {any} */ it) => !given.has(it.id) && !it.removedFor?.includes(turn.sessionId));
+    .filter((/** @type {any} */ it) => !skip(it) && !inKept.has(it.id));
   const here = list.length ? rt.sessions.in(rt.threads.lineage(turn.threadId).at(-1)) : [];
   return {
     said: list.map((/** @type {any} */ it) => ({ id: it.id, text: String(it.text), to: it.to ?? [], answered: answered(rt, here, it) })),
     left,
+    kept,
     again: turn.asksDue ? (here.find((/** @type {any} */ se) => se.id === turn.sessionId)?.handle ?? null) : null,
   };
 }
@@ -140,7 +152,7 @@ const AGAIN =
 
 /** The section a turn’s facts carry, or nothing. @param {Asked} [asked] */
 export function askedText(asked = NOTHING) {
-  if (!asked.said.length) return '';
+  if (!asked.said.length && !asked.kept?.length) return '';
   const { whole, lines, before } = fitted(asked);
   // After a compaction, some of those left out may be to other agents, from between the whole ones.
   const [one, many] = asked.again ? ['other isn’t', 'others aren’t'] : ['earlier one isn’t', 'earlier ones aren’t'];
@@ -150,7 +162,7 @@ export function askedText(asked = NOTHING) {
 
 Oldest first. “Answered” means the agent it’s to has replied, so a question is closed, but a job or a rule holds until it’s done or a later message changes it, however many agents raise something else. Where two disagree, the later one counts.
 
-${[asked.again ? AGAIN : '', earlier, cut, ...whole].filter(Boolean).join('\n\n')}
+${[keptText(asked.kept ?? []), asked.again ? AGAIN : '', earlier, cut, ...whole].filter(Boolean).join('\n\n')}
 
 A message is for the agents it’s to, and for those they bring in. Don’t ask another agent about one it has answered, or do its work again. Before you start or ask for work, check which part of them that serves. What serves none of it, however real, goes in the report in a line. Whoever leads checks each part is done before the last report.`;
 }

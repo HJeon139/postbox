@@ -50,6 +50,8 @@ const MARKS = /** @type {const} */ ({
   },
   // The person’s own words (messages not taken back, and answers that aren’t the stand-in’s), for the stand-in (#2911).
   persons: { test: isPersons, keys: ['removed', 'standIn'] },
+  // What the person asked for or turned down that still stands, as a reader marked it (#2310).
+  kept: { test: (/** @type {any} */ it) => Boolean(it?.kept) && !it.removed, keys: ['kept', 'removed'] },
   // A turn’s end marks these stalled (stallSteps).
   running: {
     test: (/** @type {any} */ it) =>

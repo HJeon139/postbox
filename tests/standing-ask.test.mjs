@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { turnFacts } from '../server/adapters/guide.mjs';
-import { ASK_CHARS, askedFor, askedText } from '../server/standing-ask.mjs';
+import { ASK_CHARS, askedFor, askedText, SECTION_CHARS } from '../server/standing-ask.mjs';
 import { settle, setup } from './side-threads-fixture.mjs';
 
 const ASK =
@@ -158,10 +158,14 @@ test('a message the person removed before it was read is given to no agent, and 
   assert.deepEqual(ids('se_b'), ['it_1', 'it_3']);
 });
 
-test('what a turn carries costs the same however much the person has said', () => {
+test('what a turn carries costs the same however much the person has said, and stays within its bound with 12 kept', () => {
   let read = 0;
+  // 12 kept, each its longest: a 160-character sentence, a 40-character “To” and “rejection” (#2310).
+  const to = ['h'.repeat(24), 'k'.repeat(11)];
+  const sentence = (/** @type {number} */ i) => `Never ship ${i}: ${'x'.repeat(160)}`.slice(0, 160);
+  const kept = (/** @type {number} */ i) => ({ ...said(`it_${i}`, sentence(i), to), kept: { as: 'rejection', sentence: sentence(i) } });
   const many = new Proxy(
-    Array.from({ length: 50_000 }, (_, i) => said(`it_${i}`, `Note ${i}.`)),
+    Array.from({ length: 50_000 }, (_, i) => (i % 4_000 === 7 ? kept(i) : said(`it_${i}`, `Note ${i}.`))),
     {
       get(list, key) {
         if (/^\d+$/.test(String(key))) read++;
@@ -173,8 +177,10 @@ test('what a turn carries costs the same however much the person has said', () =
   rt.store.items = () => many;
   askedText(askedFor(rt, byTeammate()));
   read = 0;
-  askedText(askedFor(rt, byTeammate()));
+  const text = askedText(askedFor(rt, byTeammate()));
   assert.ok(read < 1_000, `a second turn read ${read} of 50,000`);
+  assert.equal([...text.matchAll(/^\[it_\d+\] To h{24} and k{11}, rejection: Never ship/gm)].length, 12, 'each of the 12 kept, whole');
+  assert.ok(text.length <= SECTION_CHARS, `${text.length} characters, within ${SECTION_CHARS}`);
 });
 
 test('the turn’s facts have the section last, and say what the list is and isn’t', () => {
