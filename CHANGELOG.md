@@ -2,6 +2,18 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.96.0 (2027-01-02)
+
+### Features
+
+- **models:** keep each harness's list current with no sheet opened
+- **models:** read each harness's newest low, medium or high model
+
+### Fixes
+
+- **models:** wait for a listing's CLI to end as Postbox closes
+- **models:** stop a harness's listing as Postbox closes
+
 ## 5.95.0 (2027-01-02)
 
 ### Features
