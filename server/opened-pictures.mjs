@@ -19,8 +19,17 @@ const SLACK_MS = 250;
 /** The calls that change a file. A shell command that changes one can’t be told from any other. */
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-/** Files of words, and those with no extension, such as a commit’s message: an edit of one changes no page, as a rule. */
-const WORDS = new Set(['', '.md', '.txt', '.log', '.diff', '.patch']);
+/** Files of words, those with no extension, such as a commit’s message, and SQL: an edit of one changes no page, as a rule. */
+const NO_PAGE = new Set(['', '.md', '.txt', '.log', '.diff', '.patch', '.sql']);
+
+/** Nor does an edit of a test, by the names tests go by: `.spec.` or `.test.` and an extension, `_test.` or `test_`. */
+const TEST_FILE = /[._](?:test|spec)\.\w+$|^test_/;
+
+/** @param {any} input  an edit’s */
+function mayChangePage(input) {
+  const name = basename(String(input?.file_path ?? input?.notebook_path ?? 'page.html'));
+  return !NO_PAGE.has(extname(name).toLowerCase()) && !TEST_FILE.test(name);
+}
 
 /** Not a notebook or a PDF, whose one picture would go under that file’s name. */
 const PICTURE_FILE = /\.(?:png|jpe?g|webp|gif)$/i;
@@ -45,7 +54,7 @@ function drop(rt, list) {
 }
 
 /**
- * A call the turn’s agent or its subagent made. An edit of a page drops the pictures opened before it, with any still
+ * A call the turn’s agent or its subagent made. An edit that may change a page (mayChangePage) drops the pictures opened before it, with any still
  * being stored: they may show what’s no longer there. A command may have changed one too, so it starts a new look: a
  * picture opened after it takes the place of those from before it (openedPicture).
  * @param {any} rt @param {any} turn @param {{ id?: string, name?: string, input?: any }} call
@@ -56,7 +65,7 @@ export function calledFor(rt, turn, call) {
   if (call.name === 'Bash') looks.look += 1;
   const text = call.name === 'Bash' ? call.input?.command : edit && (call.input?.content ?? call.input?.new_string);
   if (typeof text === 'string') looks.made.push({ at: Date.now(), text });
-  if (edit && !WORDS.has(extname(String(call.input?.file_path ?? call.input?.notebook_path ?? '.')).toLowerCase())) {
+  if (edit && mayChangePage(call.input)) {
     looks.edits += 1;
     drop(rt, [...openedOf(turn).values()]);
     turn.openedPictures = null;
@@ -65,13 +74,14 @@ export function calledFor(rt, turn, call) {
 }
 
 /**
- * Whether the turn made this file: one of its commands, or a file it wrote, names it, and it was written after that. A
- * file that’s only new on disk, such as an icon in a fresh worktree, isn’t the agent’s work.
+ * Whether the turn made this file: it was written after one of its commands, or a file it wrote, that names it or takes
+ * screenshots, whose names are often built (`w$w.png`). A file that’s only new on disk, such as an icon in a fresh
+ * worktree, isn’t the agent’s work.
  * @param {any} turn @param {string} path @param {number} written
  */
 function madeIn(turn, path, written) {
   const named = new RegExp(`(?<![\\w.-])${escapeRegExp(basename(path))}(?![\\w-])`);
-  return looksOf(turn).made.some((m) => m.at <= written + SLACK_MS && named.test(m.text));
+  return looksOf(turn).made.some((m) => m.at <= written + SLACK_MS && (/screenshot/i.test(m.text) || named.test(m.text)));
 }
 
 /**

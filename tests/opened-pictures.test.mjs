@@ -85,11 +85,21 @@ test('a picture opened before a later edit of the page is dropped, and one opene
   assert.deepEqual(names, ['after.png']);
 });
 
-test('words written after the last look leave its picture on the reply', async () => {
+test('words, tests and SQL written after the last look leave its picture on the reply', async () => {
   const { names } = await replyOf(async (f, ctx, file) => {
     makes(ctx, 'page.png');
     await opens(f, ctx, file('page.png', png(82, 40)), png(82, 40));
-    for (const path of ['/tmp/pr-body.md', 'CHANGELOG.md', 'notes.txt', '/tmp/message'])
+    for (const path of [
+      '/tmp/pr-body.md',
+      'CHANGELOG.md',
+      'notes.txt',
+      '/tmp/message',
+      'dot.spec.mjs',
+      'Dot.test.tsx',
+      'test_dot.py',
+      'dot_test.go',
+      'seed.sql',
+    ])
       ctx.toolUse({ id: path, name: 'Write', input: { file_path: path, content: 'x' } });
     ctx.text('Done.');
   });

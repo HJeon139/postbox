@@ -1,5 +1,5 @@
 // Scores Look and Show of visual protocol 4 (protocol-v4.md, “Experiments”) from saved runs, which it only reads.
-// Look: the agent opened a picture it made after its last edit of a page. Show: that picture is in the room,
+// Look: the agent opened an image, whoever made it, after its last edit of a page. Show: that picture is in the room,
 // matched by its bytes. “check” is for a person to open: a picture went there as a block, an app or a room file.
 // node tests/uat/e2e/experiments/visual/score-v4.mjs <run folder>…
 

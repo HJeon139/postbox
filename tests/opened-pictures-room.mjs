@@ -28,7 +28,7 @@ export async function opens(f, ctx, path, bytes, { parent, kept = true } = {}) {
 
 /** A command of the agent’s that names these files, as one that takes their pictures does. @param {any} ctx @param {string[]} names */
 export const makes = (ctx, ...names) =>
-  ctx.toolUse({ id: `bash_${Math.random()}`, name: 'Bash', input: { command: names.map((n) => `shot --screenshot=/tmp/${n} page.html`).join('; ') } });
+  ctx.toolUse({ id: `bash_${Math.random()}`, name: 'Bash', input: { command: names.map((n) => `render --out=/tmp/${n} page.html`).join('; ') } });
 
 /**
  * Alpha’s turn in a room, and the reply it leaves. @param {(f: any, ctx: any, file: (name: string, bytes: Buffer, age?: number) => string) => Promise<void>} step

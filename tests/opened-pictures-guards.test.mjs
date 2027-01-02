@@ -26,6 +26,21 @@ test('a picture that is new on disk but that nothing the agent ran or wrote made
   assert.deepEqual(names, []);
 });
 
+test('a picture written after a screenshot command or script is the agent’s, though neither names it, and one from before isn’t', async () => {
+  const loop = { name: 'Bash', input: { command: 'for w in 390 1000; do chrome --screenshot=$D/w$w.png page.html; done' } };
+  const script = { name: 'Write', input: { file_path: '/tmp/shot.mjs', content: 'await page.screenshot({ path: out });' } };
+  for (const call of [loop, script]) {
+    const { names } = await replyOf(async (f, ctx, file) => {
+      const logo = file('logo.png', png(88, 40), 5000);
+      ctx.toolUse({ id: 'shot', ...call });
+      await opens(f, ctx, logo, png(88, 40), { kept: false });
+      await opens(f, ctx, file('w390.png', png(89, 40)), png(89, 40));
+      ctx.text('Done.');
+    });
+    assert.deepEqual(names, ['w390.png'], call.name);
+  }
+});
+
 test('an agent that wasn’t told its pictures are shown has none on its reply', async () => {
   const { names } = await replyOf(
     async (f, ctx, file) => {
@@ -150,7 +165,7 @@ test('a picture still being stored as an edit comes, or as the turn ends, is dro
       };
     });
     go();
-    if (how === 'end') assert.deepEqual(await settled, [1, false], 'its bytes are let go');
+    if (how === 'end') assert.deepEqual(await Promise.race([settled, setTimeout(2000, 'kept')]), [1, false], 'its bytes are let go');
     assert.deepEqual(names, [], how);
   }
 });
