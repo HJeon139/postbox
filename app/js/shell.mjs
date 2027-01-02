@@ -8,7 +8,7 @@ import { installLine } from './install-line.mjs';
 import { nextNeedsYou } from './needs-nav.mjs';
 import { openNewThread } from './new-thread-sheet.mjs';
 import { openPalette } from './palette.mjs';
-import { projectPlaces } from './places-menu.mjs';
+import { openPlaces } from './places-menu.mjs';
 import { railHidden, railShown, toggleRail } from './rail-collapse.mjs';
 import { refreshRows, row, stripItem, updateRow } from './rail-row.mjs';
 import { ringFor } from './ring.mjs';
@@ -17,7 +17,7 @@ import { openNewAgent, openSettings } from './sheets.mjs';
 import './store-line.mjs';
 import { meButton } from './profile-tab.mjs';
 import { liveMembers, topbarSig } from './topbar-sig.mjs';
-import { closeWork, navigate, openMenu, openWork, route } from './ui.mjs';
+import { closeWork, openWork, route } from './ui.mjs';
 
 export { installLine, railHidden, toggleRail };
 
@@ -56,20 +56,6 @@ export function topbar({ title = '', threadId = null, projectId = null }) {
   const pid = t?.projectId ?? projectId;
   const project = pid ? S().projects[pid] : null;
   const n = needsYou().length;
-  const needsIn = (id) => needsYou().filter((se) => S().threads[se.threadId]?.projectId === id).length;
-  // The Postbox mark opens the places menu: every project, from anywhere, read when it opens, since the bar isn’t
-  // rebuilt for another project’s change (#986).
-  const places = (e) =>
-    openMenu(
-      e.currentTarget,
-      [
-        { heading: 'Projects' },
-        ...projectPlaces(Object.values(S().projects), pid, needsIn, (id) => navigate(`#/p/${id}`)),
-        'hr',
-        { label: 'Manage projects…', icon: 'gear', run: () => openSettings('projects') },
-      ],
-      { label: 'Go to' },
-    );
   // The rail can be hidden, in any view that has one; the choice is remembered.
   const railToggle =
     t || pid
@@ -97,7 +83,7 @@ export function topbar({ title = '', threadId = null, projectId = null }) {
         id: 'places-button',
         'aria-haspopup': 'menu',
         'aria-label': `Postbox: go to a project${n ? ` (${n} need you)` : ''}`,
-        onclick: places,
+        onclick: (e) => openPlaces(e.currentTarget, pid, openSettings),
       },
       h('span.mark', { 'aria-hidden': 'true' }),
       h('span.hide-sm', 'Postbox'),
