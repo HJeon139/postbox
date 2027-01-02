@@ -4,14 +4,13 @@
 import { READING } from '../shared/limits.mjs';
 import { senderName } from '../shared/profile.mjs';
 import { escapeRegExp } from '../shared/regex.mjs';
-import { MODEL_IMAGE_TYPES } from '../shared/remote-protocol-parts.mjs';
 import { commentAt, underLine } from '../shared/review-comments.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { amendedLine } from './amended-line.mjs';
 import { appCheckText } from './app-check-status.mjs';
+import { attachedText } from './attachment-lines.mjs';
 import { closedText } from './block-update.mjs';
 import { clipText, fenced } from './helpers.mjs';
-import { uploadNote } from './message-attachments.mjs';
 import { reviewText } from './review-text.mjs';
 
 const COMMAND_CONTEXT = 4000;
@@ -168,38 +167,6 @@ function answerText(b, a) {
     const picked = (v.selected ?? []).map((id) => b.options.find((o) => o.id === id)?.label ?? id);
     return `The person answered: ${[...picked, ...(v.other ? [`“${v.other}”`] : [])].join(' · ')}`;
   } else return `The person answered: ${a.voice ?? a.action}`;
-}
-
-/**
- * A message’s attachments, for the agent reading it (#671). A local agent gets the path it can open, as the turn the
- * message was sent to gives it (guide.mjs’s formatBody); one on a remote host gets their names, since only that turn
- * copies them there (remote/attachments.mjs). With no reader, the names alone.
- * @param {import('./memory-service.mjs').Memory} memory @param {any[] | undefined} list @param {any} reader  the session reading it, or null @param {string} id  the message’s
- */
-function attachedText(memory, list, reader, id) {
-  if (!list?.length) return '';
-  const remote = Boolean(reader && memory.placement?.hostOf(memory.personas.forSession(reader)));
-  const names = list.map((a) => {
-    const name = a.name ?? a.path;
-    const where = reader && !remote ? memory.assets.attachmentPath(reader.threadId, a) : null;
-    return `${where ? `${name} at ${where}` : name}${uploadNote(a)}`;
-  });
-  return ` [attached: ${names.join(', ')}]${howToSee(memory, list, reader, { remote, id })}`;
-}
-
-/**
- * What an agent reading an earlier message does to see its files (#2896): read_message gives the pictures to a backend
- * that sees a tool’s images, with no permission card, and on a host nothing opens the rest.
- * @param {import('./memory-service.mjs').Memory} memory @param {any[]} list @param {any} reader @param {{ remote: boolean, id: string }} o
- */
-function howToSee(memory, list, reader, { remote, id }) {
-  const sees = reader && memory.placement?.adapters?.get(memory.personas.forSession(reader)?.backend)?.capabilities?.images === true;
-  // By the upload Postbox stored: one that failed has none, and read_message has no picture of it to give.
-  const stored = (/** @type {any} */ a) => memory.store.state.files?.[a.fileId];
-  const pictures = sees ? list.filter((a) => stored(a)?.sha256 && MODEL_IMAGE_TYPES.includes(stored(a).type)).length : 0;
-  const see = pictures ? ` read_message { id: "${id}" } shows you the ${pictures === 1 ? 'picture' : 'pictures'}.` : '';
-  if (!remote || pictures === list.length) return see;
-  return `${see} Your host can’t open ${pictures ? 'the other files' : 'attachments from earlier messages yet'}: ask the person to paste what you need.`;
 }
 
 /**
