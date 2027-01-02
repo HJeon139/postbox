@@ -90,6 +90,23 @@ test('#2594 a child on a host keeps there what it left that git ignores, and its
   assert.ok(r.results()[0].includes(`kept them in ${kept}, on the computer it worked on: out/.`), r.results()[0]);
 });
 
+test('#2594 a child on another computer reads only its copy, so an ignored draft’s path in its task is its copy’s, as before', async (t) => {
+  const { r } = await roomWithHost(t);
+  writeFileSync(join(r.folder, '.gitignore'), 'scratch/\n');
+  mkdirSync(join(r.folder, 'scratch'));
+  writeFileSync(join(r.folder, 'scratch', 'draft.md'), 'the draft\n');
+  /** @type {any[]} */
+  const sent = [];
+  const send = r.rt.delivery.send.bind(r.rt.delivery);
+  r.rt.delivery.send = (/** @type {any} */ entry) => send(sent.push(entry) && entry);
+  start(r, `Read ${r.folder}/scratch/draft.md.`, { computer: 'dev-box' });
+  const { threadId, itemId } = await until(() => sent.find((e) => e.source === 'task'), 'its task');
+  const task = r.store.items(threadId).find((/** @type {any} */ i) => i.id === itemId).text;
+  assert.ok(task.includes(`Read ${r.child().child.place.dir}/scratch/draft.md.`), task);
+  r.rt.stop(childSession(r).id, { by: 'you' });
+  await r.gone();
+});
+
 test('#2592 the result of a child on another computer names the files it changed that set up agents and tools', async (t) => {
   const { r } = await roomWithHost(t);
   const said = start(r, 'Add a hook', { computer: 'dev-box' });
