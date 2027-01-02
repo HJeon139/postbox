@@ -101,13 +101,7 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     read_worktrees: (args) => readWorktrees(rt.work, threadId(), args),
     read_jobs: () => readJobs(rt, sessionId, threadId()),
     stop_job: (args) => stopOwnJob(rt, sessionId, threadId(), args),
-    read_conversation(args = {}) {
-      try {
-        return { ok: true, message: rt.memory.readConversation(se(), args) };
-      } catch (e) {
-        return { ok: false, message: e.message };
-      }
-    },
+    read_conversation: (args = {}) => readConversation(rt, se(), args),
     read_message(args = {}) {
       // A review’s pictures come back too (#2581), and a message’s (#2896), not only their names.
       return withReadPictures(rt, se(), turn, args, rt.memory.readMessage(se(), args), { hostImages });
@@ -119,6 +113,15 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
   };
   // Noted inside, recorded outside: a tool that calls another through `this` reaches the bare one, so both count it once.
   return orderedTools(rt.apps, sessionId, recordedTools(rt, turn, notedTools(turn, tools)), turn, period);
+}
+
+/** read_conversation: what it can’t read comes back as the tool’s refusal. @param {any} rt @param {any} se @param {any} args */
+function readConversation(rt, se, args) {
+  try {
+    return { ok: true, message: rt.memory.readConversation(se, args) };
+  } catch (/** @type {any} */ e) {
+    return { ok: false, message: e.message };
+  }
 }
 
 /**
