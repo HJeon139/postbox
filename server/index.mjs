@@ -154,7 +154,6 @@ export async function start({
   // Each backend’s models, from its harness here or on a host, each offering the last list it gave (#1302, #1304).
   const models = modelListsIn(dataDir, adapters, hosts, () => rt, !signIn);
   const rt = new Runtime({ store, adapters, config, blobs, narrator, spawnShell, hosts });
-  models.listen(rt); // how each model’s turns end (#1977), and its lists kept current beside them (#2980)
   // view_app’s browser, downloaded only after the person agrees (#95; designs/architecture/view-app.md, “Agents see their app”).
   startViewApp(rt, { dataDir, origin: () => `http://127.0.0.1:${/** @type {any} */ (server.address())?.port ?? port}` });
   const firstReal = ['claude-code', 'kiro-cli', 'antigravity-cli', 'codex'].find((b) => adapters.runsHere(b)) ?? 'mock';
@@ -164,7 +163,8 @@ export async function start({
   startupPass('settling the turns the restart cut off', () => settleInterrupted(rt));
   startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());
   startupPass('ending the replies still streaming', () => stopStreaming(rt));
-  await ready?.(); // before a schedule can come due and start an agent
+  await ready?.(); // before a schedule can come due and start an agent, or a harness is asked for its models
+  models.listen(rt); // how each model’s turns end (#1977), and its lists kept current beside them (#2980)
   startupPass('setting the schedules again', () => rt.rearmSchedules());
   startupPass('watching for stalled rooms', () => watchStalls(rt)); // #1746
   startupPass('watching for rooms stuck on the person', () => watchStandIn(rt, join(dataDir, 'stand-in.jsonl'))); // #2590

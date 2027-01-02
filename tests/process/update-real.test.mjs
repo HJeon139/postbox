@@ -51,11 +51,28 @@ async function until(holds, what) {
   for (const end = performance.now() + 20_000; !(await holds()); await sleep(50)) assert.ok(performance.now() < end, what);
 }
 
-test('until the starter says go, no agent starts, no message is given and nothing listens; then each is, once', async () => {
+/** A program for each harness that notes what it’s asked, and answers only its version. Gives what was asked so far. */
+function harnesses() {
+  const folder = tempDir('pb-update-harnesses-');
+  const log = join(folder, 'asked');
+  writeFileSync(log, '');
+  for (const name of ['CLAUDE', 'KIRO', 'AGY', 'CODEX']) {
+    const bin = join(folder, name.toLowerCase());
+    writeFileSync(bin, `#!/bin/sh\necho "${name} $*" >> "${log}"\n[ "$1" = --version ] && echo 99.0.0 || exit 1\n`, { mode: 0o755 });
+    process.env[`POSTBOX_${name}_BIN`] = bin;
+  }
+  const asked = () => readFileSync(log, 'utf8').split('\n').filter(Boolean);
+  return { asked, beyondVersion: () => asked().filter((line) => !/^\w+ --version$/.test(line)) };
+}
+
+test('until the starter says go, nothing starts, is asked for models, is given or listens; then each is, once', async () => {
+  const harness = harnesses();
   const dataDir = tempDir('pb-update-ready-');
-  const given = { dataDir, quiet: true, claudeHome: dataDir, port: await freeHighPort() };
+  const given = { dataDir, quiet: true, hosts: null, claudeHome: dataDir, port: await freeHighPort() };
   const before = await start({ ...given, listen: false });
   const ids = Object.keys(before.store.state.personas);
+  for (const backend of ['claude-code', 'kiro-cli', 'antigravity-cli', 'codex'])
+    before.store.emit('persona', { ...before.store.state.personas[ids[0]], id: `pe_${backend}`, handle: backend, backend });
   const project = await createProject(before.store, { name: 'P', folder: tempDir('pb-update-project-') });
   const t = before.rt.createThread({ projectId: project.id, title: 'T', personaIds: ids });
   const [waits, sleeps] = arrange.sessionsIn(before.rt, t.id);
@@ -69,15 +86,24 @@ test('until the starter says go, no agent starts, no message is given and nothin
   let seen;
   const after = await start({
     ...given,
+    probes: {}, // the real harnesses too, each of which is a stand-in here
     ready: async () => {
       await sleep(500);
-      seen = { listens: await running(given.port), events: readFileSync(join(dataDir, 'events-1.jsonl'), 'utf8') };
+      seen = {
+        listens: await running(given.port),
+        events: readFileSync(join(dataDir, 'events-1.jsonl'), 'utf8'),
+        asked: harness.asked(),
+        beyond: harness.beyondVersion(),
+      };
     },
   });
   try {
     assert.equal(seen.listens, null);
+    assert.ok(seen.asked.length >= 4, 'each was asked for its version');
+    assert.deepEqual(seen.beyond, [], 'and for nothing else');
     assert.ok(seen.events.includes('"type":"entry.add"'), 'the log is read after the room was made');
     assert.doesNotMatch(seen.events, /"type":"work\.add"/, 'no turn started');
+    await until(async () => new Set(harness.beyondVersion().map((line) => line.split(' ')[0])).size === 4, 'each is asked for its models after go');
     const replied = (/** @type {any} */ se) => Object.values(after.store.items(t.id)).some((i) => i.kind === 'agent' && i.sessionId === se.id);
     await until(async () => replied(waits) && replied(sleeps), 'the message and the schedule reach their agents after go');
   } finally {
