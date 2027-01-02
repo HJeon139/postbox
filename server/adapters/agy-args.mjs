@@ -46,9 +46,9 @@ export function agyArgs({ persona, model, effort, sessionId = null, prompt, addD
       'Postbox couldn’t start its permission hook, which keeps Web off for this Antigravity agent in Run everything, so the turn didn’t start. The hook needs agy 1.4.7 or newer. Turn Web on for this agent, or pick another permission mode.',
     );
   return [
-    // Both always passed, where agy takes them: left out, your agy settings would decide (#60).
-    '--model',
-    model,
+    // Passed wherever there’s one agy takes: left out, your agy settings decide (#60), as they do for an agent whose tier
+    // agy lists no model of.
+    ...(model ? ['--model', model] : []),
     ...(effort ? ['--effort', effort] : []),
     ...(sessionId ? ['--conversation', sessionId] : []),
     ...modeArgs(persona, { hookConfirmed }),

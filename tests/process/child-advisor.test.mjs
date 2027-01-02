@@ -30,6 +30,7 @@ function room(reply) {
   /** @type {any} */ (r.rt).adapters.models = {
     // Made-up ids from after today, so only a model read from the list passes.
     list: async (/** @type {string} */ backend) => ({ models: LISTS[backend] ?? [] }),
+    last: (/** @type {string} */ backend) => LISTS[backend] ?? [],
     tries: {
       ask: (/** @type {string} */ backend, /** @type {any} */ _host, /** @type {string} */ model, /** @type {any} */ ask, /** @type {AbortSignal} */ stop) => {
         asks.push({ backend, model, ask });
@@ -82,7 +83,7 @@ test('a failed consultation answers why, and the agent’s turn goes on', async 
 
 test('with no other vendor’s harness where the agent runs, or no question, nothing is asked', async () => {
   const alone = setup({ harnesses: { 'claude-code': CLAUDE_CODE_CAPABILITIES } });
-  /** @type {any} */ (alone.rt).adapters.models = { tries: { ask: () => assert.fail('asked') } };
+  /** @type {any} */ (alone.rt).adapters.models = { last: () => [], tries: { ask: () => assert.fail('asked') } };
   assert.match((await asked(alone, { question: 'Q' })).message, /No other vendor’s harness runs where you do/);
   const r = room(async () => ({ text: 'x' }));
   assert.match((await asked(r, { question: ' ' })).message, /in `question`/);
@@ -123,6 +124,7 @@ test('the advisor is never the agent’s own vendor, though another harness list
   const asks = [];
   /** @type {any} */ (r.rt).adapters.models = {
     list: async () => ({ models: ['claude-opus-9-0-thinking', 'gemini-9-pro'] }),
+    last: () => [],
     tries: {
       ask: recordTo(asks),
     },
@@ -139,6 +141,7 @@ test('a Codex agent asks Claude’s strongest family first, not the newest numbe
   const asks = [];
   /** @type {any} */ (r.rt).adapters.models = {
     list: async (/** @type {string} */ backend) => ({ models: LISTS[backend] ?? [] }),
+    last: (/** @type {string} */ backend) => LISTS[backend] ?? [],
     tries: {
       ask: recordTo(asks),
     },
@@ -183,6 +186,7 @@ test('an Antigravity agent asks Claude first, the strongest family', async () =>
   const asks = [];
   /** @type {any} */ (r.rt).adapters.models = {
     list: async (/** @type {string} */ backend) => ({ models: LISTS[backend] ?? [] }),
+    last: (/** @type {string} */ backend) => LISTS[backend] ?? [],
     tries: { ask: recordTo(asks) },
   };
   await asked(r, { question: 'Q' });
@@ -197,6 +201,7 @@ test('the asker’s vendor is its model’s, then its harness’s: an Antigravit
   const asks = [];
   /** @type {any} */ (r.rt).adapters.models = {
     list: async (/** @type {string} */ backend) => ({ models: LISTS[backend] ?? [] }),
+    last: (/** @type {string} */ backend) => LISTS[backend] ?? [],
     tries: { ask: recordTo(asks) },
   };
   r.rt.updatePersona(r.planner.id, { model: 'claude-opus-9-0' });

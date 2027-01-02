@@ -1,12 +1,9 @@
 // The model a tier means for an agent, where it runs: its harness’s last list, read through the tiers (shared/model-tiers.mjs).
 
-import { nextIn, tierIn } from '../shared/model-tiers.mjs';
+import { nextIn, ownModel, tierIn } from '../shared/model-tiers.mjs';
 import { hostOf } from './remote/placement.mjs';
 
 /** @typedef {import('../shared/model-setting.mjs').Tier} Tier */
-
-/** What a harness runs when it lists none of a tier’s families: its own default. Antigravity names none. @type {Record<string, string>} */
-const OWN = { codex: 'auto', 'kiro-cli': 'auto' };
 
 /**
  * The model a tier means on a harness, where the agent runs, or null when it lists none of its families, or can’t list.
@@ -30,7 +27,7 @@ export function modelNow(adapters, persona, tier) {
   const host = hostOf(persona);
   const models = adapters.models?.last(backend, host) ?? [];
   const first = tierIn(models, backend, tier, effort);
-  if (!first) return OWN[backend] ?? '';
+  if (!first) return ownModel(backend);
   const next = nextIn(models, backend, tier, effort, first);
   return next && adapters.models?.runs?.passesOver(backend, host, first, next) ? next : first;
 }

@@ -3,7 +3,7 @@
 // the one place settings change. Commands to an agent go through the composer, such as `@handle /stop`; a temporary
 // agent’s row has a Stop of its own (child-agents.mjs).
 
-import { BACKEND_NAMES, chipEffort, chipModel, modelName } from '/shared/agent-facts.mjs';
+import { BACKEND_NAMES, chipBeside, chipEffort, chipModel } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf } from './agent-facts.mjs';
@@ -151,7 +151,7 @@ function paintRow(n, se, depth, fresh = false) {
   paintChild(n, se, depth, Boolean(stayWords(se, words)));
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
-  const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
+  const model = chipBeside(f);
   const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
   // A temporary agent whose first turn waits for a place on its computer says so first (server/child-queue.mjs).

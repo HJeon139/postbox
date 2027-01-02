@@ -8,12 +8,13 @@ import { LEAN, setupChoice } from '../shared/claude-setup.mjs';
 import { isTier, tierOf } from '../shared/model-setting.mjs';
 import { carryOverWorkspaces, idLocalFolderName } from './adapters/folder.mjs';
 import { changedGuideRevision } from './adapters/persona-guide.mjs';
-import { DEFAULT_EFFORT, DEFAULT_MODEL, POSTBOX_SERVER } from './adapters/setup.mjs';
+import { DEFAULT_EFFORT, POSTBOX_SERVER } from './adapters/setup.mjs';
 import { placedFolder } from './folder-path.mjs';
 import { httpError } from './helpers.mjs';
 import { modelNow } from './model-tiers.mjs';
 import { checkedMode, runsAs } from './permission-modes.mjs';
 import { checkContextWindow, checkEffort, checkModel, checkSetup, handleOf } from './persona-checks.mjs';
+import { settleSavedModels } from './saved-models.mjs';
 import { setupFor } from './setup-context.mjs';
 import { newId } from './store.mjs';
 
@@ -32,13 +33,12 @@ function patchContextWindow(p, patch) {
 
 /**
  * The model a persona of this backend gets when it names none: the mock’s, else the one the New agent sheet would
- * start it on, from what its backend offers (shared/agent-facts.mjs, modelDefault, #390).
+ * start it on (shared/agent-facts.mjs, modelDefault, #390).
  * @param {import('./remote/placement.mjs').Placement} placement @param {string} backend
  */
 function defaultModelFor(placement, backend) {
   if (backend === 'mock') return 'mock';
-  const capabilities = placement.registeredAdapter({ backend })?.capabilities ?? {};
-  return modelDefault(backend, { defaultModel: DEFAULT_MODEL, backends: { [backend]: capabilities } });
+  return modelDefault(backend, placement.registeredAdapter({ backend })?.capabilities?.models);
 }
 
 export class Personas {
@@ -56,6 +56,7 @@ export class Personas {
     this.adapters = adapters;
     // Pin each live pre-upgrade persona’s default local workspace folder once by id (#2066).
     carryOverWorkspaces(store, hosted);
+    settleSavedModels(store, (saved, model) => this.#stored(saved, model));
   }
 
   // ── Finding ────────────────────────────────────────────────────────────────────────
@@ -103,12 +104,13 @@ export class Personas {
   }
 
   /**
-   * How a model is stored: a tier with the model it means now, which an older Postbox runs, or a named one as it is.
+   * How a model is stored: a tier with the model it means now, which an older Postbox runs; or one someone named, which
+   * says so, so nothing later takes it for one Postbox filled in.
    * @param {any} persona  its backend, host and effort @param {string} model
    */
   #stored(persona, model) {
-    if (!isTier(model)) return { model };
-    if (persona.backend === 'mock') return { model: 'mock' };
+    if (persona.backend === 'mock') return { model: isTier(model) ? 'mock' : model };
+    if (!isTier(model)) return { model, modelTier: { tier: 'named' } };
     const filled = modelNow(this.adapters, persona, model);
     return { model: filled, modelTier: { tier: model, filled } };
   }
@@ -119,8 +121,7 @@ export class Personas {
    */
   #modelPatch(p, { modelTier: _sent, ...patch }) {
     const model = patch.model ?? (patch.backend !== undefined || patch.remote !== undefined ? tierOf(p) : undefined);
-    if (isTier(model)) return { ...patch, ...this.#stored({ ...p, ...patch }, model) };
-    return patch.model !== undefined && p.modelTier ? { ...patch, modelTier: { tier: 'named' } } : patch;
+    return model === undefined ? patch : { ...patch, ...this.#stored({ ...p, ...patch }, model) };
   }
 
   /** The persona with that handle, ignoring case, among those not retired. @param {unknown} handle */

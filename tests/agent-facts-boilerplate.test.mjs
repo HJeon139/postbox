@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AGY_CAPABILITIES } from '../server/adapters/antigravity-cli.mjs';
 import { BOILERPLATES } from '../server/seed.mjs';
 import { applyBoilerplate } from '../shared/agent-facts.mjs';
 
-test('choosing GPT replaces a Claude model with the model offered by Codex', () => {
+test('choosing GPT replaces a Claude model with what a new Codex agent starts on, listed or not', () => {
   const draft = { backend: 'claude-code', model: 'claude-example', handle: 'helper', permissionMode: 'ask' };
   applyBoilerplate(
     draft,
@@ -12,7 +11,7 @@ test('choosing GPT replaces a Claude model with the model offered by Codex', () 
     { adapters: ['codex'], backends: { codex: { models: ['gpt-example'] } } },
   );
   assert.equal(draft.backend, 'codex');
-  assert.equal(draft.model, 'gpt-example');
+  assert.deepEqual([draft.model, draft.modelDefaulted], ['high', true]);
   assert.equal(draft.handle, 'helper');
   assert.equal(draft.permissionMode, 'ask');
   applyBoilerplate(
@@ -20,16 +19,6 @@ test('choosing GPT replaces a Claude model with the model offered by Codex', () 
     BOILERPLATES.find((b) => b.id === 'bp-critic'),
   );
   assert.equal(draft.backend, 'mock');
-});
-
-test('GPT leaves the model empty for the backend default when Codex lists no models', () => {
-  const draft = { model: 'claude-example' };
-  applyBoilerplate(
-    draft,
-    BOILERPLATES.find((b) => b.id === 'bp-gpt'),
-    { adapters: ['codex'] },
-  );
-  assert.equal(draft.model, '');
 });
 
 /** A boilerplate the person saved from a persona (seed.mjs, toBoilerplate). */
@@ -43,19 +32,17 @@ test('#1305 a boilerplate the person saved starts on its own model, though its b
   assert.deepEqual([st.backend, st.model], ['codex', 'my-gateway/gpt-custom']);
 });
 
-test('#1305 Postbox’s own Gemini boilerplate still falls back to a Gemini model agy lists', () => {
+test('a saved boilerplate on a tier starts on it, at the effort it keeps, and a generic one after it restores the default', () => {
   const st = sheet();
-  // agy’s capabilities, as the page’s config carries them: its preferred model decides the fallback (#390).
-  const config = {
-    adapters: ['claude-code', 'antigravity-cli'],
-    backends: { 'antigravity-cli': { ...AGY_CAPABILITIES, models: ['claude-sonnet-4-6', 'gemini-4-argon-medium'] } },
-  };
+  const config = { adapters: ['claude-code', 'antigravity-cli'], backends: { 'antigravity-cli': { models: ['gemini-9-neon-low'] } } };
+  applyBoilerplate(st, { ...saved('antigravity-cli', 'x'), modelTier: { tier: 'low', filled: 'x' }, effort: 'high' }, config);
+  assert.deepEqual([st.model, st.modelDefaulted, st.effort], ['low', false, 'high']);
   applyBoilerplate(
     st,
-    BOILERPLATES.find((b) => b.id === 'bp-gemini'),
+    BOILERPLATES.find((b) => b.id === 'bp-critic'),
     config,
   );
-  assert.deepEqual([st.backend, st.model], ['antigravity-cli', 'gemini-4-argon-medium']);
+  assert.deepEqual([st.backend, st.model, st.effort], ['claude-code', 'high', 'medium']);
 });
 
 test('#1305 every boilerplate Postbox ships says it’s Postbox’s own, and one saved from a persona doesn’t', async () => {

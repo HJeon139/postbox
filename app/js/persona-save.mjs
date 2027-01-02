@@ -5,6 +5,7 @@
 import { codexDefault } from '/shared/agent-facts.mjs';
 import { setupChoice } from '/shared/claude-setup.mjs';
 import { tierOf } from '/shared/model-setting.mjs';
+import { shownModel } from '/shared/tier-words.mjs';
 import { api, pageConfig, S } from './client.mjs';
 import { followStored, notSaved, openForm, otherPageLine, sameSet, saveChanges, toSend } from './form-start.mjs';
 import { saveRefused } from './sheets-place.mjs';
@@ -152,7 +153,11 @@ export function followPersona(form, { desc, ins, tools, run, paintRun, runBox })
   form.stored = () => (S().personas[form.key] ? shownPersona(S().personas[form.key]) : null);
   /** @type {Record<string, HTMLElement>} */
   const own = { description: desc, instructions: ins };
-  followStored(Object.values(lines), form, { show: shown, label: (k) => LABELS[k] ?? k, control: (k) => own[k] ?? runControl(runBox, k) });
+  followStored(Object.values(lines), form, {
+    show: (k, v) => (k === 'model' ? shownModel(run.backend, v) : shown(k, v)),
+    label: (k) => LABELS[k] ?? k,
+    control: (k) => own[k] ?? runControl(runBox, k),
+  });
   return lines;
 }
 
@@ -177,7 +182,7 @@ export function savePersona(form, { p, back, run, paintRun, runBox }) {
       if (form.alive()) return saveRefused(e, run, p, paintRun, runBox);
       // Kept the old setting rather than stop the agent’s work (narrow-confirm.mjs): nothing was saved, and nothing failed.
       if (e?.code === 'kept') return;
-      const put = (e.reopened?.put ?? []).map((/** @type {[string, any]} */ [k, v]) => String(shown(k, v)));
+      const put = (e.reopened?.put ?? []).map((/** @type {[string, any]} */ [k, v]) => String(k === 'model' ? shownModel(run.backend, v) : shown(k, v)));
       toast({ title: `Couldn’t save ${p.handle}`, text: notSaved(e.message, put), level: 'blocking' });
     });
 }

@@ -7,7 +7,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { AGY_CAPABILITIES, AGY_DEFAULT_MODEL } from '../../server/adapters/antigravity-cli.mjs';
+import { AGY_CAPABILITIES } from '../../server/adapters/antigravity-cli.mjs';
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code.mjs';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, focusIs, startPostbox, synced } from './postbox.mjs';
@@ -24,7 +24,7 @@ test.beforeAll(async () => {
   arrange.withAdapter(app.rt, { name: 'claude-code', capabilities: CLAUDE_CODE_CAPABILITIES, deliver: async () => {} });
   arrange.withAdapter(app.rt, {
     name: 'antigravity-cli',
-    capabilities: { ...AGY_CAPABILITIES, models: ['gemini-2.5-pro', AGY_DEFAULT_MODEL] },
+    capabilities: { ...AGY_CAPABILITIES, models: ['gemini-2.5-pro', 'gemini-9-neon-medium'] },
     deliver: async () => {},
   });
 });
@@ -102,13 +102,13 @@ test('#57 the new-agent sheet shows both, with their defaults, on the real backe
   await expect(publish).toHaveAttribute('aria-checked', 'false');
 });
 
-test('#358 the Gemini boilerplate picks the Antigravity CLI’s preferred Gemini model, though another Gemini model comes first', async ({ page }) => {
+test('#358 the Gemini boilerplate starts on Antigravity’s default tier, though another Gemini model comes first', async ({ page }) => {
   await personas(page);
   await page.locator('.dialog').getByRole('button', { name: 'New agent', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New agent' });
   await dialog.getByRole('radiogroup', { name: 'Boilerplate' }).getByRole('radio', { name: 'Gemini', exact: true }).click();
   await expect.soft(dialog.getByLabel('Backend'), 'the Antigravity CLI').toHaveValue('antigravity-cli');
-  await expect.soft(dialog.getByLabel('Model'), 'Postbox’s pick, not the first one listed').toHaveValue(AGY_DEFAULT_MODEL);
+  await expect.soft(dialog.getByLabel('Model'), 'the tier, not the first one listed').toHaveValue('Newest Neon');
   await expect.soft(dialog.getByLabel('Instructions'), 'its prompt').toHaveValue(/^# Gemini\n/);
 });
 

@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AGY_CAPABILITIES, AGY_DEFAULT_MODEL } from '../server/adapters/antigravity-cli.mjs';
-import { DEFAULT_EFFORT, DEFAULT_MODEL, effortOf, modelOf } from '../server/adapters/setup.mjs';
+import { AGY_CAPABILITIES } from '../server/adapters/antigravity-cli.mjs';
+import { DEFAULT_EFFORT, effortOf, modelOf } from '../server/adapters/setup.mjs';
 import { BOILERPLATES } from '../server/seed.mjs';
 import {
   applyBoilerplate,
@@ -12,7 +12,6 @@ import {
   chipEffort,
   chipModel,
   factsText,
-  GEMINI_MODEL,
   installNote,
   modelName,
   runsWith,
@@ -21,7 +20,7 @@ import {
   shortModel,
 } from '../shared/agent-facts.mjs';
 
-const config = { defaultModel: DEFAULT_MODEL, defaultEffort: DEFAULT_EFFORT };
+const config = { defaultEffort: DEFAULT_EFFORT };
 
 test('a short model name only where the id is unambiguous', () => {
   assert.equal(shortModel('claude-opus-5-5'), 'Opus 5.5');
@@ -93,7 +92,7 @@ test('an effort changed since the last turn says both', () => {
 
 test('the setting is what the server runs with: the persona, then the defaults, with no setting of the session’s own', () => {
   // A session that started on the mock, of a persona moved to a real backend, from before effort existed.
-  const persona = { backend: 'claude-code', model: DEFAULT_MODEL };
+  const persona = { backend: 'claude-code', model: '' };
   const se = { backend: 'mock', personaSnapshot: { model: 'mock', effort: 'low' } };
   const f = runsWith(se, persona, config);
   assert.equal(f.mock, false);
@@ -134,7 +133,7 @@ test('#208: a Claude Code too old to keep a memory per agent says so in the over
 });
 
 test('#120 L6: a Codex agent set to auto, or to a Claude model it ignores, reads as Codex’s default, never a Claude model', () => {
-  const config = { defaultModel: DEFAULT_MODEL, defaultEffort: DEFAULT_EFFORT };
+  const config = { defaultEffort: DEFAULT_EFFORT };
   for (const model of ['auto', 'claude-opus-5-5']) {
     const f = runsWith({}, { backend: 'codex', model, effort: 'medium' }, config);
     assert.equal(chipModel(f), 'Codex’s default');
@@ -149,63 +148,47 @@ test('#120 L6: a Codex agent set to auto, or to a Claude model it ignores, reads
   assert.equal(modelName('claude-code', 'claude-opus-5-5'), 'Opus 5.5');
 });
 
-test('picking the Gemini boilerplate prefers its model when offered, then the model a new Antigravity agent starts on', () => {
-  assert.equal(GEMINI_MODEL, AGY_DEFAULT_MODEL);
+test('picking the Gemini boilerplate starts on what a new Antigravity agent does, and a generic one restores the default', () => {
   const gemini = BOILERPLATES.find((b) => b.id === 'bp-gemini');
   const critic = BOILERPLATES.find((b) => b.id === 'bp-critic');
-  const st = { bp: 'bp-critic', backend: 'claude-code', model: DEFAULT_MODEL, effort: DEFAULT_EFFORT, instructions: '', description: '', tools: new Set() };
+  const st = { bp: 'bp-critic', backend: 'claude-code', model: 'high', effort: DEFAULT_EFFORT, instructions: '', description: '', tools: new Set() };
   const adapters = ['claude-code', 'antigravity-cli', 'mock'];
-  // b.model is offered, though not listed first: it still wins.
-  applyBoilerplate(st, gemini, {
-    ...config,
-    adapters,
-    backends: { 'antigravity-cli': { ...AGY_CAPABILITIES, models: ['gemini-2.5-pro', GEMINI_MODEL] } },
-  });
-  assert.deepEqual([st.bp, st.backend, st.model, st.effort], ['bp-gemini', 'antigravity-cli', GEMINI_MODEL, 'high']);
+  for (const models of [undefined, ['claude-sonnet-4-6', 'gemini-9-neon-low'], ['gpt-oss-120b-medium']]) {
+    applyBoilerplate(st, gemini, { ...config, adapters, backends: { 'antigravity-cli': { ...AGY_CAPABILITIES, ...(models ? { models } : {}) } } });
+    assert.deepEqual([st.bp, st.backend, st.model, st.effort], ['bp-gemini', 'antigravity-cli', 'medium', DEFAULT_EFFORT]);
+  }
   assert.deepEqual([...st.tools], ['shell', 'web.fetch']);
-  // A Claude model is listed first, and b.model isn’t offered: the first gemini-* model wins.
-  applyBoilerplate(st, gemini, {
-    ...config,
-    adapters,
-    backends: { 'antigravity-cli': { ...AGY_CAPABILITIES, models: ['claude-sonnet-4-6', 'gemini-2.5-pro'] } },
-  });
-  assert.deepEqual([st.backend, st.model, st.effort], ['antigravity-cli', 'gemini-2.5-pro', 'medium']);
-  // Only a GPT-OSS model is offered, with no gemini-* model at all: the one agy lists, as a new agent starts on (#390).
-  applyBoilerplate(st, gemini, { ...config, adapters, backends: { 'antigravity-cli': { ...AGY_CAPABILITIES, models: ['gpt-oss-120b-medium'] } } });
-  assert.deepEqual([st.backend, st.model, st.effort], ['antigravity-cli', 'gpt-oss-120b-medium', 'medium']);
-  // Before agy has listed any: b.model.
-  applyBoilerplate(st, gemini, { ...config, adapters, backends: { 'antigravity-cli': AGY_CAPABILITIES } });
-  assert.deepEqual([st.backend, st.model, st.effort], ['antigravity-cli', GEMINI_MODEL, 'high']);
-  // Switching back to a generic boilerplate restores the default backend, model and effort.
   applyBoilerplate(st, critic, { ...config, adapters, backends: { 'antigravity-cli': AGY_CAPABILITIES } });
-  assert.deepEqual([st.bp, st.backend, st.model, st.effort], ['bp-critic', 'claude-code', DEFAULT_MODEL, DEFAULT_EFFORT]);
+  assert.deepEqual([st.bp, st.backend, st.model, st.effort], ['bp-critic', 'claude-code', 'high', DEFAULT_EFFORT]);
 });
 
 test('unavailable backend boilerplates are disabled with a reason, and switching backend by hand resets incompatible models', () => {
   const gemini = BOILERPLATES.find((b) => b.id === 'bp-gemini');
-  const st = { bp: 'bp-critic', backend: 'claude-code', model: DEFAULT_MODEL, effort: DEFAULT_EFFORT, instructions: '', description: '', tools: new Set() };
+  const st = { bp: 'bp-critic', backend: 'claude-code', model: 'high', effort: DEFAULT_EFFORT, instructions: '', description: '', tools: new Set() };
   // Without antigravity-cli installed, the boilerplate is unavailable and doesn’t apply onto Claude.
   assert.equal(boilerplateUnavailable(gemini, { adapters: ['claude-code', 'mock'] }), 'Antigravity CLI not on this computer');
   assert.equal(applyBoilerplate(st, gemini, { ...config, adapters: ['claude-code', 'mock'] }), false);
-  assert.equal(st.backend, 'claude-code');
-  assert.equal(st.model, DEFAULT_MODEL);
-  // Picking Gemini and then switching Runs on to Claude Code by hand resets both model and effort.
-  const cfg = { ...config, adapters: ['claude-code', 'antigravity-cli', 'kiro-cli', 'mock'], backends: { 'antigravity-cli': AGY_CAPABILITIES } };
+  assert.deepEqual([st.backend, st.model], ['claude-code', 'high']);
+  // Picking Gemini and then switching Runs on to Claude Code by hand gives Claude Code’s own default.
+  const agy = { ...AGY_CAPABILITIES, models: ['gemini-9-neon-low'] };
+  const cfg = { ...config, adapters: ['claude-code', 'antigravity-cli', 'kiro-cli', 'mock'], backends: { 'antigravity-cli': agy } };
   applyBoilerplate(st, gemini, cfg);
-  assert.deepEqual([st.backend, st.model, st.effort], ['antigravity-cli', GEMINI_MODEL, 'high']);
   selectBackend(st, 'claude-code', cfg);
-  assert.deepEqual([st.backend, st.model, st.effort], ['claude-code', DEFAULT_MODEL, DEFAULT_EFFORT]);
-  // Switching from Claude Code with Sonnet selected to Kiro (which has no reported catalog) keeps Sonnet; switching from Antigravity to Kiro resets.
-  st.model = 'claude-sonnet-5-5';
-  st.effort = 'high';
+  assert.deepEqual([st.backend, st.model, st.effort], ['claude-code', 'high', DEFAULT_EFFORT]);
+  // A model they typed stays on a backend with no reported catalog, unless the last backend listed it.
+  const typed = { model: 'claude-sonnet-5-5', modelDefaulted: false, effort: 'high' };
+  Object.assign(st, typed);
   selectBackend(st, 'kiro-cli', cfg);
   assert.deepEqual([st.backend, st.model, st.effort], ['kiro-cli', 'claude-sonnet-5-5', 'high']);
-  applyBoilerplate(st, gemini, cfg);
+  Object.assign(st, typed, { backend: 'antigravity-cli', model: 'gemini-9-neon-low' });
   selectBackend(st, 'kiro-cli', cfg);
-  assert.deepEqual([st.backend, st.model, st.effort], ['kiro-cli', DEFAULT_MODEL, DEFAULT_EFFORT]);
+  assert.deepEqual([st.backend, st.model, st.effort], ['kiro-cli', 'auto', DEFAULT_EFFORT]);
+  // A tier they chose stays: every backend has one.
+  Object.assign(st, { backend: 'claude-code', model: 'low', modelDefaulted: false });
+  selectBackend(st, 'antigravity-cli', cfg);
+  assert.deepEqual([st.backend, st.model, st.modelDefaulted], ['antigravity-cli', 'low', false]);
   // A backend without a reported catalog (such as kiro-cli) keeps its own custom model when re-selected.
-  st.backend = 'kiro-cli';
-  st.model = 'gpt-5.6-terra';
+  Object.assign(st, { backend: 'kiro-cli', model: 'gpt-5.6-terra' });
   selectBackend(st, 'kiro-cli', cfg);
   assert.equal(st.model, 'gpt-5.6-terra');
 });

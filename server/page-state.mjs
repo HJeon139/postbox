@@ -2,7 +2,7 @@
 // the store’s status, and the configuration the page reads once.
 
 import { pageInbox } from '../shared/inbox-page.mjs';
-import { DEFAULT_EFFORT, DEFAULT_MODEL, EFFORT_LEVELS, REAL_BACKEND_TOOLS } from './adapters/setup.mjs';
+import { DEFAULT_EFFORT, EFFORT_LEVELS, REAL_BACKEND_TOOLS } from './adapters/setup.mjs';
 import { liveSnapshots } from './live-buffer.mjs';
 import { publicHeaders, publicLive, publicState, publicStatus } from './public-state.mjs';
 import { PERMISSION_MODES } from './runtime.mjs';
@@ -40,7 +40,6 @@ export function pageState({ store, rt, adapters, origin, demo, real, config, hea
       // What each one can do (#117), so the page hides what a backend can’t honor rather than checking its name;
       // local: whether it runs on this computer, since one that can run on a host is listed without its CLI here.
       backends: Object.fromEntries(adapters.names().map((n) => [n, { ...(adapters.get(n).capabilities ?? {}), local: adapters.runsHere(n) }])),
-      defaultModel: DEFAULT_MODEL,
       effortLevels: EFFORT_LEVELS,
       defaultEffort: DEFAULT_EFFORT,
       permissionModes: PERMISSION_MODES,

@@ -161,7 +161,7 @@ test('CLI arguments follow the persona’s permission mode and the session', () 
   assert.deepEqual(auto.slice(auto.indexOf('--permission-mode'), auto.indexOf('--permission-mode') + 2), ['--permission-mode', 'auto'], 'auto is the default');
   assert.ok(auto.includes('--permission-prompt-tool'), 'what auto mode can’t decide comes to you');
   const ask = claudeArgs({ ...base, persona: { permissionMode: 'ask', model: 'mock' }, resume: false });
-  assert.deepEqual(ask.slice(ask.indexOf('--model'), ask.indexOf('--model') + 2), ['--model', 'claude-opus-5-5']);
+  assert.deepEqual(ask.slice(ask.indexOf('--model'), ask.indexOf('--model') + 2), ['--model', 'opus']);
   assert.ok(ask.includes('--session-id') && !ask.includes('--resume'));
   assert.deepEqual(ask.slice(ask.indexOf('--permission-mode'), ask.indexOf('--permission-mode') + 2), ['--permission-mode', 'manual']);
   assert.ok(ask.includes('--permission-prompt-tool'));
@@ -784,7 +784,7 @@ test('#60: Claude Code is always passed the model and the effort, with the defau
     // A persona from before effort existed, an unknown level, and the mock’s model.
     [{ model: 'claude-opus-5-5' }, 'claude-opus-5-5', 'medium'],
     [{ model: 'claude-opus-5-5', effort: 'ultra' }, 'claude-opus-5-5', 'medium'],
-    [{ model: 'mock' }, 'claude-opus-5-5', 'medium'],
+    [{ model: 'mock' }, 'opus', 'medium'],
   ]) {
     const args = claudeArgs({ ...base5, persona });
     assert.deepEqual([after(args, '--model'), after(args, '--effort')], [model, effort], JSON.stringify(persona));

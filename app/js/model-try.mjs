@@ -5,10 +5,14 @@
 
 import { BACKENDS } from '/shared/agent-facts.mjs';
 import { isModelId } from '/shared/model-ids.mjs';
+import { isTier } from '/shared/model-setting.mjs';
 import { h } from './dom.mjs';
 import { ask } from './requests.mjs';
 
-/** Where a model would run, as the field’s words say it: its source (model-field.mjs), and “here” or “on build-box”. @typedef {{ source: string, where: string }} Place */
+/**
+ * What would be tried and where: its source (model-field.mjs), “here” or “on build-box”, the model its harness is asked
+ * for, and how the field names it, which differ for a tier. @typedef {{ source: string, where: string, model: string, name: string }} Place
+ */
 
 const keyOf = (/** @type {string} */ source, /** @type {string} */ model) => JSON.stringify([source, model]);
 const backendName = (/** @type {any} */ st) => BACKENDS.find(([id]) => id === st.backend)?.[1] ?? st.backend;
@@ -17,13 +21,13 @@ const backendName = (/** @type {any} */ st) => BACKENDS.find(([id]) => id === st
  * What the line says of the model in the field because of a try: that it’s under way (st.trying), or why the last one
  * couldn’t tell (st.tried, by source and model); else null, and the line says what’s kept of the model’s last turn. @param {any} st @param {Place} place
  */
-export function tryWords(st, { source, where }) {
-  if (st.trying?.source === source && st.trying.model === st.model) return `Trying ${st.model} ${where}…`;
-  return st.tried?.[keyOf(source, st.model)] ?? null;
+export function tryWords(st, { source, where, model, name }) {
+  if (st.trying?.source === source && st.trying.model === model) return `Trying ${name} ${where}…`;
+  return st.tried?.[keyOf(source, model)] ?? null;
 }
 
-/** Whether what’s kept of the model in the field is a try this sheet made. @param {any} st @param {string} source */
-export const triedHere = (st, source) => Boolean(st.triedHere?.has(keyOf(source, st.model)));
+/** Whether what’s kept of the model in the field is a try this sheet made. @param {any} st @param {string} source @param {string} model */
+export const triedHere = (st, source, model) => Boolean(st.triedHere?.has(keyOf(source, model)));
 
 /** What the button does and what it costs, beside it at all times. @param {any} st @param {string} where */
 const tryHelp = (st, where) =>
@@ -31,7 +35,7 @@ const tryHelp = (st, where) =>
 
 /**
  * The button. It stays in place and keeps focus while a try runs, dimmed, as a pressed control does (press-once.mjs).
- * @param {any} st @param {{ idp: string }} opts @param {Place} place
+ * @param {any} st @param {{ idp: string }} opts @param {() => Place} place  read at the press, since they may have typed since
  * @param {() => void} changed  writes the field’s line, suggestions and button again in place
  */
 export function tryButton(st, { idp }, place, changed) {
@@ -43,7 +47,7 @@ export function tryButton(st, { idp }, place, changed) {
       'aria-describedby': `${idp}-m-try-help`,
       'aria-disabled': String(Boolean(st.trying)),
       'aria-busy': String(Boolean(st.trying)),
-      onclick: () => tryModel(st, place, changed),
+      onclick: () => tryModel(st, place(), changed),
     },
     'Try it',
   );
@@ -53,15 +57,15 @@ export function tryButton(st, { idp }, place, changed) {
 export const tryHelpLine = (st, { idp }, where) => h('span.help', { id: `${idp}-m-try-help` }, tryHelp(st, where));
 
 /** @param {any} st @param {Place} place @param {() => void} changed */
-async function tryModel(st, { source, where }, changed) {
+async function tryModel(st, { source, where, model }, changed) {
   if (st.trying) return;
-  const { model, backend } = st;
+  const { backend } = st;
   const key = keyOf(source, model);
   st.tried ??= {};
   // Trying a model is choosing it: Postbox no longer picks another in its place, whatever the try says.
   st.modelDefaulted = false;
   if (!isModelId(model)) {
-    st.tried[key] = 'Type a model’s ID first.';
+    st.tried[key] = isTier(st.model) ? `${backendName(st)} hasn’t listed a model for this tier yet.` : 'Type a model’s ID first.';
     return changed();
   }
   delete st.tried[key];

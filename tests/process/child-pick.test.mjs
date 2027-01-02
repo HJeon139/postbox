@@ -57,7 +57,7 @@ test('#2697 a strong pick on the parent’s harness runs the parent’s model at
   await until(() => r.child(), 'the child');
   const child = r.child();
   assert.equal(child.backend, 'codex');
-  assert.equal(child.model, r.planner.model, 'the parent’s model');
+  assert.equal(child.model, 'gpt-6-terra', 'what the parent’s tier means now');
   assert.notEqual(r.planner.effort, 'high', 'not the parent’s own effort');
   assert.equal(child.effort, 'high');
 });
@@ -88,7 +88,7 @@ test('#2697 a failed pick starts the helper as with no pick, on its parent’s h
     await until(() => r.child(), 'the child');
     const child = r.child();
     assert.equal(child.backend, 'codex', 'the parent’s harness');
-    assert.equal(child.model, r.planner.model, 'and model');
+    assert.equal(child.model, 'gpt-6-terra', 'and what its tier means now');
     await until(() => said.ok, 'the answer');
     assert.match(said.message, /\(Postbox couldn’t pick for it: [^)]+\. So it runs as you do\.\)/);
   }

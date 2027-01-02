@@ -17,6 +17,9 @@ const version = (id) =>
     .map(Number)
     .filter((n) => n < DATE);
 
+/** That version as people write it, or nothing for an id that names none: 5.6 for claude-opus-5-6. @param {string} id */
+export const versionOf = (id) => version(id).join('.');
+
 /** The efforts an id may end with, lowest first. */
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
@@ -43,10 +46,10 @@ const newestFirst = (effort) => (a, b) => {
 };
 
 /** Whether two ids are one release of a family under two names, as with an effort or a date. @param {string} a @param {string} b @param {string[]} family */
-const sameRelease = (a, b, family) => of(family)(a) && of(family)(b) && String(version(a)) === String(version(b));
+const sameRelease = (a, b, family) => namesFamily(family)(a) && namesFamily(family)(b) && String(version(a)) === String(version(b));
 
 /** Whether an id names a family. @param {string[]} family @returns {(id: string) => boolean} */
-const of = (family) => (id) => family.some((name) => id.toLowerCase().includes(name));
+export const namesFamily = (family) => (id) => family.some((name) => id.toLowerCase().includes(name));
 
 /**
  * The next newest after `first` of the same families (newestOf), leaving out its own release under another name.
@@ -62,7 +65,7 @@ export const nextAfter = (models, families, effort, first, keep = () => true) =>
 export function newestOf(models, families, effort, keep = () => true) {
   const may = models.filter(keep);
   for (const family of families) {
-    const fit = may.filter(of(family));
+    const fit = may.filter(namesFamily(family));
     if (fit.length) return fit.sort(newestFirst(effort))[0];
   }
   return null;

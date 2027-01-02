@@ -100,7 +100,8 @@ test('small is the newest low-cost model its harness lists now, at low effort; a
     assert.deepEqual(await startedWith(listing(harness, models), { model: 'small' }), [small, 'low'], `${harness} small`);
     assert.deepEqual(await startedWith(listing(harness, models), { model: models[0] }), [models[0], 'high'], `${harness} another it lists`);
     const r = listing(harness, models);
-    assert.deepEqual(await startedWith(r, {}), [r.store.state.personas[r.planner.id].model, 'high'], `${harness} none`);
+    const started = await startedWith(r, {});
+    assert.deepEqual(started, [turnsOf(r, 'planner')[0].c.persona.model, 'high'], `${harness} none: what its parent runs`);
   }
 });
 

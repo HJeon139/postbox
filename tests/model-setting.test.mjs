@@ -163,7 +163,7 @@ test('a tier that moved is not “not the model you set”, and a harness that r
   const before = factsText(runsWith(r.store.pending.session(a.se.id), r.stored(a), {}));
   assert.doesNotMatch(before, /not the model/, 'the list moved, and no turn has run since');
   assert.doesNotMatch(await answers('gpt-9-astra'), /not the model/);
-  assert.match(await answers('gpt-9-mini'), /gpt-9-mini · not the model you set: gpt-9-astra/);
+  assert.match(await answers('gpt-9-mini'), /gpt-9-mini · not the model you set: Newest Astra/);
 });
 
 test('a host turn attached again has no model to read its answer against, since the tier may have moved since', async () => {

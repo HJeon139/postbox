@@ -9,8 +9,9 @@ import { rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { agentEnv } from '../../shared/agent-env.mjs';
-import { AGY_DEFAULT_MODEL, AGY_RETIRED_DEFAULTS, modelDefault } from '../../shared/agent-facts.mjs';
 import { TOOL_DEFS } from '../../shared/mcp-tools.mjs';
+import { tierOf } from '../../shared/model-setting.mjs';
+import { tierIn } from '../../shared/model-tiers.mjs';
 import { cleanSaid } from '../../shared/text-parts.mjs';
 import { HarnessEvents } from '../harness-events.mjs';
 import { withQuota } from '../harness-failure.mjs';
@@ -18,6 +19,7 @@ import { firstSentence } from '../harness-tools.mjs';
 import { HOOK_REFUSES, whoHolds } from '../remote/host/agy-bypass.mjs';
 import { HOOK_SCRIPT } from '../remote/host/agy-hook.mjs';
 import { agyHookCommand, agySupportsHooks, confirmAgyHook, probeAgyHook } from '../remote/host/agy-hook-check.mjs';
+import { claudeFilled } from '../saved-models.mjs';
 import { describeTool } from '../tool-labels.mjs';
 import { besideNote, noWorktreeStep } from './agent-own-folder.mjs';
 import { agentPlace, agentWorktree, turnFolders, worktreeNote } from './agent-worktree.mjs';
@@ -49,7 +51,7 @@ import { refuseAgyTurn } from './hosts-copy.mjs';
 import { noCompaction } from './no-compaction.mjs';
 import { listProcesses, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceSpawned } from './prompt-sent.mjs';
-import { DEFAULT_MODEL, EFFORT_LEVELS, effortOf, modelOf, recorderFor, setupOf, TOOL_WORDS, toolsOff } from './setup.mjs';
+import { EFFORT_LEVELS, effortOf, modelOf, recorderFor, setupOf, TOOL_WORDS, toolsOff } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
 import { agyTurnTokens } from './turn-tokens.mjs';
 import { agyResult } from './work-calls.mjs';
@@ -57,21 +59,18 @@ import { agyResult } from './work-calls.mjs';
 export { agyModelIds as modelIds } from '../../shared/model-ids.mjs';
 // exitError and resetIn moved to agy-errors.mjs, and findAgy, agyVersion and agyModels to agy-cli-probes.mjs; kept
 // here for those that import them from this module.
-export { AGY_CAPABILITIES, AGY_DEFAULT_MODEL, agyModels, agyVersion, exitError, findAgy, resetIn };
+export { AGY_CAPABILITIES, agyModels, agyVersion, exitError, findAgy, resetIn };
 
 /**
- * The model to pass. A persona that names none gets Postbox’s default, Claude’s, which agy may not offer: then it
- * runs the model a new Antigravity agent starts on (modelDefault, #390). So does one still on a default Postbox
- * filled in before, once agy’s list no longer holds it (AGY_RETIRED_DEFAULTS, #1977). Any other model the persona
- * named is passed as it is, and agy says if it doesn’t know it.
+ * The model to pass, or none, and agy picks its own. An agent set to a tier has the model worked out where it runs. An
+ * older one on no model, or kept on the one Postbox filled in for Claude Code, which agy doesn’t list, runs what a new
+ * Antigravity agent would (#390). Any other model the persona named is passed as it is, and agy says if it doesn’t know it.
  * @param {any} persona @param {string[]} [offered]  the models agy last listed
  */
 export function agyModel(persona, offered = []) {
-  const model = modelOf(persona);
-  // A default Postbox once filled in, which agy’s list no longer holds, is Postbox’s to replace (#1977).
-  const retired = AGY_RETIRED_DEFAULTS.includes(model) && offered.length > 0;
-  if (offered.includes(model) || (model !== DEFAULT_MODEL && !retired)) return model;
-  return modelDefault('antigravity-cli', { defaultModel: DEFAULT_MODEL, backends: { 'antigravity-cli': AGY_CAPABILITIES } }, offered);
+  const model = modelOf({ ...persona, backend: 'antigravity-cli' });
+  if (tierOf(persona) || (model && (offered.includes(model) || !claudeFilled(model)))) return model;
+  return tierIn(offered, 'antigravity-cli', 'medium', effortOf(persona)) ?? '';
 }
 
 /** The effort levels agy takes with a base Gemini model (recorded: “gemini-3.8-flash has no "xhigh" effort”). */
