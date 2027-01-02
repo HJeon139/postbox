@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
+import { agentError, codeOf, failedWith } from '../error-words.mjs';
 
 const FILE = 'kiro-agents.json';
 /** The name kiro-cli.mjs gives a turn’s agent: postbox-, the handle’s letters, digits, _ and -, and 8 hex. */
@@ -76,10 +77,16 @@ const gone = (file) =>
  * @param {string} file @param {string} text @param {string} root  the work root
  */
 export async function writeKiroAgent(file, text, root) {
-  await change(root, (notes) => [...notes.filter((n) => n.file !== resolve(file)), { file: resolve(file), sha256: hashOf(text) }]);
-  await mkdir(dirname(file), { recursive: true });
-  // Never over a file or a link already there, and readable only by you, as the host daemon writes one (cleanup.mjs).
-  await writeFile(file, text, { flag: 'wx', mode: 0o600 });
+  try {
+    await change(root, (notes) => [...notes.filter((n) => n.file !== resolve(file)), { file: resolve(file), sha256: hashOf(text) }]);
+    await mkdir(dirname(file), { recursive: true });
+    // Never over a file or a link already there, and readable only by you, as the host daemon writes one (cleanup.mjs).
+    await writeFile(file, text, { flag: 'wx', mode: 0o600 });
+  } catch (e) {
+    // By its code: Node’s own message names the Kiro home’s place on this computer, and a turn’s error reaches agents (#732).
+    console.error(`Postbox couldn’t write a Kiro agent file: ${/** @type {any} */ (e)?.message ?? e}`);
+    throw agentError(failedWith('Postbox couldn’t write the Kiro agent file for this turn', e, 'Check that you can write to the Kiro home folder.'), codeOf(e));
+  }
 }
 
 /**
