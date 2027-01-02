@@ -38,6 +38,9 @@ export const CODEX_CAPABILITIES = Object.freeze({
   promptImages: 'paths',
   // And those a tool returns (protocol/src/models.rs), such as read_message’s.
   images: true,
+  // But it calls tools from scripts, and most print an answer whole, its images as text (designs/architecture/review-pictures.md,
+  // “A file for Codex”). Here its pictures go as files, which its view_image opens.
+  scriptsTools: true,
   // Postbox’s skills only, as an extra skills root (codex-thread.mjs): the sheet lists those (#207).
   skills: 'postbox',
   remote: CODEX_REMOTE,

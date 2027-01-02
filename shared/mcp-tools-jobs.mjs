@@ -4,7 +4,7 @@
 export const JOB_TOOL_DEFS = [
   {
     name: 'read_jobs',
-    description: 'Each job this conversation’s agents left running: id, agent, command, turn, start, running (null if Postbox couldn’t list processes).',
+    description: 'Jobs Postbox recorded for this conversation’s agents: id, agent, command, turn, start, running (null if processes couldn’t be listed).',
     inputSchema: { type: 'object', properties: {} },
   },
   {

@@ -1,6 +1,7 @@
 // How a message’s attachments read to an agent, in its history and read tools (item-lines.mjs).
 
 import { MODEL_IMAGE_TYPES } from '../shared/remote-protocol-parts.mjs';
+import { answersWithImages, pictureOpener } from './adapters/tool-pictures.mjs';
 import { uploadNote } from './message-attachments.mjs';
 
 /**
@@ -26,10 +27,14 @@ export function attachedText(memory, list, reader, id) {
  * @param {import('./memory-service.mjs').Memory} memory @param {any[]} list @param {any} reader @param {{ remote: boolean, id: string }} o
  */
 function howToSee(memory, list, reader, { remote, id }) {
-  const sees = reader && memory.placement?.adapters?.get(memory.personas.forSession(reader)?.backend)?.capabilities?.images === true;
+  const caps = reader && memory.placement?.adapters?.get(memory.personas.forSession(reader)?.backend)?.capabilities;
+  const sees = reader && answersWithImages(caps, { remote });
   // By the upload Postbox stored: one that failed has none, and read_message has no picture of it to give.
   const stored = (/** @type {any} */ a) => memory.store.state.files?.[a.fileId];
-  const pictures = sees ? list.filter((a) => stored(a)?.sha256 && MODEL_IMAGE_TYPES.includes(stored(a).type)).length : 0;
+  const all = list.filter((a) => stored(a)?.sha256 && MODEL_IMAGE_TYPES.includes(stored(a).type)).length;
+  // At the path its line gives.
+  if (caps?.scriptsTools && !remote) return all ? ` Open ${all === 1 ? 'the picture' : 'each picture'} with ${pictureOpener(caps)} to see it.` : '';
+  const pictures = sees ? all : 0;
   const see = pictures ? ` read_message { id: "${id}" } shows you the ${pictures === 1 ? 'picture' : 'pictures'}.` : '';
   // The person has no other copy of one an agent opened (opened-pictures.mjs).
   const theirs = list.some((a) => !a.opened);

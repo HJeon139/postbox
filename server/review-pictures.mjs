@@ -4,6 +4,7 @@
 // (turnPictures) and handed to its adapter (withTurnPictures).
 
 import { owes } from '../shared/review-states.mjs';
+import { pictureOpener } from './adapters/tool-pictures.mjs';
 import { pathsAtHandoff, pictureParts } from './adapters/turn-pictures.mjs';
 import { askAgain, followKey } from './review-picture-asks.mjs';
 import { earlierOf } from './review-picture-earlier.mjs';
@@ -158,7 +159,7 @@ function readable(rt, se, remote) {
  * attach, whose message is the prompt as it is. @param {any} rt @param {any} se @param {any} turn
  * @param {any} message @param {{ pathOf: (a: any) => string | null, remote: boolean, as: PicturesAs, checks?: import('./review-picture-files.mjs').Checks }} o
  *   as: how the backend takes them; checks: the copies this turn’s start has checked
- * @returns {Promise<{ as: PicturesAs, given: Picture[], left: Left[], taken: Taken[], scope: string, readable: boolean, missing?: { itemId: string, name: string }[] } | null>}
+ * @returns {Promise<{ as: PicturesAs, given: Picture[], left: Left[], taken: Taken[], scope: string, readable: boolean, opener: string, missing?: { itemId: string, name: string }[] } | null>}
  */
 export async function turnPictures(rt, se, turn, message, { pathOf, remote, as, checks }) {
   const due = dueOf(rt, se, turn, message);
@@ -171,6 +172,7 @@ export async function turnPictures(rt, se, turn, message, { pathOf, remote, as, 
     taken: /** @type {Taken[]} */ ([]),
     scope: scopeOf(rt, se),
     readable: readable(rt, se, remote),
+    opener: pictureOpener(rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities),
   };
   AGAIN.set(out, new Map());
   // A review that moved on while it was fitted is fitted once more, from its new revision (handedOff).

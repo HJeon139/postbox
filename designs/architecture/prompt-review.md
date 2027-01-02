@@ -16,7 +16,7 @@ Part of [the architecture](../architecture.md).
 
 **What the render writes.** `node tools/prompt-surface.mjs <folder>` writes into an empty folder. Under `scan/`, what the scanner reads, each text once:
 - `scan/guide.md`: the guide every agent gets, for an agent with no persona text (Claude Code’s rules);
-- `scan/turn-facts.md`: what each turn’s message adds about the room, for one agent in a room with one other (#515);
+- `scan/turn-facts.md`: what each turn’s message adds about the room, for one agent in a room with one other that keeps three files (#515, #2987);
 - `scan/turn-facts-repo.md` and `scan/turn-facts-repo-headroom.md`: turn facts for an agent with a shell in a git repository, without and with another harness’s headroom (#2685);
 - `scan/queued-messages.md`: how the messages a turn took read to the agent, one an agent’s and one the person’s;
 - `scan/personas/<source>-<handle>.md`: each demo and boilerplate persona’s own part: role, instructions, tools off;

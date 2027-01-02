@@ -8,7 +8,6 @@ import { test } from 'node:test';
 import { AGY_CAPABILITIES } from '../server/adapters/agy-capabilities.mjs';
 import { messageParts } from '../server/adapters/attached-pictures.mjs';
 import { CLAUDE_CODE_CAPABILITIES, ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
-import { CODEX_CAPABILITIES } from '../server/adapters/codex.mjs';
 import { KIRO_CAPABILITIES } from '../server/adapters/kiro-cli.mjs';
 import { withAttachedPictures } from '../server/message-pictures.mjs';
 import { onTool } from '../server/remote/turns-tools.mjs';
@@ -23,7 +22,8 @@ import { room, sized } from './review-pictures-room.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const SEES = { promptImages: 'parts', images: true };
-const BACKENDS = { 'Claude Code': CLAUDE_CODE_CAPABILITIES, Codex: CODEX_CAPABILITIES, Antigravity: AGY_CAPABILITIES, Kiro: KIRO_CAPABILITIES };
+/** Codex here opens the file instead: scripted-tool-pictures.test.mjs. */
+const BACKENDS = { 'Claude Code': CLAUDE_CODE_CAPABILITIES, Antigravity: AGY_CAPABILITIES, Kiro: KIRO_CAPABILITIES };
 const imagesIn = (/** @type {any[]} */ parts) => parts.filter((p) => p.type === 'image');
 
 /** Stores an upload and gives the attachment that names it. @param {any} f @param {string} name @param {Buffer} bytes @param {string} [type] */

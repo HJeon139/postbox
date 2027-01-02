@@ -14,6 +14,7 @@ import { KIRO_TOOL_RULES } from '../server/adapters/kiro-cli.mjs';
 import { TOOL_RULES, toolsOff } from '../server/adapters/setup.mjs';
 import { TOOL_DEFS } from '../server/mcp.mjs';
 import { BOILERPLATES, DEMO_PERSONAS } from '../server/seed.mjs';
+import { turnFiles } from '../server/turn-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Postbox’s own plugin, relative to the repo. */
@@ -80,7 +81,19 @@ function withGitRepo(fn) {
   }
 }
 
-/** Renders the turn-facts variants under `scan/`: default, and a shell agent in a repository with and without headroom. */
+/** A room that keeps three files, as a turn there names them (#2987). */
+function roomFiles() {
+  const assets = Object.fromEntries(
+    ['plan.md', 'notes.md', 'brief.md'].map((name, i) => {
+      const id = `as_sample0${i}`;
+      return [id, { id, room: 'th_room', name, head: 1, versions: [{ v: 1, sha256: 'sample', at: i }] }];
+    }),
+  );
+  const ids = Object.fromEntries(Object.keys(assets).map((id) => [id, true]));
+  return turnFiles({ threads: {}, assets, assetRooms: { th_room: { ids } } }, 'th_room');
+}
+
+/** Renders the turn-facts variants under `scan/`: default, in a room that keeps files, and a shell agent in a repository with and without headroom. */
 function renderTurnFacts(write) {
   // What changes during a room goes in each turn’s message, not the system prompt (#515).
   write(
@@ -91,6 +104,7 @@ function renderTurnFacts(write) {
       room: [{ handle: 'reviewer', role: 'Reviews' }],
       brief: 'You were asked in.',
       jobsWake: true,
+      roomFiles: roomFiles(),
     }),
   );
   withGitRepo((repo) => {

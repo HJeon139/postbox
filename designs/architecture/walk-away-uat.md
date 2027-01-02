@@ -82,6 +82,15 @@ With one request open the two add about 2,000 characters to a turn, and at most 
 
 **A teammate that can’t work says so** in each turn’s list of the room’s agents: out of quota, with its reset, or failed and waiting for the person (`stoppedBy`, `server/entry-starts.mjs`). Without it, in the burndown room of 15 December 2026 ([#2314](https://github.com/HJeon139/postbox/issues/2314)), one agent asked another that had been out of quota for 14 minutes how it was getting on, and counted its work as under way. It’s a fact and no advice: the agent decides whether to wait or hand the work to another.
 
+**The files the room keeps are named** in each turn’s facts, when it keeps any (`turnFiles`, `server/turn-files.mjs`; [#2987](https://github.com/HJeon139/postbox/issues/2987)): how many, the newest five with their ids, and the tools that read them. Before it, the one word of a room’s files was the guide’s general line on assets, and nothing said this room held any. A study found Codex agents in rooms that kept files never looked at them ([#2987](https://github.com/HJeon139/postbox/issues/2987), “Evidence”). That the missing line is the cause is a reading of the prompt, not yet tested: the study’s rooms, before and after, are what will show it.
+
+> This conversation keeps 3 files, its assets: `brief.md` (as_…), `notes.md` (as_…), `plan.md` (as_…). read_asset reads one, search_assets finds words in them, and list_assets lists them all.
+
+- **It costs little, and stays flat.** 210 characters for those three (62 tokens by tiktoken’s `o200k_base`), and 427 (134 tokens) for a room of 1,000 files with ordinary names. It doesn’t grow with the count, since it names five, each cut to 60 characters before its quoting; names made only of backticks, whose quoting doubles them, top it out at about 1,160 characters, and rare scripts cost more tokens for their length (674 for five rare CJK names). A room with no files, or only deleted ones, gets nothing.
+- **A name is data.** Each is on one line, in a code span longer than any run of backticks in it, so a name can’t close its quote, start a line that reads as Postbox’s own, or read as another speaker’s.
+- **Where:** the conversation’s files, in a topic or side thread too, as the asset tools read them (`roomOf`). On every harness, here and on a host, since the line is part of `turnFacts`.
+- It’s a fact and no advice, like the rest of the facts: no card, notice or setting.
+
 Three sentences nearby are required reviewers’ ([`review-state.md`](../review-state.md)): the guide’s rows on drafts and on outside writes, and the room’s line on @-mentions. They agree with these. An agent here signs off, so a review requires agents; what’s the person’s to decide, and any write outside they didn’t ask for, requires “you” (#2625).
 
 ## What the rooms showed

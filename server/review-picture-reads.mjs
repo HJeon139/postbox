@@ -4,6 +4,7 @@
 
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { picturesFollowLine } from '../shared/remote-protocol-parts.mjs';
+import { answersWithImages, pictureOpener } from './adapters/tool-pictures.mjs';
 
 import { leftLines, picturesAgain, picturesAt, showAgain, UNKEPT } from './adapters/turn-pictures.mjs';
 import { READ_ITEM } from './read-message.mjs';
@@ -102,7 +103,7 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   if (!list.length) return note([]);
   const caps = rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities;
   const remote = Boolean(turn?.remote);
-  const images = caps?.images === true && (!remote || o.hostImages === true);
+  const images = answersWithImages(caps, { remote }) && (!remote || o.hostImages === true);
   const checks = holdCopies();
   try {
     const at = { th, it, list, asked, checks, live: o.past ? item : null, named: Boolean(o.pictures) };
@@ -126,6 +127,9 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   }
 }
 
+/** What a reader opens a picture’s file with. @param {any} rt @param {any} se */
+const openerFor = (rt, se) => pictureOpener(rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities);
+
 /** The checked copies among what a read fitted: each with its path and the file it was checked as. @param {{ path?: string, copy?: any }[]} fitted */
 const copiesIn = (fitted) => fitted.flatMap((p) => (p.path && p.copy ? [{ path: p.path, copy: p.copy }] : []));
 
@@ -144,7 +148,7 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   const { given, gone, parts } = await checked(fitted.given.filter(comes), images);
   const left = fitted.left.filter((l) => !l.path || may(l));
   const names = later.map((l) => l.name);
-  const lines = [...givenLines(it.revision, given, images), ...(names.length ? await askedLines(rt, se, turn, at, names) : [])];
+  const lines = [...givenLines(it.revision, given, images, openerFor(rt, se)), ...(names.length ? await askedLines(rt, se, turn, at, names) : [])];
   // After the read’s last wait: a turn stopped, or ended, while it checked the files, or a review that moved on, gets
   // none of them, and keeps nothing of them.
   const late = moved() || (turnLives(rt, se, turn) ? '' : stoppedNote(again));
@@ -169,7 +173,7 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   const due = left.filter((l) => comesAgain(l.why)).map((l) => l.name);
   const naming = at.live ? picturesAt(it.id, it.revision, due) : `read_message { id: "${it.id}", pictures: ${JSON.stringify(due)} }`;
   const more = at.named && due.length ? naming : again;
-  lines.push(...leftLines(left, { per: 'a read', of: '', again: more }));
+  lines.push(...leftLines(left, { per: 'a read', of: '', again: more, opener: openerFor(rt, se) }));
   return note(lines, parts.length ? { images: parts } : {});
 }
 
@@ -314,7 +318,7 @@ async function askedLines(rt, se, turn, at, only) {
     lines.push(`This turn was to carry these, but their files went as its message was sent, so they didn’t come with it: ${sentGone.join(', ')}.`);
   const moved = () => movedNote(rt, th, it, `read_message { id: "${it.id}" } again`);
   if (coming.length) lines.push(askPictures(rt, se, turn, it, coming, asked, { scope: scopeOf(rt, se), moved }));
-  lines.push(...leftLines(never, { per: 'a read', of: '', again: '' }));
+  lines.push(...leftLines(never, { per: 'a read', of: '', again: '', opener: openerFor(rt, se) }));
   return lines;
 }
 
@@ -331,12 +335,12 @@ async function earlierAsked(rt, se, turn, { th, it, list, asked, checks, live },
   const coming = names.filter((n) => !never.some((l) => l.name === n));
   return [
     ...(coming.length ? [askPast(rt, se, turn, { live, revision: it.revision }, coming, asked)] : []),
-    ...leftLines(never, { per: 'a read', of: '', again: '' }),
+    ...leftLines(never, { per: 'a read', of: '', again: '', opener: openerFor(rt, se) }),
   ];
 }
 
-/** What it says of the pictures it gave: those that follow, or the files to open. @param {number} revision @param {Picture[]} given @param {boolean} images */
-function givenLines(revision, given, images) {
+/** What it says of the pictures it gave: those that follow, or the files to open. @param {number} revision @param {Picture[]} given @param {boolean} images @param {string} opener */
+function givenLines(revision, given, images, opener) {
   const rev = `revision ${revision}`;
   if (!given.length) return [`[Postbox] None of the pictures of ${rev} came with this read.`];
   if (images)
@@ -346,5 +350,5 @@ function givenLines(revision, given, images) {
         given.map((p) => p.name),
       ),
     ];
-  return [`[Postbox] The pictures of ${rev}, to open with your file tool before you judge them:`, ...given.map((p) => `- ${p.name}: ${p.path}`)];
+  return [`[Postbox] The pictures of ${rev}, to open with ${opener} before you judge them:`, ...given.map((p) => `- ${p.name}: ${p.path}`)];
 }

@@ -1,7 +1,6 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
-import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { inGitRepository } from '../../shared/git-repository.mjs';
 import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
@@ -16,9 +15,10 @@ import { askedText } from '../standing-ask.mjs';
 import { handOffFor, longCommand } from './guide-hand-off.mjs';
 import { lookLine } from './guide-look.mjs';
 import { readyReviewFor } from './guide-ready-review.mjs';
+import { sessionText } from './guide-session.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
 import { turnEnds } from './guide-turn-ends.mjs';
-import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
+import { TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 
 /** CX-4: every backend uses the same notice when its earlier conversation cannot be resumed. */
@@ -50,15 +50,15 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
 }
 
 /**
- * What changes during a room, for each turn’s message (#515, CX-3): who else is here, the project, the brief, what
- * Postbox knows of the session, and the tools turned off.
+ * What changes during a room, for each turn’s message (#515, CX-3): who else is here, the project, its files, the brief,
+ * the session, and the tools turned off.
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
  * asked: what the person has said here (standing-ask.mjs), last, beside the request;
- * room: the other agents here, with roles; handles: every agent in Postbox.
+ * room: the other agents here, with roles; handles: every agent in Postbox; roomFiles: ../turn-files.mjs.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean, browser?: string }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean, browser?: string, roomFiles?: string }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
  *           each harness’s quota (../child-headroom.mjs); places: free places
  */
@@ -78,6 +78,7 @@ export function turnFacts({
   places = '',
   picks = false,
   browser = '',
+  roomFiles = '',
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
@@ -91,6 +92,7 @@ export function turnFacts({
       ? `Not in this conversation, so they can be brought in: ${others.map((h) => `@${h}`).join(', ')}. @-mention one only if the work needs it; don’t report to one unless the person asks.`
       : '',
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
+    roomFiles,
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
@@ -183,17 +185,6 @@ export function offText(off) {
   return `## Turned off for you
 
 The person turned these off for you in Postbox, so their tools aren’t in your list: ${list}. This computer has them; Postbox doesn’t give them to you. If a request needs one, don’t say the computer or the person lacks it: call ask_for_tool { tool: "${off[0]}", why: what you’d use it for }, then end your turn. The person sees a card that turns it on for you, and their answer reaches you as a message.`;
-}
-
-/** What Postbox knows about this session’s backend, model and effort (#131): this session’s, not another command’s. */
-function sessionText(session, persona) {
-  const facts = runsWith(session, persona, { defaultModel: DEFAULT_MODEL, defaultEffort: DEFAULT_EFFORT });
-  const text = facts.mock
-    ? `Postbox runs you with ${factsText(facts)}.`
-    : facts.answered
-      ? `Your last turn ran on ${factsText(facts)}.`
-      : `Postbox has you set to ${factsText(facts)}, and hasn’t recorded an answered turn yet.`;
-  return `## Your session\n\n${text} That’s this session; a command you run may use other settings.`;
 }
 
 /** How to check a setup before blaming it (#131): the agent’s own calls work, and a cause is a guess until it’s tested. */
