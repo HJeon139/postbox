@@ -136,6 +136,12 @@ function ingestEntry(ix, e, seq) {
     }
     return;
   }
+  // The standing-ask reader’s calls have no turn: their cost counts in all, and no agent’s (#2310).
+  if (e.kind === 'reader') {
+    ix.effort.costUsd += e.costUsd ?? 0;
+    if (typeof e.costUsd === 'number') ix.effort.pricedCount += 1;
+    return;
+  }
   if (!e.turnId) return;
   const meta = ix.turnById.get(e.turnId);
   if (meta) ingestChild(ix, meta, e, seq);

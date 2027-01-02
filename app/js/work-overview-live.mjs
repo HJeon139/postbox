@@ -128,6 +128,13 @@ function applyRow(s, entry, previous, entries, added) {
     case 'change':
       if (added) s.effort.written += entry.added ?? 0;
       break;
+    case 'reader':
+      // The standing-ask reader’s calls have no turn: their cost counts in all, and no agent’s (#2310).
+      if (added) {
+        s.effort.costUsd = (s.effort.costUsd ?? 0) + (entry.costUsd ?? 0);
+        s.effort.priced ||= typeof entry.costUsd === 'number';
+      }
+      break;
     case 'turn':
       if (added) {
         s.latestTurn = entry.id;
