@@ -4,9 +4,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifyExit } from '../server/remote/ssh-failures.mjs';
+import { folderAt } from '../server/child-places.mjs';
+import { startAgent } from '../server/children.mjs';
+import { classifyExit, SshFailure } from '../server/remote/ssh-failures.mjs';
 import { trying } from './model-try-fixture.mjs';
-import { HOST } from './remote-turns-helpers.mjs';
+import { HOST, rig } from './remote-turns-helpers.mjs';
 
 /** A path of this computer, as ssh’s stderr can quote one. */
 const HERE_PATH = /\/Users\/someone|\.ssh\/|known_hosts/;
@@ -39,5 +41,26 @@ test('#732: a model try or an advisor’s ask on a host that can’t be reached 
     assert.equal(asked.text, undefined);
     assert.ok(asked.why?.includes('build-box'));
     assert.doesNotMatch(String(asked.why), HERE_PATH, 'nor in what the asking agent reads');
+  }
+});
+
+test('#732: start_agent on a host that can’t be reached refuses without ssh’s words, and its folder’s failure keeps its kind', async (t) => {
+  for (const failure of FAILURES()) {
+    const { rt, hosts, se } = rig();
+    t.after(() => rt.remote.close());
+    const parent = se();
+    hosts.ensureWelcome = async () => {
+      throw failure;
+    };
+    const persona = rt.persona(parent.personaId);
+    const lost = await folderAt(rt, persona, rt.store.state.projects.p1).catch((e) => e);
+    assert.ok(lost instanceof SshFailure);
+    assert.deepEqual([lost.kind, lost.retry], [failure.kind, failure.retry], 'decided as before');
+    const turn = { id: 'tr_1', sessionId: parent.id, threadId: parent.threadId, steps: [], abort: new AbortController() };
+    const answer = await startAgent(rt, parent.id, turn, { task: 'Read the notes' });
+    assert.equal(answer.ok, false);
+    assert.ok(answer.message.includes(HOST), answer.message);
+    assert.doesNotMatch(answer.message, HERE_PATH);
+    assert.doesNotMatch(answer.message, /ssh said/);
   }
 });

@@ -15,17 +15,27 @@ import { closePlace, dropPlace, openPlace } from './remote/host/child-place.mjs'
 import { hostFolder } from './remote/host-folder.mjs';
 import { askPlace } from './remote/hosts-places.mjs';
 import { hostOf } from './remote/placement.mjs';
+import { inPostboxWords } from './remote/start-failure.mjs';
 
 /** @typedef {import('./remote/host/child-place.mjs').Place} Place */
 
 /** How long a start waits for a host to say which of a task’s paths git ignores: past it, none is kept, as before. */
 export const IGNORED_WAIT_MS = 5000;
 
-/** The folder an agent works in, where it runs. @param {any} rt @param {any} persona @param {any} project @returns {Promise<string | null>} */
+/** What a folder’s look-up on a host that failed didn’t do, and what to do then. */
+const NO_FOLDER = Object.freeze({ so: 'Postbox couldn’t find the agent’s folder there', andThen: 'start the agent again' });
+
+/**
+ * The folder an agent works in, where it runs. A host’s failure goes on in Postbox’s words, since start_agent’s
+ * refusal quotes it (#732). @param {any} rt @param {any} persona @param {any} project @returns {Promise<string | null>}
+ */
 export async function folderAt(rt, persona, project) {
   const hostId = hostOf(persona);
   if (!hostId) return workFolder(rt.adapters.get(persona.backend), persona, project);
-  return hostFolder(persona, project, hostId, (await rt.remote.hosts.ensureWelcome(hostId)).home);
+  const welcome = await rt.remote.hosts.ensureWelcome(hostId).catch((/** @type {any} */ e) => {
+    throw inPostboxWords(e, rt.s.hosts?.[hostId]?.name ?? 'the host', NO_FOLDER);
+  });
+  return hostFolder(persona, project, hostId, welcome.home);
 }
 
 /** This computer’s folder of children’s worktrees. @param {any} rt */
