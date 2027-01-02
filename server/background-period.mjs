@@ -50,17 +50,22 @@ export function periodFor(rt, execution, name, args) {
   return { period };
 }
 
+/** The backend whose live process opens a period: Claude Code on this computer. A Codex app-server’s writes between
+ * turns stay refused (background-processes.md, “Codex”). */
+const OPENS_PERIOD = 'claude-code';
+
 /**
  * A turn in a live process settled: it takes the period open before it, whose items its end records with its own
- * (turn.period, ledger.mjs recordPublishes), and a new period opens in its thread while the process runs on. A turn whose message the
- * process never took didn’t run there, and leaves the period as it was.
+ * (turn.period, ledger.mjs recordPublishes), and a new period opens in its thread while a Claude Code process runs on.
+ * A turn whose message the process never took didn’t run there, and leaves the period as it was.
  * @param {any} rt @param {any} turn @param {any} err
  */
 export function settlePeriod(rt, turn, err) {
   const execution = rt.running.executionOf(turn.sessionId);
   if (!execution || !sameToken(execution.token, turn.token) || err?.notTaken) return;
   turn.period = execution.period ?? null;
-  execution.period = execution.outlived && !execution.retiring ? { id: periodId(turn.id), threadId: turn.threadId, turnId: turn.id } : null;
+  const opens = execution.outlived && !execution.retiring && execution.backend === OPENS_PERIOD;
+  execution.period = opens ? { id: periodId(turn.id), threadId: turn.threadId, turnId: turn.id } : null;
 }
 
 /**
