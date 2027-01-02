@@ -182,11 +182,11 @@ export function closeElsewhere(e, { at, place, back, message }) {
     // Its work stays where it is, and the result says where; nothing here waits on its snapshot any more.
     if (left.why) {
       if (bundle && 'sent' in bundle) endFile(e.hosts, bundle.hostId, bundle.sent.transfer); // nothing comes of it
-      await takeBack(e, git, back, null, place.branch).catch(() => {});
+      await takeBack(e, git, back, null, place.branch, NOT_TAKEN).catch(() => {});
       return left;
     }
     try {
-      await takeBack(e, git, back, left.branch && bundle ? await carry(e, bundle, back.hostId, dir) : null, place.branch);
+      await takeBack(e, git, back, left.branch && bundle ? await carry(e, bundle, back.hostId, dir) : null, place.branch, NOT_TAKEN);
     } catch (err) {
       const where = at ? 'its host’s' : 'this computer’s';
       return {
@@ -216,9 +216,12 @@ function hostsLeft(left, place) {
 
 /**
  * Fetches the child’s branch into its parent’s repository from the bundle that came, and lets the snapshot go; with no
- * bundle, only lets it go. @param {Ends} e @param {any} git @param {From} back @param {{ path: string } | { transfer: string } | null} there @param {string} branch
+ * bundle, only lets it go. `after` says what a host out of reach didn’t do, and what to do then: askPlace’s own by
+ * default, for a child that never started and so has no branch.
+ * @param {Ends} e @param {any} git @param {From} back @param {{ path: string } | { transfer: string } | null} there @param {string} branch
+ * @param {import('./remote/start-failure.mjs').After} [after]
  */
-async function takeBack(e, git, back, there, branch) {
+async function takeBack(e, git, back, there, branch, after) {
   const { hostId, repo, name, base } = back;
   const keep = e.inUse?.(back) ?? false; // another child of the same snapshot still works from it
   if (hostId) {
@@ -227,7 +230,7 @@ async function takeBack(e, git, back, there, branch) {
       e.hosts,
       hostId,
       { do: 'take', repo, name, base, branch, ...(transfer ? { transfer } : {}), ...(keep ? { keep } : {}) },
-      { ...BRING_BACK, after: NOT_TAKEN },
+      { ...BRING_BACK, after },
     );
     if (transfer) endFile(e.hosts, hostId, transfer);
   } else if (there && 'path' in there) await takeBranch({ repo, bundle: there.path, branch, name, base, keep, git });

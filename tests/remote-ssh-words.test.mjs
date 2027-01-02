@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { closeElsewhere } from '../server/child-move.mjs';
+import { closeElsewhere, dropElsewhere } from '../server/child-move.mjs';
 import { closeAt, folderAt } from '../server/child-places.mjs';
 import { startAgent } from '../server/children.mjs';
 import { askPlace } from '../server/remote/hosts-places.mjs';
@@ -218,6 +218,21 @@ test('#732: a temporary agent’s branch that can’t come back from a host, or 
     assert.ok(unclosed instanceof Error);
     assert.ok(unclosed.message.includes(HOST), unclosed.message);
     noSshWords(unclosed.message, failure);
+  }
+});
+
+test('#732: a temporary agent that never started, whose parent’s host can’t be reached, says to try again, not to copy a branch', async (t) => {
+  daysPass(t);
+  const back = { hostId: 'h2', repo: '/srv/app', name: 'brisk-otter', base: 'a'.repeat(40) };
+  for (const failure of FAILURES()) {
+    // Its own host drops its worktree; its parent’s host can’t be reached to let the snapshot go.
+    const ends = { hosts: hostsFailing(failure, { answer: () => ({}), reachable: 1 }), root: tempDir('pb-ssh-words-'), inUse: () => false };
+    const e = await dropElsewhere(ends, { at: 'h1', place, back }).catch((err) => err);
+    assert.ok(e instanceof Error, 'start_agent’s refusal quotes it');
+    assert.ok(e.message.includes(HOST), e.message);
+    assert.doesNotMatch(e.message, /branch/, 'it never started, so it has no branch to copy');
+    assert.match(e.message, /try again\.$/);
+    noSshWords(e.message, failure);
   }
 });
 
