@@ -33,7 +33,7 @@ import { failedCallout } from './failed-actions.mjs';
 import { goToItem } from './go-to-item.mjs';
 import { focusComposer, hopBlock } from './hop-card.mjs';
 import { drawnOr } from './item-boundary.mjs';
-import { asArticle, countItems, nameOnFocus } from './item-places.mjs';
+import { asArticle, countItems, nameOnFocus, numberedIn } from './item-places.mjs';
 import { beyondItem, showBeyond } from './item-ranges.mjs';
 import { keepLive } from './md-enhance.mjs';
 import { agentMenu, agentsFor } from './mention-menu.mjs';
@@ -249,8 +249,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   const view = mountView({ el, inPanel, nodes, was, marks: { note: noteOf, find: findMark } });
   placing(threadId, inPanel, view.keep);
   // The main pane skips items off screen, whose contents then leave the accessibility tree, so each says its place
-  // (#1048, item-places.mjs).
-  if (!inPanel) countItems(el);
+  // (#1048, item-places.mjs), counted again as the conversation grows, mounted or not (#866).
+  const recount = inPanel ? null : countItems(el, numberedIn(threadId));
   if (!inPanel) nameOnFocus(el);
 
   // Whether an update moved a review full screen to the end: it stays where it is until it closes (backInPlace).
@@ -281,6 +281,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       return;
     }
     const d = ch.data;
+    if (['item.add', 'item.beyond', 'item.move'].includes(ch.type) && d.threadId === threadId) recount?.();
     if (ch.type === 'item.add' && d.threadId === threadId) {
       if (nodes.size === 0) el.replaceChildren();
       // A new message takes the place of any height held below the last one.

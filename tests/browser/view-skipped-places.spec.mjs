@@ -1,7 +1,7 @@
 // This spec checks what a screen reader is given for skipped items (#1048). In a whole room, each shown item is an
 // article that carries its place, `aria-posinset` of `aria-setsize`. A replaced item leaves the count; a command the
 // person ran is a group with no place of its own, and still counts. An item drops its `aria-labelledby` on blur, a
-// windowed room drops the places, and a redraw doesn’t take focus.
+// windowed room numbers its mounted items among all of the room’s (#866), and a redraw doesn’t take focus.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, synced, wholeRoom } from './postbox.mjs';
@@ -150,7 +150,7 @@ test('in a room under the window’s ceiling, mounted whole, every item reaches 
   await expect.poll(() => focusedName(page)).toMatch(/\S/);
 });
 
-test('in a room the window holds, items are articles with no place, since only those near the view are mounted', async ({ page }) => {
+test('in a room the window holds, each mounted item says its place among all the room’s items (#866)', async ({ page }) => {
   const conv = bigRoom(app, 'Places held', 500);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${app.origin}/#/t/${conv.id}`);
@@ -159,10 +159,12 @@ test('in a room the window holds, items are articles with no place, since only t
   await still(page);
   const { items } = await places(page);
   expect(items.length, 'the window mounts fewer than all').toBeLessThan(500);
-  expect(items.every(([role, at, of]) => role === 'article' && at === null && of === null)).toBe(true);
+  // The newest items are mounted: the last is 500 of 500, and each before it one place less.
+  const all = app.store.items(conv.id).length;
+  expect(items).toEqual(items.map((_, i) => ['article', String(all - items.length + i + 1), String(all)]));
 });
 
-test('a counted item the window keeps when it takes hold of the room loses its place, as the window mounts only some', async ({ page }) => {
+test('a counted item the window keeps when it takes hold of the room keeps a place, now among all the room’s items', async ({ page }) => {
   // Plain notes, so 190 items stay under the window’s element budget and mount whole (window-default.spec.mjs).
   const projectId = /** @type {any} */ (Object.values(app.store.state.projects)[0]).id;
   const room = app.rt.createThread({ projectId, title: 'Places kept', personaIds: [] });
@@ -176,7 +178,7 @@ test('a counted item the window keeps when it takes hold of the room loses its p
   await page.locator('#composer-input').focus();
   await page.keyboard.press('Alt+ArrowUp');
   const kept = page.locator(':focus');
-  await expect(kept).toHaveAttribute('aria-posinset', /\d/);
+  await expect(kept).toHaveAttribute('aria-posinset', '190');
   const key = await kept.getAttribute('data-key');
   // A mark on the node itself, so what's checked after the rebuild is the node kept, not one drawn anew.
   await kept.evaluate((n) => Object.assign(n, { keptMark: true }));
@@ -189,8 +191,8 @@ test('a counted item the window keeps when it takes hold of the room loses its p
   const node = page.locator(`#main > .item[data-key="${key}"]`);
   await expect(node).toBeAttached();
   expect(await node.evaluate((n) => /** @type {any} */ (n).keptMark)).toBe(true);
-  await expect(node).not.toHaveAttribute('aria-posinset', /./);
-  await expect(node).not.toHaveAttribute('aria-setsize', /./);
+  await expect(node).toHaveAttribute('aria-posinset', '190');
+  await expect(node).toHaveAttribute('aria-setsize', '250');
 });
 
 test('an item drawn again while focused doesn’t pull focus onto the new node, as before items were articles', async ({ page }) => {

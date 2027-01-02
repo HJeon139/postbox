@@ -69,7 +69,7 @@ const focusInPlace = (page, key) => item(page, key).evaluate((n) => /** @type {H
 /** Each mounted article’s key, aria-posinset and aria-setsize. @param {any} page */
 const places = (page) =>
   page
-    .locator('#main > [role="article"]')
+    .locator('#main > [role="article"]:not([hidden])')
     .evaluateAll((ns) => ns.map((n) => ({ key: n.getAttribute('data-key'), at: n.getAttribute('aria-posinset'), of: n.getAttribute('aria-setsize') })));
 
 /**
