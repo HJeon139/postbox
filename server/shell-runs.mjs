@@ -64,7 +64,7 @@ export async function runShellCommand(work, threadId, command) {
     startedAt,
   });
   const output = commandOutput(work, threadId, it.id, note);
-  const run = { stopped: false, stop: () => false, kill: () => false, done: Promise.resolve(), flush: output.flush };
+  const run = { command: line, stopped: false, stop: () => false, kill: () => false, done: Promise.resolve(), flush: output.flush };
   work.shellRuns.set(it.id, run);
   const handle = runShell({
     command: line,

@@ -99,6 +99,8 @@ const WRITE_ROUTES = {
     '/api/apps/ap_none/animating',
   ],
   'POST ^\\/api\\/schedules\\/([^/]+)\\/cancel$': ['/api/schedules/sc_none/cancel'],
+  'POST /api/update': ['/api/update'],
+  'POST /api/update/cancel': ['/api/update/cancel'],
   'PUT /api/me': ['/api/me'],
   'PUT /api/settings': ['/api/settings'],
   'POST /api/demo/offline': ['/api/demo/offline'],

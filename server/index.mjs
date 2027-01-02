@@ -65,6 +65,8 @@ import { startupPass } from './startup-pass.mjs';
 import { storedFileRoute } from './stored-files.mjs';
 import { searchOf } from './thread-search.mjs';
 import { promptsFileFor } from './turn-prompt.mjs';
+import { updatesOf } from './update/updates-of.mjs';
+import { updateRoute } from './update-routes.mjs';
 import { upload } from './upload.mjs';
 import { startViewApp } from './view-app/view-app.mjs';
 import { viewOf } from './view-app/view-of.mjs';
@@ -211,7 +213,7 @@ export async function start({
     stop: stopStreams,
     stream,
     headers,
-  } = liveStreams(store, undefined, { running: rt.running, lagLog: { recordLiveEvent: (e) => lagLog?.recordLiveEvent(e) } });
+  } = liveStreams(store, undefined, { running: rt.running, updates: () => updatesOf(rt), lagLog: { recordLiveEvent: (e) => lagLog?.recordLiveEvent(e) } });
   lagLog = createLagLog({ dataDir, store, streams, ...(quiet ? { log: () => {} } : {}) });
   const search = searchOf(store);
   let offlineUntil = 0;
@@ -418,6 +420,8 @@ export async function start({
     // Remote hosts (#120): their routes, reads and writes (server/hosts-routes.mjs).
     const hostsDid = await hostsRoute(rt, path, req.method, body);
     if (hostsDid) return send(res, hostsDid.status, hostsDid.body);
+    const updateDid = updateRoute(rt, path, req, body, gate); // the button beside the version (#2964)
+    if (updateDid) return send(res, 200, updateDid);
     // Projects: making one, its push repository, its folder and deleting one (server/project-routes.mjs).
     const projectsDid = await projectsRoute(rt, path, req.method, body, url.searchParams, config.hosted);
     if (projectsDid) return send(res, projectsDid.status, projectsDid.body);

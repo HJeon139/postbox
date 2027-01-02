@@ -7,11 +7,12 @@ import { LIVE } from '../shared/live-kinds.mjs';
 import { EVENTS, PUBLIC_STATE_KEYS, STREAM } from '../shared/state.mjs';
 
 /**
- * The page’s status on load and on the stream. The update wait belongs to this process alone (#2917).
- * @param {object} status @param {boolean} [finishing]
+ * The page’s status on load and on the stream. The update wait (#2917), and what the button beside the version shows
+ * (server/update/updates.mjs), belong to this process alone.
+ * @param {object} status @param {{ running: { finishing?: boolean }, updates?: { shown: object | null } | null }} rt
  */
-export function publicStatus(status, finishing) {
-  return finishing ? { ...status, finishing: true } : status;
+export function publicStatus(status, { running, updates }) {
+  return { ...status, ...(running.finishing ? { finishing: true } : {}), ...(updates?.shown ? { update: updates.shown } : {}) };
 }
 
 /** The state with only its public keys. Shallow: the values are the store’s own. @param {Record<string, any>} state */

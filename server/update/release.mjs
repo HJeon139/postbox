@@ -25,5 +25,15 @@ export function readRelease(text, { trust = SIGSTORE } = {}) {
   return { version: name[1], format: Number(name[2]), file: name[0], sha256 };
 }
 
+/** The version a statement says it is of, which nothing proves, or null. @param {string} text */
+export function claimedVersion(text) {
+  try {
+    const { subject } = JSON.parse(Buffer.from(JSON.parse(text).dsseEnvelope.payload, 'base64').toString('utf8'));
+    return PACKAGE.exec(subject[0].name)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Whether these bytes are the release’s package. @param {Release} release @param {Buffer} bytes */
 export const isPackageOf = (release, bytes) => createHash('sha256').update(bytes).digest('hex') === release.sha256;

@@ -13,6 +13,8 @@ import { dataFolder, lockData, moveData, postboxHome } from '../server/home.mjs'
 import { readHosted } from '../server/hosted-settings.mjs';
 import { settleAlone } from '../server/update/before-update.mjs';
 import { underStarter } from '../server/update/channel.mjs';
+import { offerUpdates } from '../server/update/own-updates.mjs';
+import { updatesOf } from '../server/update/updates-of.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -73,6 +75,7 @@ function closesOnce(app) {
 /** What `postbox --finish` asks of this Postbox: the turns under way end, then it closes. @param {{ rt: any }} app @param {() => unknown} bye */
 function finishesFirst(app, bye) {
   return async () => {
+    updatesOf(app.rt)?.stop(); // it stops for good, so an update under way starts nothing
     const at = underWay(app.rt);
     const who = at.length ? `waiting for ${at.map((h) => `@${h}`).join(', ')}` : 'no turn is under way';
     console.log(`Postbox stops once the turns under way have ended: ${who}.`);
@@ -188,7 +191,10 @@ export async function main(argv, start) {
   process.on('unhandledRejection', (e) =>
     console.error(`Postbox kept running after an error nothing handled. Please report it, with this:\n${e instanceof Error ? e.stack : String(e)}`),
   );
-  const app = await start({ port, dataDir, fresh: values.fresh, demo: values.demo, ready: starter?.ready, ...hosted }).catch((e) => {
+  /** @type {import('../server/update/channel.mjs').Failed | null} */
+  let failed = null;
+  const ready = starter && (async () => void (failed = await starter.ready()));
+  const app = await start({ port, dataDir, fresh: values.fresh, demo: values.demo, ready, ...hosted }).catch((e) => {
     // A folder a newer Postbox wrote (#683), or that can’t say this one did (#2217): what to do is the whole message, with no stack.
     if (e?.code !== 'NEWER_FORMAT' && e?.code !== 'FORMAT_NOT_RECORDED') throw e;
     console.error(e.message);
@@ -200,6 +206,7 @@ export async function main(argv, start) {
   process.on('SIGTERM', bye);
   if (starter) process.on('SIGHUP', bye); // a closed terminal, which the starter passes on
   starter?.lost(bye);
+  if (starter) offerUpdates({ app, root: ROOT, version: buildInfo({ root: ROOT }).version, demo: values.demo, failed, startNext: starter.startNext, bye });
   await takesFinish(dataDir, finishesFirst(app, bye));
 }
 

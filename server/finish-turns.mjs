@@ -10,9 +10,9 @@ const LOOK_MS = 250;
  * live process still owes of ended work, whose turn its CLI is about to open. Not a turn on a host, which runs on there
  * through a restart (#120), nor what waits on the person’s card, which might be for hours: its request is made again after
  * the start. A subagent’s card (`process`) leaves its turn counted, which may be at work beside it.
- * @param {any} rt @returns {string[]} their handles
+ * @param {any} rt @returns {string[]} their sessions’ ids
  */
-export function underWay(rt) {
+export function sessionsUnderWay(rt) {
   const cards = [...rt.permissionWaits.values()];
   const waiting = new Set(cards.filter((/** @type {any} */ w) => !w.process).map((/** @type {any} */ w) => w.sessionId));
   const turns = rt.running.all().filter((/** @type {any} */ t) => !t.remote && !waiting.has(t.sessionId));
@@ -22,16 +22,20 @@ export function underWay(rt) {
     const asking = cards.filter((/** @type {any} */ w) => w.process && w.sessionId === id).length;
     if (held.owed || held.subagents > asking) ids.add(id);
   }
-  return [...ids].map((id) => rt.s.sessions[id]?.handle ?? id);
+  return [...ids];
 }
+
+/** The same agents, by their handles. @param {any} rt @returns {string[]} */
+export const underWay = (rt) => sessionsUnderWay(rt).map((id) => rt.s.sessions[id]?.handle ?? id);
 
 /**
  * Starts no turn from an inbox from now on, and settles once nothing is under way. What the person starts themself
  * isn’t held: a Send now to an idle agent, or a Retry with no inbox entry, starts at once and is waited for. There’s no
- * limit here: who asked for it stops Postbox when it has waited long enough. @param {any} rt @param {{ everyMs?: number }} [o]
+ * limit here: who asked for it stops Postbox when it has waited long enough, or ends the wait with `until`.
+ * @param {any} rt @param {{ everyMs?: number, until?: () => boolean }} [o]
  */
-export async function finishTurns(rt, { everyMs = LOOK_MS } = {}) {
+export async function finishTurns(rt, { everyMs = LOOK_MS, until = () => false } = {}) {
   rt.running.finish();
   rt.store.tellStatus(); // Open pages need the reason inboxes stopped draining, even before the next message.
-  while (!rt.closing && underWay(rt).length) await new Promise((r) => setTimeout(r, everyMs));
+  while (!rt.closing && !until() && sessionsUnderWay(rt).length) await new Promise((r) => setTimeout(r, everyMs));
 }
