@@ -138,3 +138,12 @@ test('#2594 the daemon asks git of no copy it didn’t make, and of no repositor
   await ask({ id: 'c1', do: 'close', place, message: 'What @n left' });
   assert.match((await ask({ id: 'i3', do: 'ignored', place, paths: [join(folder, 'scratch', 'a.md')] })).why ?? '', /isn’t a copy this host made/);
 });
+
+test('#2594 the daemon asks git of no copy it made whose folder has gone since', async (t) => {
+  const { folder, ask } = await daemon(t);
+  const { place } = await ask({ id: 'o1', do: 'open', folder, name: 'n', branch: 'postbox/n-n' });
+  await rm(place.dir, { recursive: true, force: true });
+  const gone = await ask({ id: 'i1', do: 'ignored', place, paths: [join(folder, 'scratch', 'a.md')] });
+  assert.match(gone.why ?? '', /isn’t a copy this host made/);
+  assert.equal(gone.ignored, undefined);
+});
