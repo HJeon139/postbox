@@ -27,7 +27,8 @@ export function parsePs(text, stat = false) {
   for (const line of String(text).split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s(.*)$/.exec(line);
     if (!m) continue;
-    const [, state, command] = (stat && /^\s*(\S+)\s(.*)$/.exec(m[4])) || [null, null, m[4]];
+    // ps pads STAT to four characters, on Linux and macOS alike: the command starts after all of it (#1606).
+    const [, state, command] = (stat && /^\s*(\S+)\s+(.*)$/.exec(m[4])) || [null, null, m[4]];
     out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), command, ...(state && { leads: state.includes('s') }) });
   }
   return out;
