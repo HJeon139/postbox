@@ -1,0 +1,87 @@
+// A conversation’s row in the rail, and its place in the phone’s strip of rings: who is in it, the most urgent state among
+// them, and what’s unread. A row is updated in place, so its rings keep turning.
+
+import { isMock, mockMarker } from './agent-facts.mjs';
+import { busy, S, sessionsOf } from './client.mjs';
+import { fill, h } from './dom.mjs';
+import { ringFor, stateWordOf } from './ring.mjs';
+import { railWord } from './room-line-view.mjs';
+import { threadState } from './thread-state.mjs';
+
+/**
+ * Refreshes each rail row’s text (state word, unread) in place, which is cheap. True when a row’s conversation is gone,
+ * so the rail needs a whole repaint. @param {HTMLElement} el @param {string | null} threadId  the open conversation
+ */
+export function refreshRows(el, threadId) {
+  let gone = false;
+  const rows = /** @type {NodeListOf<HTMLElement>} */ (el.querySelectorAll('a.row[data-thread]'));
+  for (const n of rows) {
+    const t = S().threads[n.dataset.thread ?? ''];
+    if (t) updateRow(n, t, threadId);
+    else gone = true;
+  }
+  return gone;
+}
+
+function rings(t) {
+  const ses = sessionsOf(t.id).filter((x) => !x.retiredFork);
+  const make = (se, size) => {
+    const r = ringFor(se, size);
+    r.dataset.session = se.id;
+    return r;
+  };
+  return t.kind === 'room'
+    ? h(
+        'span.stack',
+        ses.slice(0, 4).map((se) => make(se, 'xs')),
+      )
+    : ses[0]
+      ? make(ses[0], 'sm')
+      : h('span');
+}
+
+const busyOrNeeds = (se) => busy(se) || se.state === 'needs' || se.state === 'stopping';
+
+export function row(t, active) {
+  const n = h('a.row', { href: `#/t/${t.id}`, dataset: { thread: t.id } });
+  updateRow(n, t, active, true);
+  return n;
+}
+
+export function updateRow(n, t, active, fresh = false) {
+  const ses = sessionsOf(t.id).filter((x) => !x.retiredFork);
+  // Its state counts its side threads (#121): an agent at work in one shows here, and says where.
+  const lead = threadState(t);
+  const main = lead && ses.includes(lead) ? lead : (ses[0] ?? lead);
+  const away = lead && (lead.sideTurn || !ses.includes(lead)) && busyOrNeeds(lead) ? ' in a side thread' : '';
+  const unread = ses.reduce((a, x) => a + (x.unread ?? 0), 0);
+  if (t.id === active) n.setAttribute('aria-current', 'page');
+  else n.removeAttribute('aria-current');
+  const named = t.kind === 'room' ? ses : main ? [main] : [];
+  const who = named.length ? named.flatMap((x, i) => [i ? ', ' : '', x.handle, mockMarker(x)]) : '—';
+  const word = lead ? ` · ${railWord(t, stateWordOf(lead))}${away}` : '';
+  const sig = JSON.stringify([t.title, named.map((x) => [x.handle, isMock(x)]), word, unread, ses.map((x) => x.id)]);
+  if (!fresh && n.dataset.sig === sig) return;
+  n.dataset.sig = sig;
+  const oldRings = n.querySelector('.ring-slot');
+  const slot = oldRings && n.dataset.members === ses.map((x) => x.id).join(',') ? oldRings : h('span.ring-slot', rings(t));
+  n.dataset.members = ses.map((x) => x.id).join(',');
+  fill(
+    n,
+    slot,
+    h('span.name', h('span', t.title), h('span.sub', h('span.who', who), h('span.state-word', word))),
+    unread ? h('span.badge', { 'aria-label': `${unread} unread` }, String(unread)) : null,
+  );
+}
+
+export function stripItem(x, active) {
+  const ses = sessionsOf(x.id).filter((s) => !s.retiredFork);
+  const unread = ses.reduce((a, s) => a + (s.unread ?? 0), 0);
+  return h(
+    'a',
+    { href: `#/t/${x.id}`, 'aria-current': x.id === active ? 'page' : null },
+    rings(x),
+    unread ? h('span.badge', String(unread)) : null,
+    h('span', x.title),
+  );
+}
