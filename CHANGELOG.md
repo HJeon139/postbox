@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.94.0 (2027-01-02)
+
+### Features
+
+- **update:** check that a release was built by this repository
+
+### Fixes
+
+- **tests:** put the demo's speed back when a spec file's Postbox stops
+- **jobs:** read a command after all of ps's stat padding
+
 ## 5.93.0 (2027-01-02)
 
 ### Features
