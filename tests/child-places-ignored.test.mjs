@@ -89,3 +89,25 @@ test('a child on another computer than its starter asks its starter’s host not
   assert.deepEqual(await ignoredAt(rt, parent, place, paths, back), []);
   assert.deepEqual(rt.sent, [], 'its starter’s host was asked');
 });
+
+test('a host that never answers holds the start 5 seconds at most, then no path is kept its starter’s', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const rt = hostAnswering(() => null);
+  /** @type {any} */
+  let got = 'waiting';
+  const asking = ignoredAt(rt, parent, place, paths).then((ignored) => {
+    got = ignored;
+  });
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  };
+  await settle();
+  assert.equal(rt.sent.length, 1, 'the host was asked');
+  t.mock.timers.tick(4_999);
+  await settle();
+  assert.equal(got, 'waiting', 'it gave up before 5 seconds');
+  t.mock.timers.tick(1);
+  await settle();
+  assert.deepEqual(got, [], 'it still waited after 5 seconds');
+  await asking;
+});
