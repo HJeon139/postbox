@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { REVIEW_PICTURES } from '../../shared/limits.mjs';
 import { REGION, regionError, regionText } from '../../shared/review-regions.mjs';
 import { appCheckText } from '../app-check-status.mjs';
+import { failedWith } from '../error-words.mjs';
 import { AppBrowser, clipWindow, DEFAULT_WINDOW } from './browser.mjs';
 import { answerIn, askToSee, settleDownloads, waitForDownload } from './consent.mjs';
 import { attachViewApp, viewOf } from './view-of.mjs';
@@ -169,13 +170,27 @@ async function picture(rt, sessionId, app, region, ctx, { onHost: away = false }
       },
     });
   } catch (e) {
-    return { ok: false, message: `Postbox couldn’t render ${id}: ${e.message} The pre-display check still stands.` };
+    // The browser’s own text can quote its whole command line: Postbox’s words go to the agent, and the log keeps it (#732).
+    const own = /** @type {any} */ (e)?.userMessage;
+    if (!own) console.error(`view_app couldn’t render ${id}: ${/** @type {any} */ (e)?.message ?? e}`);
+    return {
+      ok: false,
+      message: `Postbox couldn’t render ${id}: ${own ?? 'its browser failed, and the server’s log has why.'} The pre-display check still stands.`,
+    };
   }
   const name = region ? `${id}-v${app.current}-region-${region.x}-${region.y}.png` : `${id}-v${app.current}.png`;
-  const saved = away ? null : await save(rt, sessionId, name, png);
+  /** Why the picture wasn’t saved in the agent’s folder, by its code: Node’s message names the folder’s place (#732). */
+  let unsaved = '';
+  const saved = away
+    ? null
+    : await save(rt, sessionId, name, png).catch((e) => {
+        console.error(`view_app couldn’t save ${name}: ${e?.message ?? e}`);
+        unsaved = ` ${failedWith('Postbox couldn’t save it in your folder', e, 'Check that you can write to .postbox/view there, then call view_app again.')}`;
+        return null;
+      });
   return {
     ok: true,
-    message: `${captureMessage(id, app, win, region, slice, saved)}${saved && ctx.files ? ' Open that file with view_image to see it.' : ''}`,
+    message: `${captureMessage(id, app, win, region, slice, saved)}${unsaved}${saved && ctx.files ? ' Open that file with view_image to see it.' : ''}`,
     // With no folder to save it in, an agent that opens files still gets the image.
     image: ctx.images || (ctx.files && !saved) ? { data: png.toString('base64'), mimeType: 'image/png' } : null,
   };
