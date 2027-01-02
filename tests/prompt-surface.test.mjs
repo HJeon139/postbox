@@ -64,6 +64,17 @@ test('it renders turn facts for a shell agent in a repository, with and without 
   }
 });
 
+test('#2987 it renders turn facts in a room that keeps files, so the scan sees the line that names them', () => {
+  const out = mkdtempSync(join(tmpdir(), 'pb-surface-'));
+  try {
+    render(out);
+    const facts = new Map(filesOf(out)).get('scan/turn-facts.md') ?? '';
+    assert.match(facts, /^This conversation keeps 3 files, its assets: `brief\.md` \(as_sample02\), .*list_assets lists them all\.$/m);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
 test('it refuses a folder that isn’t empty, rather than mix two renders', () => {
   const out = mkdtempSync(join(tmpdir(), 'pb-surface-'));
   try {

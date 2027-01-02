@@ -5,6 +5,7 @@
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { attachedPicturesLine, MODEL_IMAGE_TYPES } from '../shared/remote-protocol-parts.mjs';
 import { modelImageType } from './adapters/attached-pictures.mjs';
+import { answersWithImages } from './adapters/tool-pictures.mjs';
 import { READ_ITEM } from './read-message.mjs';
 import { verifiedBytes } from './review-picture-bytes.mjs';
 import { withReviewPictures } from './review-picture-reads.mjs';
@@ -120,7 +121,7 @@ async function withMessagePictures(rt, se, turn, args, answer, { hostImages }) {
       `[Postbox] This message has no picture named ${unknown.map((/** @type {string} */ n) => `“${n}”`).join(', ')}, so this read gives none. Its pictures are: ${all.map((p) => p.name).join(', ')}.`,
     ]);
   // Any other backend opens the file at the path the text gives.
-  if (!rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities?.images) return answer;
+  if (!answersWithImages(rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities, { remote: Boolean(turn?.remote) })) return answer;
   if (turn?.remote && !hostImages)
     return say(['[Postbox] This read can’t carry its pictures: Postbox on your host didn’t say it takes pictures in a tool’s answer for this call.']);
   const { given, left } = fitted(wanted ? all.filter((p) => wanted.includes(p.name)) : all, REVIEW_PICTURES);

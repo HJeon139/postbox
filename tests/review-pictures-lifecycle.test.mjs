@@ -76,8 +76,8 @@ test('a host read’s pictures are its reader’s once given, hold nothing on th
 });
 
 for (const [label, capabilities] of /** @type {const} */ ([
-  ['Kiro’s files', { promptImages: 'files' }],
-  ['Codex’s paths', { promptImages: 'paths' }],
+  ['files, by a backend that sees no tool’s image', { promptImages: 'files' }],
+  ['paths, by a backend that sees no tool’s image', { promptImages: 'paths' }],
   ['Claude Code’s parts, through a host from before a reply carried pictures', { promptImages: 'parts', images: true }],
 ]))
   test(`a host read of a review its agent wasn’t asked to review, by ${label}, asks for them, and its next turn carries them`, async () => {

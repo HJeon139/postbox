@@ -3,6 +3,7 @@
 // add an agent the conversation doesn’t have, and the lines of side threads from before #372. Functions take the
 // Runtime first (designs/architecture/code-size.md, “What a move may change”).
 
+import { onlyInQuotes } from '../shared/text.mjs';
 import { endFixes } from './apps.mjs';
 import { askMarks } from './asked-report.mjs';
 import { isChild, noCard } from './child-asks.mjs';
@@ -140,10 +141,13 @@ export function sideSession(rt, side, personaId, by) {
 /**
  * A wake of an agent the conversation doesn’t have. One the person deleted from it isn’t asked for again: their delete
  * stands, and the waker carries on without it (#283). Their own @-mention brings it back. Any other is asked for, on a
- * card the person answers (#228).
+ * card the person answers (#228), unless the wake names it only inside quotation marks (onlyInQuotes, #1975).
  * @param {any} rt @param {any} from @param {any} parent @param {any} p @param {any} card @param {boolean} prose
  */
 function wakeAbsent(rt, from, parent, p, card, prose) {
+  // A name quoted from a transcript asks for no one; an agent in the room still wakes on it (#1975).
+  if (onlyInQuotes(card.text, p.handle))
+    return { ok: false, message: `you named @${p.handle} only inside quotation marks, so no one was asked to add it. Mention it outside quotes to ask.` };
   if (deletedFrom(rt, parent, p))
     return { ok: false, message: `@${p.handle} isn’t in this conversation any more, so it didn’t get your message. Carry on without it.` };
   if (isChild(rt, from.id)) return noCard(`${p.handle} isn’t in this conversation.`);

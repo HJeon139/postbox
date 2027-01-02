@@ -42,7 +42,10 @@ test.beforeAll(async () => {
     }
     return true;
   };
-  app.rt.adapters.register(new ClaudeCodeAdapter({ bin: 'claude', workRoot: app.root, spawnImpl, kill, listProcesses: async () => [] }));
+  const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: app.root, spawnImpl, kill, listProcesses: async () => [] });
+  // Each turn asks for the models beside it (model-refresh.mjs): here that reaches no CLI, so the stand-in gets only messages.
+  adapter.listModels = async () => [];
+  app.rt.adapters.register(adapter);
 });
 test.afterAll(async () => {
   go();

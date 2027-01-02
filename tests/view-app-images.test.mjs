@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AGY_CAPABILITIES } from '../server/adapters/agy-capabilities.mjs';
 import { CODEX_CAPABILITIES } from '../server/adapters/codex.mjs';
+import { KIRO_CAPABILITIES } from '../server/adapters/kiro-cli.mjs';
 import { keepAnswer } from '../server/view-app/consent.mjs';
 import { ViewApp } from '../server/view-app/view-app.mjs';
 import { attachViewApp, viewOf } from '../server/view-app/view-of.mjs';
@@ -12,10 +13,10 @@ import { png } from './png.mjs';
 import { room } from './review-pictures-room.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
-test('the picture reaches Codex and Antigravity in view_app’s answer, and its path stays in the text', async () => {
+test('view_app’s answer gives Antigravity and Kiro the picture and its path, and Codex, which would print an image as text, the path alone', async () => {
   const shot = png(30, 20);
   const browser = { status: () => 'ready', capture: async () => shot, close: async () => {} };
-  for (const capabilities of [CODEX_CAPABILITIES, AGY_CAPABILITIES]) {
+  for (const capabilities of [CODEX_CAPABILITIES, AGY_CAPABILITIES, KIRO_CAPABILITIES]) {
     const f = await room(undefined, capabilities);
     attachViewApp(f.rt, new ViewApp({ dataDir: tempDir('pb-view-'), origin: () => 'http://127.0.0.1:1', browser: /** @type {any} */ (browser) }));
     keepAnswer(viewOf(f.rt).dir, 'allowed');
@@ -27,6 +28,8 @@ test('the picture reaches Codex and Antigravity in view_app’s answer, and its 
     });
     const { content } = answer.result;
     assert.match(content[0].text, /Saved as .*\.postbox\/view\/app_[\w-]+-v1\.png/);
-    assert.deepEqual(content.slice(1), [{ type: 'image', data: shot.toString('base64'), mimeType: 'image/png' }]);
+    assert.equal(/Open that file with view_image/.test(content[0].text), capabilities === CODEX_CAPABILITIES);
+    const image = { type: 'image', data: shot.toString('base64'), mimeType: 'image/png' };
+    assert.deepEqual(content.slice(1), capabilities === CODEX_CAPABILITIES ? [] : [image]);
   }
 });

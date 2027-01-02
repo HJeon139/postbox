@@ -7,7 +7,10 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { REFUSE_OTHER_SESSIONS } from '../../../shared/claude-inbound.mjs';
 import { agyModelIds, claudeModelIds, isModelId, kiroModelIds, MAX_MODELS } from '../../../shared/model-ids.mjs';
-import { stopProbe } from './probe-stop.mjs';
+import { probeStopped } from './probe-stop.mjs';
+
+// Each listing takes a signal: once it aborts, as when Postbox closes, the CLI is stopped, and the listing ends empty
+// when the CLI has.
 
 /** How long a listing may take before it counts as failed. */
 export const LIST_TIMEOUT_MS = 15_000;
@@ -21,12 +24,12 @@ export const LISTING_SETTINGS = Object.freeze({ disableAllHooks: true, ...REFUSE
 
 /**
  * Claude Code’s models: `claude -p` in stream-json, asked with an initialize request and nothing else, then stopped
- * (stopProbe). Empty if it fails.
- * @param {string} bin @param {{ spawnImpl?: typeof spawn, timeoutMs?: number, graceMs?: number }} [opts]
+ * (probeStopped). Empty if it fails.
+ * @param {string} bin @param {{ spawnImpl?: typeof spawn, timeoutMs?: number, graceMs?: number, signal?: AbortSignal }} [opts]
  *   timeoutMs: how long it may take; graceMs: how long it has to close after SIGTERM
  * @returns {Promise<string[]>}
  */
-export function claudeModels(bin, { spawnImpl = spawn, timeoutMs = LIST_TIMEOUT_MS, graceMs } = {}) {
+export function claudeModels(bin, { spawnImpl = spawn, timeoutMs = LIST_TIMEOUT_MS, graceMs, signal } = {}) {
   return new Promise((resolve) => {
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence'];
     args.push('--settings', JSON.stringify(LISTING_SETTINGS));
@@ -46,11 +49,12 @@ export function claudeModels(bin, { spawnImpl = spawn, timeoutMs = LIST_TIMEOUT_
       done = true;
       clearTimeout(timer);
       lines.close();
-      stopProbe(child, graceMs);
-      resolve(models);
+      const gone = probeStopped(child, graceMs);
+      resolve(signal?.aborted ? gone.then(() => []) : models);
     };
     const timer = setTimeout(() => finish([]), timeoutMs);
     timer.unref?.();
+    signal?.addEventListener('abort', () => finish([]), { once: true });
     lines.on('line', (line) => {
       let msg;
       try {
@@ -72,13 +76,17 @@ export function claudeModels(bin, { spawnImpl = spawn, timeoutMs = LIST_TIMEOUT_
  * The models this Kiro sign-in offers, in Postbox’s spelling, for the model field’s suggestions: Claude’s, and the
  * others Kiro runs (GPT, DeepSeek, GLM and more), which is half the point of a second backend (#117). Read from
  * `kiro-cli chat --list-models --format json` ({ models: [{ model_id }] }), which runs no model. Empty if it fails.
- * @returns {Promise<string[]>}
+ * @param {string} bin @param {{ spawnImpl?: typeof spawn, signal?: AbortSignal }} [opts] @returns {Promise<string[]>}
  */
-export function kiroModels(bin, { spawnImpl = spawn } = {}) {
+export function kiroModels(bin, { spawnImpl = spawn, signal } = {}) {
   return new Promise((resolve) => {
     let out = '';
     const p = spawnImpl(bin, ['chat', '--list-models', '--format', 'json'], { stdio: ['ignore', 'pipe', 'ignore'] });
-    const timer = setTimeout(() => stopProbe(p), 15000);
+    const stop = () => {
+      resolve(probeStopped(p).then(() => []));
+    };
+    const timer = setTimeout(stop, LIST_TIMEOUT_MS);
+    signal?.addEventListener('abort', stop, { once: true });
     p.stdout.on('data', (d) => {
       out = (out + d).slice(-200_000);
     });
@@ -90,7 +98,11 @@ export function kiroModels(bin, { spawnImpl = spawn } = {}) {
   });
 }
 
-export async function codexModels(bin, { spawnImpl = spawn } = {}) {
+/**
+ * Codex’s models, asked of its app server, which is then stopped. Empty if it fails.
+ * @param {string} bin @param {{ spawnImpl?: typeof spawn, signal?: AbortSignal }} [opts] @returns {Promise<string[]>}
+ */
+export async function codexModels(bin, { spawnImpl = spawn, signal } = {}) {
   // The documented app-server model/list method returns the local account's picker-visible catalog.
   return new Promise((resolve) => {
     /** @type {any} */
@@ -106,11 +118,12 @@ export async function codexModels(bin, { spawnImpl = spawn } = {}) {
     let timer;
     const finish = (models) => {
       clearTimeout(timer);
-      stopProbe(child);
+      const gone = probeStopped(child);
       rl.close();
-      resolve(models);
+      resolve(signal?.aborted ? gone.then(() => []) : models);
     };
     timer = setTimeout(() => finish([]), 15000);
+    signal?.addEventListener('abort', () => finish([]), { once: true });
     rl.on('line', (line) => {
       let msg;
       try {
@@ -138,9 +151,9 @@ export async function codexModels(bin, { spawnImpl = spawn } = {}) {
 /**
  * The models this sign-in offers, for the model field’s suggestions: Gemini’s, and the others agy runs (Claude,
  * GPT-OSS). Read from `agy models`, which runs no model. Empty if it fails.
- * @param {string} bin @param {{ spawnImpl?: typeof spawn }} [opts] @returns {Promise<string[]>}
+ * @param {string} bin @param {{ spawnImpl?: typeof spawn, signal?: AbortSignal }} [opts] @returns {Promise<string[]>}
  */
-export function agyModels(bin, { spawnImpl = spawn } = {}) {
+export function agyModels(bin, { spawnImpl = spawn, signal } = {}) {
   return new Promise((resolve) => {
     let out = '';
     /** @type {import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, null>} */
@@ -150,7 +163,11 @@ export function agyModels(bin, { spawnImpl = spawn } = {}) {
     } catch {
       return resolve([]);
     }
-    const timer = setTimeout(() => stopProbe(p), 15000);
+    const stop = () => {
+      resolve(probeStopped(p).then(() => []));
+    };
+    const timer = setTimeout(stop, LIST_TIMEOUT_MS);
+    signal?.addEventListener('abort', stop, { once: true });
     p.stdout.on('data', (d) => {
       out = (out + d).slice(-200_000);
     });

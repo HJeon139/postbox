@@ -27,7 +27,7 @@ import { endJob, expireStaleJobs, recordJob } from './job-records.mjs';
 import { keptJobs, pollKept, stopJob, stopKeptJobs, watchKept } from './kept-jobs.mjs';
 import { Ledger } from './ledger.mjs';
 import { recheckWaiting } from './live-process.mjs';
-import { Memory } from './memory-service.mjs';
+import { memoryFor } from './memory-ports.mjs';
 import * as queue from './message-queue.mjs';
 import { closeOldSendCards } from './old-app-sends.mjs';
 import { alwaysFor } from './permission-always.mjs';
@@ -75,7 +75,7 @@ import { dismissStopAsk, requestStop, stop, stopTurns } from './turn-stop.mjs';
 import { armAutoRetries } from './turn-transient.mjs';
 import { entrySize } from './turns.mjs';
 import { toolsFor } from './ui-tools.mjs';
-import { closeOrphanCards, heldFor, liftDecline } from './wake-cards.mjs';
+import { closeOrphanCards, liftDecline } from './wake-cards.mjs';
 import { Work } from './work-service.mjs';
 
 export { AgentFileError } from './agent-files.mjs';
@@ -222,20 +222,7 @@ export class Runtime {
       config,
     });
     blockNeeds(this);
-    // What an agent reads of its conversation (designs/architecture/services.md, “Memory”). The messages held for it on
-    // a card waiting for the person come into its catch-up through the catchUpLines port (#693); the readers of an item
-    // brought forward read on from its stub, before the call returns (#1041).
-    this.memory = new Memory({
-      store,
-      threads: this.threads,
-      sessions: this.sessions,
-      personas: this.personas,
-      placement: this.placement,
-      assets: this.assets,
-      apps: this.apps,
-      catchUpLines: (se) => heldFor(this, se),
-    });
-    this.bus.on('item.moved', ({ threadId, id, stubId }) => this.memory.moveMarkers(threadId, id, stubId));
+    this.memory = memoryFor(this);
     // The short summaries a model writes on a topic or side thread’s line once it’s quiet (#228).
     this.summaries = new Summaries({
       store,

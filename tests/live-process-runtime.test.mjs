@@ -80,7 +80,7 @@ test('#1975 a turn ends at its result while its job runs on, and what waits for 
   assert.equal(spawned.length, 1, 'the message waits: it can’t enter the old process, and no second one starts');
   assert.equal(spawned[0].stdin.split('\n').filter(Boolean).length, 1, 'nothing more was written to it');
   go(); // the job ends: the CLI starts a turn of its own for it, then exits
-  await until(() => spawned.length === 2, 'the waiting message started a turn of its own, in a new process');
+  await until(() => spawned.length >= 2, 'the waiting message started a turn of its own, in a new process');
   await until(() => !rt.running.busy(se.id), 'and it ended');
   assert.notEqual(store.state.sessions[se.id].background, true, 'nothing left waiting on background work');
   // It stalls at the result after which the snapshot listed nothing, the job’s turn’s, not later at the exit (#2146).
@@ -109,6 +109,6 @@ test('#1975 Stop with no turn running ends the process at once: its token is ref
   assert.equal(arrange.stopTurn(rt, se.id, { jobs: 'stop' }), true, 'Stop found the process');
   assert.equal(callerOf(rt, se.id, token), null, 'its token is refused from the Stop, before it exits');
   await until(() => killed.length > 0, 'the process got its signal');
-  await until(() => spawned.length === 2, 'the waiting message started a turn of its own, in a new process');
+  await until(() => spawned.length >= 2, 'the waiting message started a turn of its own, in a new process');
   await until(() => !rt.running.busy(se.id), 'and it ended');
 });

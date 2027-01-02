@@ -14,6 +14,7 @@ import { noteScheduledTurn, retryHostWake } from '../scheduled-wakes.mjs';
 import { wokeOf } from '../turn-marks.mjs';
 import { carryAttachments } from './attachments.mjs';
 import { hostFolder } from './host-folder.mjs';
+import { startFailure } from './start-failure.mjs';
 import { listen, needHost, releaseHost } from './turns-need.mjs';
 import { continueAs, keepOrigin } from './turns-origin.mjs';
 import { claimShown, endOrphanCards } from './turns-prompts.mjs';
@@ -148,7 +149,7 @@ function runtimeCalls(rts, live, folder, signal) {
 
 /**
  * The host’s welcome and link for a turn’s start. A host renamed while turns still run over its old link: nothing new
- * starts there, and nothing falls back to it.
+ * starts there, and nothing falls back to it. The host’s failure goes on in Postbox’s words, without ssh’s (#732).
  * @param {RemoteTurns} rts @param {any} hosts @param {Live} live @param {any} ctx @param {any} se
  */
 async function welcomeOf(rts, hosts, live, ctx, se) {
@@ -160,7 +161,7 @@ async function welcomeOf(rts, hosts, live, ctx, se) {
     link = hosts.link(live.hostId);
   } catch (e) {
     if (ctx.signal.aborted) throw abortError();
-    throw renamedBusy(rts, e, live.hostId, se) ?? e;
+    throw renamedBusy(rts, e, live.hostId, se) ?? startFailure(e, rts.rt.s.hosts?.[live.hostId]?.name ?? 'the host');
   }
   if (ctx.signal.aborted) throw abortError();
   return { welcome, link };

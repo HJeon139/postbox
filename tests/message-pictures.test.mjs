@@ -5,8 +5,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { test } from 'node:test';
+import { AGY_CAPABILITIES } from '../server/adapters/agy-capabilities.mjs';
 import { messageParts } from '../server/adapters/attached-pictures.mjs';
-import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
+import { CLAUDE_CODE_CAPABILITIES, ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
+import { KIRO_CAPABILITIES } from '../server/adapters/kiro-cli.mjs';
 import { withAttachedPictures } from '../server/message-pictures.mjs';
 import { onTool } from '../server/remote/turns-tools.mjs';
 import { roomFor } from '../server/review-picture-room.mjs';
@@ -20,6 +22,8 @@ import { room, sized } from './review-pictures-room.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const SEES = { promptImages: 'parts', images: true };
+/** Codex here opens the file instead: scripted-tool-pictures.test.mjs. */
+const BACKENDS = { 'Claude Code': CLAUDE_CODE_CAPABILITIES, Antigravity: AGY_CAPABILITIES, Kiro: KIRO_CAPABILITIES };
 const imagesIn = (/** @type {any[]} */ parts) => parts.filter((p) => p.type === 'image');
 
 /** Stores an upload and gives the attachment that names it. @param {any} f @param {string} name @param {Buffer} bytes @param {string} [type] */
@@ -106,13 +110,15 @@ async function reads(/** @type {any} */ caps, /** @type {(f: any, item: any, cal
 }
 const contentOf = (/** @type {any} */ r) => (r.result ?? r.body?.result ?? r).content;
 
-test('#2896 read_message on an earlier message gives its picture to an agent that wasn’t sent it', async () => {
-  await reads(SEES, async (_f, item, call) => {
-    const content = contentOf(await call({ id: item.id }));
-    assert.equal(imagesIn(content).length, 1);
-    assert.match(content[0].text, /The pictures attached to this message follow, each after its name: mock\.png\./);
+for (const [name, capabilities] of Object.entries(BACKENDS))
+  test(`#2896 ${name}: a history line names the read that shows an earlier message’s picture, and the read gives it`, async () => {
+    await reads(capabilities, async (f, item, call) => {
+      assert.match(arrange.describeItem(f.rt, item, f.sb), new RegExp(`read_message \\{ id: "${item.id}" \\} shows you the picture\\.`));
+      const content = contentOf(await call({ id: item.id }));
+      assert.equal(imagesIn(content).length, 1);
+      assert.match(content[0].text, /The pictures attached to this message follow, each after its name: mock\.png\./);
+    });
   });
-});
 
 test('#2896 pictures names which of a message’s to give, and a wrong name gives none', async () => {
   await reads(SEES, async (_f, item, call) => {

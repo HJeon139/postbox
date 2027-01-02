@@ -14,7 +14,7 @@ import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
 import { childOf, childStop, nested, paintChild, stayWords } from './child-agents.mjs';
 import { client, headerOf, S, sessionsOf } from './client.mjs';
-import { fill, h, syncList, timeOf } from './dom.mjs';
+import { fill, h, icon, syncList, timeOf } from './dom.mjs';
 import { paintMark } from './harness-mark.mjs';
 import { agentsInThread } from './in-thread.mjs';
 import { needsAnother, needsMe } from './needs-mine.mjs';
@@ -135,7 +135,14 @@ function rowState(se) {
   const updating = NO_TURN.has(current.state) && client.store?.finishing && queuedFor(se.id) > 0;
   // What it needs of another person isn’t “you” to the one looking (#1742); every other state reads as it is.
   const state = current.state === 'you' && needsAnother(se) ? 'waits on another person' : words;
-  return { words, state: updating ? UPDATE_WAIT : state, updating };
+  return { words, state: updating ? UPDATE_WAIT : state, updating, job: current.state === 'job' ? words : null };
+}
+
+/** A clock at the end of its first line, while an agent waits for its own job. Its state’s words say so to a screen reader. */
+function jobClock(/** @type {string} */ words) {
+  const clock = icon('clock', 'i-sm.job-clock');
+  clock.title = words;
+  return clock;
 }
 
 function paintRow(n, se, depth, fresh = false) {
@@ -147,7 +154,7 @@ function paintRow(n, se, depth, fresh = false) {
   const host = hostOf(se);
   const where = [hostLine(se), host?.short, host?.machine];
   const there = turnLine(se);
-  const { words, state, updating } = rowState(se);
+  const { words, state, updating, job } = rowState(se);
   paintChild(n, se, depth, Boolean(stayWords(se, words)));
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
@@ -158,7 +165,7 @@ function paintRow(n, se, depth, fresh = false) {
   const waits = [childOf(se)?.queued ? 'Waits for a place' : '', stayWords(se, words), waitWords(se)].filter(Boolean).join(' · ');
   // The ring shows the state; when a quota comes back is a time no ring can.
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
-  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits, Boolean(childOf(se))]); // a temporary agent made a room agent repaints
+  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits, job, Boolean(childOf(se))]); // a temporary agent made a room agent repaints
   paintTree(n, se, fresh);
   const slot = /** @type {HTMLElement} */ (n.querySelector('.ring-slot'));
   paintMark(slot, backend);
@@ -187,6 +194,7 @@ function paintRow(n, se, depth, fresh = false) {
     hostBadge(se),
     there ? h('span.sub.host-turn', there) : null,
     joined ? h('span.sub', joined) : null,
+    job ? jobClock(job) : null,
   );
 }
 

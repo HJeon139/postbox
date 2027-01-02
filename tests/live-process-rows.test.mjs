@@ -132,5 +132,5 @@ test('#1975 a message that waited in the inbox while the process ran on starts i
     'it waits in the inbox, the session busy',
   );
   go(); // the job ends, and the process exits with nothing held behind it
-  await until(() => spawned.length === 2, 'the waiting message started its turn, in a process of its own');
+  await until(() => spawned.length >= 2, 'the waiting message started its turn, in a process of its own');
 });

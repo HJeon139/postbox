@@ -152,8 +152,14 @@ class CodexLive {
     this.live.outlives();
     this.live.control({
       stop: (/** @type {any[]} */ keep) => this.stopKeeping(keep),
-      // By its command alone: a job no shell runs stops nothing, never the one other command left (job-shells.mjs).
-      stopJob: (/** @type {any} */ job) => stopJobUnder(this.p.child, job, { ...this.p.procs, find: codexCommandsOf }),
+      // By its command alone, given the other jobs so it never takes theirs: a job no shell runs stops nothing, never
+      // the one other command left (job-shells.mjs).
+      stopJob: (/** @type {any} */ job) =>
+        stopJobUnder(this.p.child, job, {
+          ...this.p.procs,
+          find: codexCommandsOf,
+          jobs: [...this.jobs].map(([id, j]) => ({ id, command: unwrapShell(j.command) })),
+        }),
       admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
     });
     return true;

@@ -38,7 +38,7 @@ test('#2519 a user turn doesn’t enter a process a no-reply lint turn started: 
   await sleep(30);
   assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the lint turn’s process');
   r.go();
-  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
+  await until(() => r.spawned.length >= 2, 'it started a process of its own at the exit');
   assert.ok(reactAlone(r.children[1]), listOf(r.children[1]).join(','));
 });
 

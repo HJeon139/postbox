@@ -56,7 +56,7 @@ test('#1975 a written message whose turn began but that the CLI never replayed g
   assert.equal(r.now().state, 'taken');
   assert.equal(r.now().acceptedAt ?? null, null, 'no replay, no mark');
   crash(r);
-  await until(() => r.spawned.length === 2, 'a new process took the message');
+  await until(() => r.spawned.length >= 2, 'a new process took the message');
   assert.match(r.spawned[1].stdin, /please acknowledge/);
   assert.notEqual(r.now().resend, true, 'not a resend: the agent never had it');
   assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'and no failed reply');
@@ -91,7 +91,7 @@ for (const [what, e] of /** @type {[string, any][]} */ ([
     const r = await writtenThenCut([...RECORDING.slice(0, 15), e]);
     assert.equal(r.now().acceptedAt ?? null, null, 'no mark');
     crash(r);
-    await until(() => r.spawned.length === 2, 'a new process took the message');
+    await until(() => r.spawned.length >= 2, 'a new process took the message');
     assert.notEqual(r.now().resend, true, 'not a resend');
     assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'no failed reply');
   });

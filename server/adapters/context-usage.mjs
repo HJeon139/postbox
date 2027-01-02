@@ -4,9 +4,9 @@
  * What a model’s context window is taken for until its harness reports it, by family and never by version, so a new
  * model works from its first turn with nothing added here. A harness’s own report always wins: Codex’s comes with each
  * count and Claude Code’s with each result, and Kiro reports the share itself. Antigravity reports no window, so there
- * the assumption stays.
+ * the assumption stays. Claude Code’s short names (model-tiers.mjs) are its families too.
  */
-const MILLION = /^(?:gemini|claude)-/;
+const MILLION = /^(?:(?:gemini|claude)-|(?:opus|sonnet|haiku)$)/;
 
 /** The window a model is assumed to have, by its family, or null for one of no known family. @param {unknown} model @returns {number|null} */
 export const assumedWindow = (model) => (MILLION.test(String(model ?? '')) ? 1_000_000 : null);

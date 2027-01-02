@@ -115,6 +115,25 @@ export function parseMentions(text, handles, isCopy = null) {
 }
 
 /**
+ * Words in double quotation marks: curly “…”, which may run over lines, or straight "…" on one line. Single quotes
+ * aren’t read, since an apostrophe looks the same as one.
+ */
+const IN_QUOTES = /“[^“”]*”|"[^"\r\n]*"/g;
+
+/**
+ * Whether a message @-mentions `handle` only inside quotation marks, as a transcript line it quotes would: it does,
+ * and no mention of it is left once what it quotes (unquoted, above) and the words in quotation marks are left out.
+ * Such a name asks for no agent the room doesn’t have (designs/rooms-at-scale.md, “Which mention wakes”).
+ * @param {string} text @param {string} handle  without the @
+ */
+export function onlyInQuotes(text, handle) {
+  const plain = unquoted(String(text ?? ''), null);
+  const want = handle.toLowerCase();
+  const names = (/** @type {string} */ s) => [...s.matchAll(MENTIONS)].some((m) => m[2].replace(INVISIBLE, '').toLowerCase() === want);
+  return names(plain) && !names(plain.replace(IN_QUOTES, ' '));
+}
+
+/**
  * Whether @all names the room’s agents (#2261): it does, unless an agent made before the word was taken is called that.
  * @param {string[]} handles  known handles, without the @
  */

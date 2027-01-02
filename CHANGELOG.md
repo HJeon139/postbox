@@ -2,6 +2,63 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.97.0 (2027-01-02)
+
+### Features
+
+- **guide:** name the files a room keeps in each turn's facts
+
+### Fixes
+
+- **jobs:** keep the search for a detached process to its name
+- **codex:** give Codex a tool’s pictures as files it can open
+- **jobs:** say in read_jobs's answer that a detached process isn't listed
+- **jobs:** a codex job’s own stop signals neither of two jobs of one command
+- **remote:** warn of interception again when a failed start's host key changed
+- **remote:** keep only a failed host start's kind on its reply, in Postbox's words
+- **jobs:** keep a codex job whose visible shell ps shows otherwise
+- **jobs:** end a codex turn's foreground shell when kept jobs tie
+- **jobs:** let a codex job's own stop see the agent's other jobs
+- **jobs:** prefer the codex shell that runs a job's command exactly
+
+## 5.96.0 (2027-01-02)
+
+### Features
+
+- **models:** keep each harness's list current with no sheet opened
+- **models:** read each harness's newest low, medium or high model
+
+### Fixes
+
+- **models:** wait for a listing's CLI to end as Postbox closes
+- **models:** stop a harness's listing as Postbox closes
+
+## 5.95.0 (2027-01-02)
+
+### Features
+
+- **backends:** send a tool's pictures to Kiro
+- **review:** say in a turn that a review's picture is only named there
+
+### Fixes
+
+- **review:** tell a reviewer which pictures its verdict was given without
+- **review:** leave out the line on a picture once its reader has had it
+- **mentions:** ask for no absent agent named only inside quotation marks
+- **hosts:** read a boot id that can't be read as can't tell, not a reboot
+- **hosts:** count a process list without the daemon as unreadable
+
+## 5.94.0 (2027-01-02)
+
+### Features
+
+- **update:** check that a release was built by this repository
+
+### Fixes
+
+- **tests:** put the demo's speed back when a spec file's Postbox stops
+- **jobs:** read a command after all of ps's stat padding
+
 ## 5.93.0 (2027-01-02)
 
 ### Features

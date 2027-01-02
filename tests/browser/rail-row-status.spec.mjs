@@ -1,7 +1,7 @@
 // A room’s row in the sidebar lost its status word: with two or more agents, the names filled the line and the
 // ellipsis cut “· idle” or “· needs you”, which only the ring then said (UAT of 26 Nov). The names now give way: they
-// end in “…”, and the status word stays whole, at the sidebar’s default width. A word too long for the line gives way
-// too, once the names are down to their first letters, so the row still names who it is.
+// end in “…”, and the status word stays whole, at the sidebar’s default width, however little that leaves the names.
+// “Needs you” is a glyph at the row’s end (#2964).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -37,6 +37,8 @@ async function roomRow(page, title, arrangeIt = (/** @type {any} */ _t) => {}) {
       const dot = document.createRange();
       dot.setStart(/** @type {Text} */ (word.firstChild), 1);
       dot.setEnd(/** @type {Text} */ (word.firstChild), 2);
+      const all = document.createRange();
+      all.selectNodeContents(word);
       const box = (/** @type {Element|Range} */ e) => e.getBoundingClientRect();
       return {
         line: Math.round(box(s).right),
@@ -46,7 +48,8 @@ async function roomRow(page, title, arrangeIt = (/** @type {any} */ _t) => {}) {
         namesEnd: box(who).right,
         dot: box(dot).left,
         wordEnd: Math.round(box(word).right),
-        wordWhole: word.scrollWidth <= word.clientWidth,
+        // By the text’s own width: a box a fraction of a pixel too small already ends the word in “…”.
+        wordWhole: box(all).width <= box(word).width + 0.01,
       };
     });
   };
@@ -64,7 +67,20 @@ test('a room of four agents keeps its status word whole in its sidebar row', asy
   expect.soft(fit.wordEnd, `the status word ends at ${fit.wordEnd} px, in a line that ends at ${fit.line} px`).toBeLessThanOrEqual(fit.line);
 });
 
-test('a status word too long for the line ends in “…” after the first letters of the names', async ({ page }) => {
+for (const [state, says] of [
+  ['tool', 'calling tools'],
+  ['think', 'thinking'],
+])
+  test(`“${says}” shows whole, and the names end in “…” instead (#2964)`, async ({ page }) => {
+    const { sub, layout } = await roomRow(page, `Index ${state}`, (t) => arrange.setSession(app.rt, arrange.sessionsIn(app.rt, t.id)[0].id, { state }));
+    await expect(sub.locator('.state-word')).toHaveText(` · ${says}`);
+    const fit = await layout();
+    expect.soft(fit.namesCut, 'the names end in “…”').toBe(true);
+    expect.soft(fit.wordWhole, 'the word is whole').toBe(true);
+    expect.soft(fit.wordEnd, 'in its line').toBeLessThanOrEqual(fit.line);
+  });
+
+test('work in a side thread has its arrow in place of the words, which are read out', async ({ page }) => {
   const { sub, layout } = await roomRow(page, 'Index sides', (t) => {
     const [se] = arrange.sessionsIn(app.rt, t.id);
     const side = arrange.putThread(app.rt, {
@@ -73,9 +89,35 @@ test('a status word too long for the line ends in “…” after the first lett
     });
     arrange.setSession(app.rt, se.id, { state: 'tool', sideTurn: { threadId: side.id } });
   });
-  await expect(sub.locator('.state-word')).toHaveText(' · calling tools in a side thread');
+  const word = sub.locator('.state-word');
+  await expect(word).toHaveText(' · calling tools in a side thread');
+  await expect(word).toHaveAttribute('title', 'calling tools in a side thread');
+  await expect(word.locator('.i')).toBeVisible();
   const fit = await layout();
-  expect.soft(fit.sameLine, 'the word is on the names’ line').toBe(true);
-  expect.soft(fit.names, 'the names keep their first letters').toBeGreaterThan(10);
+  expect.soft(fit.names, 'the names have room too').toBeGreaterThan(20);
+  expect.soft(fit.wordWhole, 'the word is whole').toBe(true);
   expect.soft(fit.wordEnd, `the status word ends at ${fit.wordEnd} px, in a line that ends at ${fit.line} px`).toBeLessThanOrEqual(fit.line);
+});
+
+test('an agent that needs you is a glyph at the row’s end, beside the unread count, and not words (#2964)', async ({ page }) => {
+  const { sub } = await roomRow(page, 'Index asks', (t) => {
+    const [se] = arrange.sessionsIn(app.rt, t.id);
+    arrange.setSession(app.rt, se.id, { state: 'needs', needs: { kind: 'block', itemId: 'it_ask', text: 'Which one?' } });
+  });
+  // Unread builds up in a room the person isn’t in: opening it reads it.
+  const at = (/** @type {string} */ title) => Object.values(app.store.state.threads).find((/** @type {any} */ t) => t.title === title)?.id;
+  await page.goto(`${app.origin}/#/t/${at('Index planning')}`);
+  await expect(page.locator('.crumbs .title')).toHaveText('Index planning');
+  arrange.setSession(app.rt, arrange.sessionsIn(app.rt, at('Index asks'))[1].id, { unread: 3 });
+  const row = page.locator('.rail a.row', { hasText: 'Index asks' });
+  const glyph = row.getByRole('img', { name: 'needs you', exact: true });
+  await expect(glyph).toHaveAttribute('title', 'needs you');
+  await expect(sub.locator('.state-word')).toHaveCount(0);
+  await expect(sub).not.toContainText('needs');
+  await expect(row.locator('.badge')).toHaveText('3');
+  await settled(page);
+  const [names, mark, badge] = await Promise.all([sub, glyph, row.locator('.badge')].map((x) => x.boundingBox()));
+  const end = (/** @type {any} */ b) => b.x + b.width;
+  expect(end(names), 'after the names').toBeLessThanOrEqual(mark?.x ?? 0);
+  expect(end(mark), 'before the count').toBeLessThanOrEqual(badge?.x ?? 0);
 });

@@ -33,5 +33,5 @@ export async function waits(/** @type {(r: any) => void} */ change, /** @type {a
   // Kept out by the check before its turn, not refused at the write after it (found in review of #2172).
   assert.notEqual(r.rt.running.executionOf(r.se.id)?.refused, true, 'the check kept it out, not the write');
   r.go();
-  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
+  await until(() => r.spawned.length >= 2, 'it started a process of its own at the exit');
 }

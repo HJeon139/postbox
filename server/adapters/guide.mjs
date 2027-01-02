@@ -1,7 +1,6 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
-import { factsText, runsWith } from '../../shared/agent-facts.mjs';
 import { inGitRepository } from '../../shared/git-repository.mjs';
 import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
@@ -16,9 +15,10 @@ import { askedText } from '../standing-ask.mjs';
 import { handOffFor, longCommand } from './guide-hand-off.mjs';
 import { lookLine } from './guide-look.mjs';
 import { readyReviewFor } from './guide-ready-review.mjs';
+import { sessionText } from './guide-session.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
 import { turnEnds } from './guide-turn-ends.mjs';
-import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
+import { TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 
 /** CX-4: every backend uses the same notice when its earlier conversation cannot be resumed. */
@@ -50,15 +50,15 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
 }
 
 /**
- * What changes during a room, for each turn’s message (#515, CX-3): who else is here, the project, the brief, what
- * Postbox knows of the session, and the tools turned off.
+ * What changes during a room, for each turn’s message (#515, CX-3): who else is here, the project, its files, the brief,
+ * the session, and the tools turned off.
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
  * asked: what the person has said here (standing-ask.mjs), last, beside the request;
- * room: the other agents here, with roles; handles: every agent in Postbox.
+ * room: the other agents here, with roles; handles: every agent in Postbox; roomFiles: ../turn-files.mjs.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean, browser?: string }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean, browser?: string, roomFiles?: string }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
  *           each harness’s quota (../child-headroom.mjs); places: free places
  */
@@ -78,6 +78,7 @@ export function turnFacts({
   places = '',
   picks = false,
   browser = '',
+  roomFiles = '',
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
@@ -91,6 +92,7 @@ export function turnFacts({
       ? `Not in this conversation, so they can be brought in: ${others.map((h) => `@${h}`).join(', ')}. @-mention one only if the work needs it; don’t report to one unless the person asks.`
       : '',
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
+    roomFiles,
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
@@ -185,17 +187,6 @@ export function offText(off) {
 The person turned these off for you in Postbox, so their tools aren’t in your list: ${list}. This computer has them; Postbox doesn’t give them to you. If a request needs one, don’t say the computer or the person lacks it: call ask_for_tool { tool: "${off[0]}", why: what you’d use it for }, then end your turn. The person sees a card that turns it on for you, and their answer reaches you as a message.`;
 }
 
-/** What Postbox knows about this session’s backend, model and effort (#131): this session’s, not another command’s. */
-function sessionText(session, persona) {
-  const facts = runsWith(session, persona, { defaultModel: DEFAULT_MODEL, defaultEffort: DEFAULT_EFFORT });
-  const text = facts.mock
-    ? `Postbox runs you with ${factsText(facts)}.`
-    : facts.answered
-      ? `Your last turn ran on ${factsText(facts)}.`
-      : `Postbox has you set to ${factsText(facts)}, and hasn’t recorded an answered turn yet.`;
-  return `## Your session\n\n${text} That’s this session; a command you run may use other settings.`;
-}
-
 /** How to check a setup before blaming it (#131): the agent’s own calls work, and a cause is a guess until it’s tested. */
 const SETUP_CHECK = `## Before blaming the setup
 
@@ -270,11 +261,11 @@ Every block has id (letters, digits, - _ . :; one block per id in a conversation
 
 Postbox renders headings, lists, tables, links (https only), \`code\`, fenced code, \`\`\`mermaid diagrams, and math with $…$ or $$…$$. Raw HTML shows as text, except \`<details><summary>Answer</summary> … </details>\`, which hides an exercise’s answer until the person opens it.
 
-A picture that explains draws what things are or do, not labeled boxes: draw it in an app, with shapes, icons and marks whose size or position carry the values. Keep Mermaid for a quick sketch; a lint flags one too wide to read.
+A picture that explains draws what things are or do, not labeled boxes: draw it in an app, with shapes, icons and marks whose size or position carry the values. Keep Mermaid for a quick sketch.
 
 ## Apps
 
-When a tool explains better than prose (an explorer, a simulator), write one with show_app { id, title, intent (one sentence of ≤ ${n('appIntentWords')} words: what it should leave the reader with), code, permissions?, fallback? }. Change it with update_app, not a new app; retire a wrong or replaced one with retire_app { id, reason, replacedBy? }. code or codePath: one HTML document, inline <script> and <style>, up to ${n('appCode')} characters. Data: files [{ name?, path }] (up to ${n('appFiles')}, ${n('appFileBytes')} each), read with postbox.file(name). No network or external scripts. Fonts other than Postbox’s or generic ones are refused. Use var(--token) colors (--text, --dim, --bg, --panel, --line, --accent…), not raw ones, and Postbox’s classes btn (sm, primary, ghost), seg, chip, pill, field, label, input, select, dim, small, mono. Pick one of a few options with a seg or chips (aria-pressed), not btns toggling ghost. At most one btn primary; ghost only for a minor action in text; links only for reading. Prefix your classes (lab-row). In charts:
+When a tool explains better than prose (an explorer, a simulator), write one with show_app { id, title, intent (one sentence of ≤ ${n('appIntentWords')} words: what it should leave the reader with), code, permissions?, fallback? }. Change it with update_app, not a new app; retire a wrong or replaced one with retire_app. code or codePath: one HTML document, inline <script> and <style>, up to ${n('appCode')} characters. Data: files [{ name?, path }] (up to ${n('appFiles')}, ${n('appFileBytes')} each), read with postbox.file(name). Use var(--token) colors (--text, --dim, --bg, --panel, --line, --accent…), not raw ones, and Postbox’s classes btn (sm, primary, ghost), seg, chip, pill, field, label, input, select, dim, small, mono. Pick one of a few options with a seg or chips (aria-pressed), not btns toggling ghost. At most one btn primary; ghost only for a minor action in text; links only for reading. Prefix your classes (lab-row). In charts:
 ${PALETTES.map((p) => `- ${p.name} for ${p.for}: ${p.when}.`).join('\n')}
 
 The global postbox:
@@ -294,12 +285,13 @@ Don’t autofocus: Postbox stops apps that keep taking focus. Stop loops when no
 
 ## Working with others
 
-- You see the room; read “[Postbox]” notes first. read_conversation reads it or a topic; read_message { id } cut items; search_conversation; amend_message fixes yours.
+- You see the room; read “[Postbox]” notes first.
 - Busy agents reply later. The person adds agents; start_agent adds temps, on any harness.
+- Link the words of a claim a decision rests on to what shows it, if it has an https address; else write its file and line, command or message ID beside them. With nothing to show, say it’s unchecked or your inference. Repeating isn’t evidence: link the first evidence, not the message that repeated it, or check it yourself. Check a blocker again before you repeat it.
 - define_term what a reader can’t decode on sight (R:31, Step 2, an abbreviation) in the turn you first use it.
 - Writing @handle wakes that agent; to name one, omit @.
 - Keep your notes out of AGENTS.md and CLAUDE.md: every agent in the folder reads them.
-- Files and data the conversation keeps are its assets: list_assets, read_asset, search_assets, and write_asset from the base version you read.
+- Keep a file for everyone with write_asset.
 - Review a PR or design in a topic (open_topic); hand-offs stay in the conversation.
 
 ## Recipes

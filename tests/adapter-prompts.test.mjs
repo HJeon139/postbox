@@ -247,3 +247,39 @@ test('#2650 Codex, Kiro and Antigravity each give the free places in the turn th
     'Antigravity',
   );
 });
+
+/** The guide’s rule that a claim carries its evidence (#2978), as each backend is given it. */
+const EVIDENCE = [
+  /Link the words of a claim a decision rests on to what shows it, if it has an https address/,
+  /else write its file and line, command or message ID beside them/,
+  /Repeating isn’t evidence/,
+  /Check a blocker again before you repeat it\./,
+];
+
+test('#2978 Codex, Kiro and Antigravity each give the rule that a claim carries its evidence in the guide they pass', async () => {
+  /** @type {any[]} */
+  const codex = [];
+  await new CodexAdapter({ workRoot: CODEX_ROOT, spawnImpl: () => fakeAppServer([]) }).deliver({}, { kind: 'user', text: 'Hi.' }, codexCtx(codex));
+  /** @type {any[]} */
+  const kiro = [];
+  await kiroOn(started(kiroSpawn([{ lines: kiroFixture('first'), code: 0 }], []))).deliver(
+    {},
+    { kind: 'user', text: 'Hi.' },
+    kiroCtx({ prompt: (/** @type {any} */ p) => kiro.push(p) }),
+  );
+  const root = tempDir('pb-prompt-agy-');
+  const lines = readFileSync(new URL('fixtures/antigravity-cli/block.jsonl', import.meta.url), 'utf8')
+    .trim()
+    .split('\n');
+  const agy = new AntigravityCliAdapter({
+    workRoot: join(root, 'work'),
+    settingsFile: join(root, 'settings.json'),
+    spawnImpl: /** @type {any} */ (agySpawn(lines, [])),
+    env: {},
+  });
+  /** @type {any[]} */
+  const said = [];
+  await agy.deliver({}, { kind: 'user', text: 'Hi.' }, agyCtx(said));
+  const given = { Codex: codex[0].guide, Kiro: kiro[0].guide, Antigravity: said.find((p) => typeof p.guide === 'string').guide };
+  for (const [backend, guide] of Object.entries(given)) for (const part of EVIDENCE) assert.match(guide, part, backend);
+});

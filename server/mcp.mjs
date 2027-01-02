@@ -5,6 +5,7 @@
 
 import { GONE_TOOLS, TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { namedImageParts } from '../shared/remote-protocol-parts.mjs';
+import { answersWithImages } from './adapters/tool-pictures.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { periodFor } from './background-period.mjs';
 import { offersBring } from './bring.mjs';
@@ -175,13 +176,14 @@ function offered(rt, sessionId, turnToken, name) {
 /** What view_app needs of the turn: where it speaks, how to end its reply so far, and whether its agent sees images. */
 function viewContext(rt, sessionId, turn) {
   const se = rt.session(sessionId);
-  const images = rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities?.images === true;
+  const caps = rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities;
   return {
     threadId: () => turn?.threadId ?? se.threadId,
     endSegment: () => {
       if (turn) turn.segment = null;
     },
-    images,
+    images: answersWithImages(caps),
+    files: caps?.scriptsTools === true,
   };
 }
 
