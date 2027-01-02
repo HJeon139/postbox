@@ -216,7 +216,7 @@ export function topicRootLine(memory, se, t) {
     case 'user':
       return `${from} the person’s message${toWhom(root)}: ${text(root.text)}${attachedText(memory, root.attachments, se, root.id)}`;
     case 'agent':
-      return `${from} @${root.handle}’s message${writingNote(root)}: ${text(root.text)}`;
+      return `${from} @${root.handle}’s message${writingNote(root)}: ${text(root.text)}${attachedText(memory, root.attachments, se, root.id)}`;
     case 'block': {
       // The title names it; what it holds is the text an agent can quote (a draft, or a table’s rows) (#153).
       const b = root.block ?? {};
@@ -277,7 +277,7 @@ export function describeItem(memory, i, se, n, reader) {
       // report written before the turn failed reached no one (#485).
       // One retried since says so too: the retry’s reply follows it.
       if (!i.text) return null;
-      return `@${i.handle}${failedNote(i)}${writingNote(i)}: ${text(i.text)}`;
+      return `@${i.handle}${failedNote(i)}${writingNote(i)}: ${text(i.text)}${attachedText(memory, i.attachments, reader, i.id)}`;
     case 'block': {
       if (!i.valid) return null;
       // What it holds comes with it, so another agent can review it (#153).

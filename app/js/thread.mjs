@@ -455,6 +455,8 @@ function renderItem(it, prev, ctx) {
         ...activityParts(reply, ctx.threadId),
         reply.text || reply.status === 'streaming' ? h('div.md') : null,
         amendedNote(reply),
+        // The pictures it made and opened in this turn (server/opened-pictures.mjs).
+        reply.attachments?.length ? h('div.attachments', reply.attachments.map(attChip)) : null,
         // What the turn changed, ran and published, under its last reply (#132, #195), leading to Work.
         reply.work ? workChip(reply, ctx) : null,
         hostEnd(reply, ctx.threadId),

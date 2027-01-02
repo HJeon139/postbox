@@ -17,6 +17,15 @@ An upload’s type is its browser’s word, so Postbox reads its header, and sen
 
 **Not covered:** Kiro may open only the files its turn named at its start, so an earlier message’s picture doesn’t reach it, here or on a host. It read one as an image in a single trial, which isn’t enough to turn it on. Codex and Antigravity on a host get one by the same route as Claude Code there, which no run has tried. A project file is opened from the project’s folder.
 
+### Pictures an agent opened
+
+An agent that changes a page can look at it, by taking the page’s picture and opening the file, but the picture stayed in its turn: the person read only its words. So the pictures an agent made and opened go on its reply as attachments, stored as uploads are (`server/opened-pictures.mjs`). The person sees them under the reply, and the agents it wakes, or that read it later, get them as “Attached pictures” says.
+
+- **Which:** the last `OPENED_PICTURES.count`, each a file written since the turn began, opened by the agent itself and not a subagent, and not already in a block of the turn. One opened before a later edit is dropped, since it may show what’s no longer there. Agents often edit by a shell command, which can’t be told from any other, so a picture opened after a command takes the place of those opened before it.
+- **Whose bytes:** those the harness already gave the agent, so Postbox opens no file for this and reads only when it was last written.
+
+**Limits:** only Claude Code’s stream carries the picture a file tool gave, and only on this computer. A page changed by a shell command and not looked at again keeps its last picture, which is then out of date. A page looked at in two sizes, a command each, shows the second.
+
 ### What a sent message says of its attachments
 
 A message’s attachments are checked where they enter (`POST /api/threads/:id/messages`, `server/message-attachments.mjs`), before anything is posted or queued (#991). The page sends each upload’s name, type and size beside its `fileId`, but the upload’s own record (`s.files`, written by `POST /api/files`) is what Postbox knows of it, under the name `server/upload-name.mjs` kept. So an attachment sent with its `fileId` takes all three from that record: a right-to-left override the upload replaced can’t come back in the message, its chip, or the agents it’s sent to. A record stored before that cleaning keeps its raw name, and it’s cleaned as it’s read (#1067).

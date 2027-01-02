@@ -15,6 +15,7 @@ The agent’s answer, streamed as it’s written, in Markdown.
 - Text streams with a caret; only the newest segment of a turn shows the caret.
 - A turn the person asked shows its thoughts in its reply as they’re written. Any other turn (another agent’s @-mention, an event such as an answered block, a background job’s end) starts its reply at its first words or step: if it only thinks, or its only words are blank, it posts no reply and leaves no row, and while it thinks its working row shows it (#2531).
 - A screen reader hears the reply through the live region a sentence at a time, once each sentence is finished, as plain text: no code ticks, emphasis or heading marks, list bullets or link addresses, and no code blocks. A table is read a row at a time, as its cells, without its delimiter row. A dot inside a word (`converter.py`, `v0.13.0`, `6.21371`, “e.g.”) stays in its sentence, and nothing before it is lost (#196).
+- **Pictures the agent opened**: a screenshot the agent took and opened in its turn shows under its reply as an attachment, with its name and size, and opens in a new tab. Only the last look shows: one taken before a later edit or command is replaced. None shows when it opened none it made.
 - Raw HTML is shown as text, never rendered; links open in a new tab with noopener.
 - Bold and italic text can hold inline code: **Add three checks to `rename.py`:** is bold, with no asterisks showing (#82).
 - The one exception: `<details><summary>Answer</summary> … </details>`, with no attributes, folds its Markdown away until you open it (agents use it to hide an exercise’s answer). It opens by click or by Enter on the summary, and folds can nest. A `<details>` with attributes, or one that’s never closed, stays text.
@@ -29,6 +30,7 @@ The agent’s answer, streamed as it’s written, in Markdown.
 4. Under a reply, click 👍, hover it, then Tab to 🚩 and press Enter. Ask the agent to react to your message with ✅, then add yours to the same message.
 5. Run `npx playwright test reply-press` (`tests/browser/reply-press.spec.mjs` and `reply-press-host.spec.mjs`): each holds the mouse down on a control in a reply while the reply changes, then lets go.
 6. Run `npx playwright test thinking-only-turn` (`tests/browser/thinking-only-turn.spec.mjs`): an agent another agent’s @-mention wakes thinks and ends with nothing to say, and blank words alone draw no row either.
+7. Run `npx playwright test opened-pictures` (`tests/browser/opened-pictures.spec.mjs`): the picture an agent opened shows under its reply as it arrives. With real agents, ask one to change how a page in its project looks: the page shows under its reply.
 
 **Pass if:** A turn the person didn’t ask for that only thinks leaves no row. Text streams smoothly, HTML stays text, links open in a new tab, the exercise’s answer is folded under “Answer”, with no tags showing, and bold labels with code in them show no asterisks. Your reactions are highlighted, an agent’s alone shows 1, the card names who reacted on hover and on focus, and a reaction two made shows 2. `npx playwright test reactions` and `npx playwright test reply-press` pass.
 

@@ -88,13 +88,13 @@ export function withAttachedPictures(rt, turn, message, pathOf, { adapter, hostI
 }
 
 /**
- * read_message’s answer with the pictures of what it read: a review’s (withReviewPictures), or those the person
+ * read_message’s answer with the pictures of what it read: a review’s (withReviewPictures), or those
  * attached to the message. @param {any} rt @param {any} se @param {any} turn @param {any} args @param {any} answer
  * @param {{ hostImages?: boolean }} o  hostImages: the call came from a host whose daemon and shim carry a tool’s images
  */
 export function withReadPictures(rt, se, turn, args, answer, o) {
   const at = answer?.[READ_ITEM];
-  return at?.item.kind === 'user' ? withMessagePictures(rt, se, turn, args, answer, o) : withReviewPictures(rt, se, turn, args, answer, o);
+  return at && at.item.block?.type !== 'review' ? withMessagePictures(rt, se, turn, args, answer, o) : withReviewPictures(rt, se, turn, args, answer, o);
 }
 
 /** The read of a message (withReadPictures). A later page gives none: its first did. @param {any} rt @param {any} se @param {any} turn @param {any} args @param {any} answer @param {{ hostImages?: boolean }} o */
