@@ -33,7 +33,7 @@ import { failedCallout } from './failed-actions.mjs';
 import { goToItem } from './go-to-item.mjs';
 import { focusComposer, hopBlock } from './hop-card.mjs';
 import { drawnOr } from './item-boundary.mjs';
-import { asArticle, countItems, nameOnFocus } from './item-places.mjs';
+import { asArticle, countItems, nameOnFocus, numberedIn } from './item-places.mjs';
 import { beyondItem, showBeyond } from './item-ranges.mjs';
 import { keepLive } from './md-enhance.mjs';
 import { agentMenu, agentsFor } from './mention-menu.mjs';
@@ -47,7 +47,7 @@ import { pressing, still } from './press-still.mjs';
 import { hostOf } from './remote.mjs';
 import { processStoppedTag, stoppedSaid, stoppedTag } from './reply-stop.mjs';
 import { ask } from './requests.mjs';
-import { holdFocus, replaceTranscriptItem } from './rerender-state.mjs';
+import { holdFocus, holdItemFocus, replaceTranscriptItem } from './rerender-state.mjs';
 import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs';
 import { backInPlace, hasFull, redrawnFull } from './review-full.mjs';
 import { findMark, noteOf } from './review-mark.mjs';
@@ -235,13 +235,18 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   };
   /**
    * A range loaded past an edge of the list joins the window where it is, with nothing on the page drawn again (#2101,
-   * window-extend.mjs); says whether it did. The item that was first now follows one, so its speaker line can change.
+   * window-extend.mjs); says whether it did. The item that was first now follows one, so its speaker line can change,
+   * and drawn again for it, it keeps focus (#866’s W5).
    * @param {'before' | 'after' | 'replace'} how
    */
   const joinedRange = (how) => {
     const first = win?.entry.ids[0];
     if (!win?.joined(how, itemsOf(threadId))) return false;
-    if (how === 'before' && first && nodes.has(first)) speakerLine(itemsOf(threadId), placeIn(threadId, first));
+    if (how === 'before' && first && nodes.has(first)) {
+      const back = holdItemFocus(nodes.get(first));
+      speakerLine(itemsOf(threadId), placeIn(threadId, first));
+      back(nodes.get(first));
+    }
     return true;
   };
   openThread(threadId);
@@ -249,8 +254,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   const view = mountView({ el, inPanel, nodes, was, marks: { note: noteOf, find: findMark } });
   placing(threadId, inPanel, view.keep);
   // The main pane skips items off screen, whose contents then leave the accessibility tree, so each says its place
-  // (#1048, item-places.mjs).
-  if (!inPanel) countItems(el);
+  // (#1048, item-places.mjs), counted again as the conversation grows, mounted or not (#866).
+  const recount = inPanel ? null : countItems(el, numberedIn(threadId));
   if (!inPanel) nameOnFocus(el);
 
   // Whether an update moved a review full screen to the end: it stays where it is until it closes (backInPlace).
@@ -281,6 +286,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       return;
     }
     const d = ch.data;
+    if (['item.add', 'item.beyond', 'item.move'].includes(ch.type) && d.threadId === threadId) recount?.();
     if (ch.type === 'item.add' && d.threadId === threadId) {
       if (nodes.size === 0) el.replaceChildren();
       // A new message takes the place of any height held below the last one.

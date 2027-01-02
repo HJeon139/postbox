@@ -1,6 +1,7 @@
 // Keyboard shortcuts: ⌃J to the next that needs you, ⌘\ for the sidebar, ⌘K for the palette, and Alt+↑/↓ and
 // Alt+End to move through turns and blocks and back to the composer.
 
+import { stepItem } from './item-steps.mjs';
 import { nextNeedsYou } from './needs-nav.mjs';
 import { openJumpTo, toggleRail } from './shell.mjs';
 import { focusComposer } from './thread.mjs';
@@ -27,6 +28,13 @@ document.addEventListener('keydown', (e) => {
   // Alt+↑/↓ moves between turns and blocks; Alt+End returns to the composer. Not onto an item that draws nothing: it’s
   // hidden and can’t take focus, so the press would seem to do nothing (#1911).
   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    // From an item of a room the window holds, by the conversation’s items, mounted or not (#866’s W5).
+    const from = /** @type {HTMLElement | null} */ (document.activeElement?.closest('#main[data-window] > .item') ?? null);
+    if (from) {
+      e.preventDefault();
+      void stepItem(from, e.key === 'ArrowDown');
+      return;
+    }
     const items = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#main > .item:not([hidden])'))];
     if (!items.length) return;
     e.preventDefault();

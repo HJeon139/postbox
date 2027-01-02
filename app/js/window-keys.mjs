@@ -4,6 +4,10 @@
 // widget of its own or another scroll container), the page takes them itself, in every room: a long room’s range moves
 // to the first or the newest item, and the view goes there at once.
 
+import { itemsOf } from './client.mjs';
+import { acts } from './person-acts.mjs';
+import { drawsNothing } from './speaker-line.mjs';
+
 /** Where the last click or touch was: Home and End belong to the scroll container it was in. @type {Element | null} */
 let lastDown = null;
 document.addEventListener('pointerdown', (e) => (lastDown = e.target instanceof Element ? e.target : null), true);
@@ -56,11 +60,30 @@ function inDialog(e, dialog) {
 }
 
 /**
+ * After Home or End on an item, focus goes to the first or the last item that draws, mounted first (#866’s W5), unless
+ * the person went on meanwhile (person-acts.mjs). @param {any} w the window, or null @param {boolean} last
+ */
+function focusEnd(w, last) {
+  const main = /** @type {HTMLElement | null} */ (document.querySelector('#main.transcript'));
+  if (!main) return;
+  const threadId = main.dataset.thread ?? '';
+  const list = itemsOf(threadId);
+  for (let j = last ? list.length - 1 : 0; j >= 0 && j < list.length; j += last ? -1 : 1) {
+    if (drawsNothing(list[j], threadId)) continue;
+    const node = w?.reach(list[j].id) ?? main.querySelector(`:scope > [data-key="${CSS.escape(list[j].id)}"]`);
+    return void node?.focus({ preventScroll: true });
+  }
+}
+
+/**
  * The range moves to the first or the newest item, and the view to the top or the end. Past what the page has loaded
  * (#1155), the conversation’s first or latest range is loaded first, and the window drawn again with it moves there.
+ * Pressed on an item, focus goes to that end’s item too.
  * @param {Set<any>} windows @param {any} w the window, or null in a room without one @param {boolean} last
+ * @param {boolean} onItem  whether it was pressed on an item
  */
-async function toEdge(windows, w, last) {
+async function toEdge(windows, w, last, onItem) {
+  const pressed = acts();
   const side = last ? 'after' : 'before';
   if (w?.edges?.more(side)) {
     await w.edges.edge(side);
@@ -69,6 +92,7 @@ async function toEdge(windows, w, last) {
   }
   const id = w && (last ? w.entry.ids.at(-1) : w.entry.ids[0]);
   if (id) w.reach(id);
+  if (onItem && acts() === pressed) focusEnd(w, last);
   // The main pane’s conversation scrolls the page, with a window or without one.
   const box = /** @type {Element} */ (document.scrollingElement);
   // Your own move: its scroll event tells the view so, and Home stops it following (view-state.mjs, onScroll).
@@ -87,6 +111,6 @@ export function edgeKeys(windows) {
     const w = [...windows].find((x) => !x.inPanel) ?? null;
     if (!w && !document.querySelector('.transcript#main')) return;
     e.preventDefault();
-    void toEdge(windows, w, e.key === 'End');
+    void toEdge(windows, w, e.key === 'End', /** @type {Element} */ (e.target).matches('#main > .item'));
   });
 }
