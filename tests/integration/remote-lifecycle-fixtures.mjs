@@ -136,7 +136,7 @@ export const pidIn = (path) => JSON.parse(readFileSync(path, 'utf8')).pid;
 export function processesWith(needles) {
   let rows;
   try {
-    rows = execFileSync('ps', ['-A', '-ww', '-o', 'pid=,args='], { encoding: 'utf8' })
+    rows = execFileSync('ps', ['-A', '-ww', '-o', 'pid=,args='], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
       .split('\n')
       .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l))
       .filter((x) => x !== null)
