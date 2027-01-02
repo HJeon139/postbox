@@ -40,8 +40,11 @@ const pathsThrough = (repos) => {
   return new RegExp(`(${tops.map((top) => escapeRegExp(top)).join('|')})(?=/|$|[^\\w.-]|\\.(?:\\s|$))[^\\s'"\`‘’“”<>()[\\]{},;:|]*`, 'g');
 };
 
-/** The path a match names: without a sentence’s end or a folder’s slash. @param {string} run */
-const pathOf = (run) => run.replace(/[.!?]+$/, '').replace(/\/+$/, '');
+/**
+ * The path a match names, as written: without a sentence’s closing marks after a name, or a folder’s one closing slash.
+ * A “.” or “..” at its end, or a “//”, stays, so the path is refused as it is rather than judged as another. @param {string} run
+ */
+const pathOf = (run) => run.replace(/(?<=[^/.])[.!?]+$/, '').replace(/(?<=[^/])\/$/, '');
 
 /**
  * The paths in the parent’s folder the task names, each once, spelled as a host’s path must be: none with “..”, “.”
@@ -49,6 +52,7 @@ const pathOf = (run) => run.replace(/[.!?]+$/, '').replace(/\/+$/, '');
  * @returns {string[]}
  */
 export function pathsIn(task, { repos }) {
+  if (!repos.length) return [];
   const paths = [...task.matchAll(pathsThrough(repos))].map(([run]) => pathOf(run));
   return [...new Set(paths)].filter((path) => checkHostPath(path, 'path').ok).slice(0, NAMED_FILES);
 }
@@ -61,6 +65,7 @@ export function pathsIn(task, { repos }) {
  * @param {string} task @param {Place} place @param {string[]} [kept]
  */
 export function inPlace(task, { repos, dir }, kept = []) {
+  if (!repos.length) return task; // no folder to find: an empty pattern would match everywhere
   return task.replace(pathsThrough(repos), (run, top) => (kept.includes(pathOf(run)) ? run : `${dir}${run.slice(top.length)}`));
 }
 

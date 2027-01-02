@@ -47,7 +47,7 @@ test('an ignored draft in its starter’s folder keeps its starter’s path, and
 test('an ignored path that is nowhere yet, or an ignored folder, with or without its slash, keeps its starter’s path', async () => {
   const { top } = repo();
   const place = /** @type {any} */ (await openPlace({ folder: top, ...at('calm-heron') }));
-  const task = `Use ${top}/scratch/none.md, ${top}/out/run.log, ${top}/scratch and ${top}/scratch/.`;
+  const task = `Use ${top}/scratch/none.md, ${top}/out/run.log, ${top}/scratch and ${top}/scratch/ too.`;
   assert.equal(await childsTask(task, place), task);
 });
 

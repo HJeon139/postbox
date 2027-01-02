@@ -4,7 +4,7 @@
 
 import { fields, hostPath, id, int, isObj, list, oneOf, opt, str } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
-import { checkMoveAsked, checkMoved, MOVE_ASKS } from './remote-protocol-move.mjs';
+import { checkMoveAsked, checkMoved, MOVE_ASKS, repos } from './remote-protocol-move.mjs';
 
 import { checkObservation, checkObservationAsk } from './remote-protocol-observation.mjs';
 
@@ -42,7 +42,7 @@ const checkPlace = (p, at) =>
   hostPath(p.repo, `${at}.repo`) ||
   branch(p.branch, `${at}.branch`) ||
   (typeof p.base === 'string' && COMMIT_RE.test(p.base) ? '' : `${at}.base must be a commit.`) ||
-  list(p.repos, `${at}.repos`, 2, (v, i) => hostPath(v, `${at}.repos[${i}]`)) ||
+  repos(p.repos, `${at}.repos`) ||
   opt(p.without, (w) => list(w, `${at}.without`, NAMED_FILES, (v, i) => str(v, `${at}.without[${i}]`, REMOTE_LIMITS.pathBytes, 1)));
 
 /** @param {any} m */
