@@ -72,13 +72,27 @@ test('the 5-second check ends no job and wakes no one when the processes couldn�
   await r.store.close();
 });
 
-test('a shutdown that couldn’t list the processes signals nothing and keeps the job’s record, for the next start to check', async () => {
+test('a shutdown that couldn’t list the processes signals nothing and keeps the job’s record', async () => {
   const r = room([]);
   r.rt.running.shuttingDown = true;
   await r.rt.stopKeptJobs([r.alpha.id], 'Postbox stopped it as it shut down.');
   assert.deepEqual(r.signals, []);
   assert.deepEqual(r.jobs(), ['a1 running']);
   assert.deepEqual(r.woke, []);
+  await r.store.close();
+});
+
+test('the next start ends a job a shutdown couldn’t stop, and its wake doesn’t say Postbox stopped without shutting down', async () => {
+  const r = room([]);
+  r.rt.running.shuttingDown = true;
+  await r.rt.stopKeptJobs([r.alpha.id], 'Postbox stopped it as it shut down.');
+  r.rt.running.shuttingDown = false;
+  r.rt.expireStaleJobs(); // what the next start runs, which lists nothing
+  assert.deepEqual(r.jobs(), []);
+  assert.equal(r.reads(), 1, 'only the shutdown read the processes');
+  assert.equal(r.woke.length, 1);
+  assert.doesNotMatch(r.woke[0].message.text, /without shutting down/);
+  assert.match(r.woke[0].message.text, /may still be running/);
   await r.store.close();
 });
 

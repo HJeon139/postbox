@@ -223,13 +223,14 @@ export function settleJobs(rt, turn) {
 
 /**
  * After a restart, no background job Postbox knew of here is its to track any more. One left on a host is (turns-jobs.mjs).
+ * A crash, or a shutdown that couldn’t list the processes, leaves a job recorded here unstopped, so it may run on.
  * One its agent’s own command left was promised a wake at its end, so its agent is woken once after the start (#1614).
  */
 export function expireStaleJobs(rt) {
   for (const se of Object.values(rt.s.sessions)) {
     const jobs = (se.jobs ?? []).filter((/** @type {any} */ x) => !x.host);
     for (const j of jobs)
-      endJob(rt, se.id, j.id, 'stopped', 'Postbox restarted while it ran. If Postbox didn’t shut down cleanly, it may still be running.', {
+      endJob(rt, se.id, j.id, 'stopped', 'Postbox restarted while it ran. If Postbox couldn’t stop it first, it may still be running.', {
         tell: !j.left,
       });
     const left = jobs.filter((/** @type {any} */ j) => j.left);
