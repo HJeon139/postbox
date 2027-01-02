@@ -7,6 +7,7 @@ import { fill, h, icon, syncList } from './dom.mjs';
 import { installLine } from './install-line.mjs';
 import { nextNeedsYou } from './needs-nav.mjs';
 import { openNewThread } from './new-thread-sheet.mjs';
+import { otherNeeds } from './other-needs.mjs';
 import { openPalette } from './palette.mjs';
 import { openPlaces } from './places-menu.mjs';
 import { railHidden, railShown, toggleRail } from './rail-collapse.mjs';
@@ -210,6 +211,7 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
   const strip = h('nav.ringstrip', { 'aria-label': 'Conversations' });
   // Kept between repaints: it follows its own agents.
   const agents = threadId ? agentsSection(threadId) : null;
+  const others = otherNeeds(openSettings);
   const paint = () => {
     // fill() re-appends the kept Agents section, which drops focus inside it; give it back to the same node (F1).
     const had = el.contains(document.activeElement) ? document.activeElement : null;
@@ -220,18 +222,10 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
     const t = threadId ? S().threads[threadId] : null;
     const projectId = t?.projectId ?? pid ?? Object.keys(S().projects)[0];
     const threads = threadsOf(projectId);
-    const others = Object.values(S().projects).filter((p) => p.id !== projectId);
-    const otherNeeds = others.map((p) => [p, needsYou().filter((se) => S().threads[se.threadId]?.projectId === p.id).length]).filter(([, n]) => n);
+    others.paint(projectId);
     fill(
       el,
-      ...otherNeeds.map(([p, n]) =>
-        h(
-          'a.row',
-          { href: `#/p/${p.id}`, style: { minHeight: '32px' } },
-          h('span.g.g-needs', { 'aria-hidden': 'true' }),
-          h('span.name.small', `${p.name} · ${n} need${n === 1 ? 's' : ''} you`),
-        ),
-      ),
+      others.el,
       threadsRow(projectId, view === 'threads'),
       agents?.el,
       h(
@@ -304,6 +298,7 @@ export function mountRail(threadId, { projectId: pid = null, view = 'thread' } =
         // Its rings in this rail and its strip only: a query over the whole page walks every item (#564-b1).
         const sel = `pb-ring[data-session="${CSS.escape(ch.data.id)}"]`;
         for (const r of [...el.querySelectorAll(sel), ...strip.querySelectorAll(sel)]) ringFor(ch.data, r.getAttribute('size'), r);
+        others.refresh();
         if (refreshRows(el, threadId)) structural = true;
         if (!structural) return;
       }

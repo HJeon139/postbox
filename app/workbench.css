@@ -1457,7 +1457,7 @@ html.pb-sandbox .label, html.pb-sandbox .tbl th, html.pb-sandbox kbd { font-size
 .prompt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hovercard { position: fixed; }
 .hovercard .hc-head .label { margin-bottom: 2px; }
-.rail button.row { border: 1px solid transparent; color: var(--text); }
+.rail button.row { width: 100%; border: 1px solid transparent; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .rail button.row:hover { border-color: var(--line); background: var(--panel); }
 .block-head > .i { flex: none; }
 button.toggle { all: unset; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; border-radius: 6px; }

@@ -1,4 +1,5 @@
-// What the sidebar marks with a glyph rather than words (#2964): an agent waiting for its own job.
+// What the sidebar marks with a glyph rather than words (#2964): an agent waiting for its own job, and the
+// other projects that need the person.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -22,6 +23,8 @@ const open = async (/** @type {any} */ page, threadId = room.id) => {
   await page.goto(`${app.origin}/#/t/${threadId}`);
   await synced(page, app);
 };
+/** What an agent that needs the person has. */
+const ASK = { kind: 'block', itemId: 'it_ask', text: 'Which one?' };
 const agent = (/** @type {string} */ handle) => arrange.agentIn(app.rt, room.id, handle);
 
 // ── An agent waiting for its own background job ─────────────────────────────────────────
@@ -70,4 +73,46 @@ test('the clock moves no button of a temporary agent’s row, and is over neithe
   expect(await boxes()).toEqual(before);
   const at = await line.locator('.i-clock').boundingBox();
   expect((at?.x ?? 0) + (at?.width ?? 0)).toBeLessThanOrEqual(before[1]?.x ?? 0);
+});
+
+// ── Other projects that need the person ─────────────────────────────────────────────────
+
+/** A project elsewhere with this many agents that need the person. */
+function needy(/** @type {string} */ name, /** @type {number} */ n) {
+  const projectId = `pr_${name.toLowerCase()}`;
+  app.store.emit('project', { id: projectId, name, folder: app.root });
+  const ids = Array.from({ length: n }, (_, i) => app.rt.createPersona({ handle: `${name.toLowerCase()}-${i}`, backend: 'mock' }).id);
+  const thread = app.rt.createThread({ projectId, title: `${name} work`, kind: 'room', personaIds: ids });
+  const sessions = arrange.sessionsIn(app.rt, thread.id).map((/** @type {any} */ se) => se.id);
+  for (const id of sessions) arrange.setSession(app.rt, id, { state: 'needs', needs: ASK });
+  return sessions;
+}
+
+test('one other project that needs you is named; two share one line, whose count opens the places menu', async ({ page }) => {
+  const atlas = needy('Atlas', 1);
+  await open(page);
+  const rail = page.locator('nav.rail');
+  await expect(rail.getByRole('link', { name: 'Atlas · 1 needs you' })).toHaveAttribute('href', '#/p/pr_atlas');
+  const borea = needy('Borea', 2);
+  const line = rail.getByRole('button', { name: 'Other projects' });
+  await expect(line).toHaveAccessibleName('Other projects 3 agents need you');
+  await expect(rail.getByText('Atlas')).toHaveCount(0);
+  await expect(line.locator('.badge.urgent')).toHaveText('3');
+  // The count follows the agents, and the line is kept, with the focus on it.
+  await line.focus();
+  arrange.setSession(app.rt, borea[0], { state: 'idle', needs: null });
+  await expect(line).toHaveAccessibleName('Other projects 2 agents need you');
+  await expect(line).toBeFocused();
+  await line.click();
+  const menu = page.getByRole('menu', { name: 'Go to' });
+  await expect(menu.getByRole('menuitem', { name: /Atlas/ })).toContainText('1 need you');
+  const [at, from] = [await menu.boundingBox(), await line.boundingBox()];
+  expect(Math.abs((at?.y ?? 0) - (from?.y ?? 0) - (from?.height ?? 0)), 'the menu is under the line').toBeLessThan(12);
+  await page.keyboard.press('Escape');
+  await expect(line).toBeFocused();
+  await line.click();
+  await menu.getByRole('menuitem', { name: /Borea/ }).click();
+  await expect(page).toHaveURL(/#\/t\//);
+  await expect(page.locator('.crumbs')).toContainText('Borea');
+  for (const id of [...atlas, ...borea]) arrange.setSession(app.rt, id, { state: 'idle', needs: null });
 });
