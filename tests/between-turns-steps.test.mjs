@@ -1,7 +1,8 @@
 // #2146 (designs/architecture/background-processes.md, “Writes between turns”, “Progress steps follow the work, not the
 // turn”): a progress block a background period shows holds at a turn’s end while the process’s latest
 // `background_tasks_changed` snapshot lists work, and stalls, with the agent told, at the first result after which it
-// lists none. Through the normal turn path, with the real Claude Code adapter playing a hand-cut recording.
+// lists none; at the process’s exit, in every thread a turn of it ran in but a running turn’s, which that turn’s end
+// stalls. Through the normal turn path, with the real Claude Code adapter playing a hand-cut recording.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -84,4 +85,27 @@ test('#2146 a step a background period showed in another thread than the process
     told.some((t) => /^Your background work ended while progress steps were running:\n- Block “Sweep” \(id bk_topic\)/.test(t)),
     `and the agent is told: ${JSON.stringify(told)}`,
   );
+});
+
+test('#2146 the exit leaves a running turn’s thread to that turn: a step a period showed there isn’t stalled by the exit', { timeout: 15_000 }, async () => {
+  const r = await between();
+  const shown = await call(r.rt, r.se.id, 'show_block', { block: progress('bk_here') }, r.token);
+  assert.equal(shown.result?.isError, false, shown.result?.content[0].text);
+  const stalledAtExit = /** @type {string[]} */ ([]);
+  const stallSteps = r.rt.checks.stallSteps.bind(r.rt.checks);
+  r.rt.checks.stallSteps = (/** @type {any} */ scope, /** @type {any} */ se) => {
+    stalledAtExit.push(scope.threadId);
+    return stallSteps(scope, se);
+  };
+  r.rt.sendMessage(r.t.id, { text: '@coder and this' });
+  await until(() => r.rt.turns.get(r.se.id)?.threadId === r.t.id, 'a turn runs in the process, in the same thread');
+  const [child] = r.children;
+  child.stdout.end();
+  child.emit('exit', null, 'SIGKILL');
+  child.emit('close', null, 'SIGKILL');
+  await until(() => !r.rt.running.executionOf(r.se.id), 'the process exited');
+  assert.deepEqual(stalledAtExit, [], 'the exit stalls no step in the running turn’s thread');
+  await until(() => !r.rt.turns.has(r.se.id), 'the running turn ended');
+  const item = r.store.items(r.t.id).find((/** @type {any} */ i) => i.block?.id === 'bk_here');
+  assert.equal(item.block.steps[0].state, 'stalled', 'that turn’s end stalls it');
 });
