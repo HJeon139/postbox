@@ -176,6 +176,9 @@ export function more(threadId, side) {
   return side === 'before' ? r.start > 0 : !atEnd(list, r);
 }
 
+/** Resolves once every load asked for a conversation so far has landed or failed. @param {string} threadId */
+export const loadsDone = (threadId) => tails.get(threadId) ?? Promise.resolve();
+
 /** @type {Set<string>} */
 const growing = new Set();
 /**

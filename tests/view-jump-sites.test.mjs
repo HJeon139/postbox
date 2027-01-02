@@ -19,6 +19,7 @@ const TRANSCRIPT_MODULES = [
   'needs-nav.mjs',
   'side-line.mjs',
   'keys.mjs',
+  'item-steps.mjs',
   'hover-content.mjs',
   'blocks.mjs',
   'choice-keys.mjs',
