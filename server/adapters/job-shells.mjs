@@ -29,7 +29,7 @@ const words = (command) => (command.split(/;|&&/).at(-1) ?? '').replace(/\s*(?:\
 /**
  * Codex’s: its shell is replaced by a simple command, so ps shows what that runs as (recorded with codex-cli 0.179.0:
  * `/bin/sh ./j.sh`, for `./j.sh > job.log 2>&1`). Each command leads a session, and nothing else Codex starts does, its
- * own helper and its MCP servers included. A job none of them runs is found in none: a Stop of one job signals this.
+ * own helper and its MCP servers included. A job none of them runs is found in none, so a Stop of one job signals nothing for it.
  * @param {Proc[]} shells @param {{ id: string, command: string }[]} jobs
  */
 export function codexCommandsOf(shells, jobs) {
