@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { publicStatus } from '../server/public-state.mjs';
-import { build, pack } from './tar-fixture.mjs';
+import { publicStatus } from '../../server/public-state.mjs';
+import { build, pack } from '../tar-fixture.mjs';
 import { github, released, room, source, until } from './update-room.mjs';
 
 test('a newer signed release is offered, and the page’s status says so', async () => {

@@ -187,6 +187,7 @@ const GET_ROUTES = {
     status: 404,
   },
   '^\\/api\\/files\\/([^/]+)$': { paths: () => ['/api/files/fi_none'], status: 404 },
+  '/api/update': { paths: () => ['/api/update'], status: 409 },
   '/api/claude-sessions': { paths: () => ['/api/claude-sessions'], status: 200 },
   '^\\/api\\/projects\\/([^/]+)\\/files$': { paths: (i) => [`/api/projects/${i.project}/files`], status: 200 },
   '^\\/api\\/hosts\\/([^/]+)\\/install$': { paths: (i) => [`/api/hosts/${i.host}/install`], status: 200 },

@@ -6,11 +6,11 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { after } from 'node:test';
-import { Updates } from '../server/update/updates.mjs';
-import { STATEMENT, signer } from './release-signing-fixture.mjs';
-import { setup, sleep } from './side-threads-fixture.mjs';
-import { build, pack } from './tar-fixture.mjs';
-import { tempDir } from './temp-dirs.mjs';
+import { Updates } from '../../server/update/updates.mjs';
+import { STATEMENT, signer } from '../release-signing-fixture.mjs';
+import { setup, sleep } from '../side-threads-fixture.mjs';
+import { build, pack } from '../tar-fixture.mjs';
+import { tempDir } from '../temp-dirs.mjs';
 
 const { trust, statement } = signer();
 /** @type {{ statement: string | null, files: Record<string, Buffer>, asked: string[], hold: Promise<void> | null }} */

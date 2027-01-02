@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { download } from '../server/update/download.mjs';
-import { RELEASES } from '../server/update/release-source.mjs';
+import { download } from '../../server/update/download.mjs';
+import { RELEASES } from '../../server/update/release-source.mjs';
 
 /** @type {import('node:http').IncomingMessage[]} */
 const asked = [];

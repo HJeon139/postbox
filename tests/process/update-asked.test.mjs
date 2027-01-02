@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { held, sleep } from './side-threads-fixture.mjs';
-import { build, pack } from './tar-fixture.mjs';
+import { held, sleep } from '../side-threads-fixture.mjs';
+import { build, pack } from '../tar-fixture.mjs';
 import { github, released, room, until } from './update-room.mjs';
 
 test('a version it never offered is refused, and nothing is asked for it', async () => {

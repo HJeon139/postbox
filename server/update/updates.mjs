@@ -175,12 +175,12 @@ export class Updates {
 
   /** Lets go of the update under way, and opens the inboxes if they were held. */
   #end() {
-    const { running, delivery } = this.o.rt;
+    const { rt } = this.o;
     this.#going?.abort();
     this.#going = null;
-    if (!running.finishing) return;
-    running.resume();
-    for (const id of delivery.sessionIds()) delivery.wake(id);
+    if (!rt.running.finishing) return;
+    rt.running.resume();
+    for (const id of rt.delivery.sessionIds()) rt.delivery.wake(id);
   }
 
   /** @param {import('./release.mjs').Release} release @param {AbortController} going */
