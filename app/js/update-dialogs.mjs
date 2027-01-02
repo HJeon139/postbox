@@ -10,7 +10,7 @@ const BY_HAND = `${REPO}/main/designs/running.md#updating-by-hand`;
 
 /** A link that opens GitHub in a tab of its own. @param {string} href @param {string} text */
 const link = (href, text) => h('a.up-link', { href, target: '_blank', rel: 'noopener' }, text, icon('link', 'i-sm'));
-/** What changed up to a version. The page has checked that the version is three numbers. @param {string} version */
+/** What changed up to a version. The version is three numbers, since the server offers no other. @param {string} version */
 export const changelog = (version) => link(`${REPO}/v${version}/CHANGELOG.md`, 'Changelog');
 
 /**
@@ -54,7 +54,7 @@ const happened = (why, version, own) =>
     verify: `v${version} isn’t a release Postbox can verify, so it wasn’t installed.`,
     unpack: `v${version} couldn’t be unpacked, so it wasn’t installed.`,
     node: `v${version} needs a newer Node than the one Postbox runs on. Install that, start Postbox again, and then upgrade.`,
-    start: `v${version} didn’t start, so v${own} is running again.`,
+    start: `v${version} couldn’t be started, so v${own} is running again.`,
   })[why] ?? `v${version} couldn’t be downloaded.`;
 
 /** What went wrong, with another try where one can help. @param {{ version: string, why: string, said?: string, again: boolean }} it @param {string} own @param {() => void} go */

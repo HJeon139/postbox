@@ -175,7 +175,7 @@ Agents in a room can merge here. A merge is released once `main`’s checks pass
 
 - **The line keeps its height whether the button is there or not,** 26 px. So nothing moves when the button comes, changes or goes. If a longer version leaves no room, the commit is cut short, not the button. The line stays in view while the list scrolls.
 - **It takes no focus when it comes.** It is an ordinary button, reached with Tab, and a screen reader reads “v5.93.0: upgrade Postbox”. It stays the same element while the sidebar redraws, so a person on it isn’t thrown off. Enter opens the card, Tab goes into it and Escape closes it.
-- **The card covers the list and moves none of it.** Its amber border and raised background say that it’s over the sidebar. Only a click opens it: in another tab, an update under way shows as the button alone.
+- **The card covers the list and moves none of it.** Its amber border and raised background say that it’s over the sidebar. Only a click opens it: in another tab, an update under way shows as the button alone, and a question open there closes, so nothing new comes under the pointer.
 - **One place for everything.** “Update failed” and “Check failed” show in that same spot, and each opens a dialog with what happened. There is no card or “needs you” in a conversation. A toast comes only when a press is refused.
 - **Each motion says what it is:** the button fades in and its arrow nudges up twice, once for each version; the card rises from the foot; the arrow climbs while agents finish; the circling arrow turns during the restart; the new version rolls in, in amber. With reduced motion, all of it holds still.
 - **It shows where the version shows:** in the sidebar beside an open conversation. On a phone’s width there is no sidebar, so there is neither.
@@ -285,7 +285,7 @@ Flags are read by the installed copy, so a flag a later release adds works only 
 |---|---|---|
 | The download, or its check | Runs on, and no turn was held | “v5.93.0 couldn’t be downloaded.” or “v5.93.0 isn’t a release Postbox can verify, so it wasn’t installed.” It can be tried again from there |
 | The Node that Postbox runs on is gone, as after an upgrade of Node | Runs on. This is checked before the download, and again right before it closes, since the starter couldn’t start either build | “The Node this Postbox runs on isn’t there anymore.” With what to do: start Postbox again, then upgrade |
-| The new build doesn’t start | The old build, with its data as it was | “v5.93.0 didn’t start, so v5.92.0 is running again.” With what the starter said. That version isn’t offered again while this Postbox runs, but can be tried again from there; the next one is |
+| The new build doesn’t start | The old build, with its data as it was | “v5.93.0 couldn’t be started, so v5.92.0 is running again.” With what the starter said. That version isn’t offered again while this Postbox runs, but can be tried again from there; the next one is |
 | Neither starts | Stopped. The data is as it was | The terminal says why |
 
 ### How it will be proven

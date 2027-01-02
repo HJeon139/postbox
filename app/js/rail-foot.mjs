@@ -10,7 +10,7 @@ let was = '';
 
 /** @param {(tab: string) => void} openSettings */
 export function railFoot(openSettings) {
-  const build = h('p.rail-build');
+  const build = h('p.rail-build', { role: 'status', tabindex: '-1' });
   const line = h('div.rail-version', build);
   /** Which build this is, in tiny text: “v0.3.0 · 1a2b3c4”, so a screenshot says which build it came from. */
   const paint = () => {
@@ -28,7 +28,7 @@ export function railFoot(openSettings) {
   };
   /** @type {ReturnType<typeof updateButton> | undefined} */
   let update;
-  update = updateButton(() => paint());
+  update = updateButton(build, () => paint());
   paint();
   line.append(update.button);
   const el = h(

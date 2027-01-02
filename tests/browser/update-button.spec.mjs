@@ -2,8 +2,9 @@
 // place”), on what the server says of an update (server/update/updates.mjs), which a stand-in says here.
 
 import { expect, test } from '@playwright/test';
+import { httpError } from '../../server/helpers.mjs';
 import { holdUpdates } from '../../server/update/updates-of.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { axe } from './remote-hosts.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -88,6 +89,7 @@ test('its card says who finishes first and which job stops, and Cancel changes n
   await expect(card(page).locator('.up-jobs li > span')).toHaveText('ben · npm test');
   await expect(card(page).getByRole('link', { name: 'Changelog' })).toHaveAttribute('href', 'https://github.com/HJeon139/postbox/blob/v99.1.0/CHANGELOG.md');
   expect(await rail.evaluate((el) => el.scrollHeight), 'it covers the list and moves none of it').toBe(rows);
+  await card(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // its text is faint while it fades in
   expect(await axe(page)).toEqual([]);
   // The room goes on meanwhile.
   updates.agents = updates.agents.slice(0, 1);
@@ -159,11 +161,87 @@ test('a major version, or one with no way back, asks in a dialog', async ({ page
   expect(updates.did).toEqual(['99.1.0']);
 });
 
+test('a version that asks in a dialog never asks in the card, whatever becomes of the update', async ({ page }) => {
+  const BIG = { ...NEW, major: true, oneWay: true };
+  const upgrade = async () => {
+    await button(page).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Upgrade' }).click();
+  };
+  await open(page, BIG);
+  await upgrade();
+  await expect(card(page)).toHaveAccessibleName('Upgrading to v99.1.0');
+  say(BIG); // canceled in another tab
+  await expect(card(page)).toBeHidden();
+  allowPageError(page, /409/);
+  updates.start = () => {
+    throw httpError(409, 'Postbox isn’t offering that version.');
+  };
+  await upgrade();
+  await expect(page.getByText('The update didn’t change')).toBeVisible();
+  say({ ...BIG });
+  app.store.emit('project', { id: 'pr_up', name: 'Up again', folder: app.root });
+  await synced(page, app);
+  await expect(card(page)).toBeHidden();
+});
+
+test('refused after the person moved on, the card closes there too', async ({ page }) => {
+  await open(page, NEW);
+  let answer = () => {};
+  const held = new Promise((done) => (answer = () => done(undefined)));
+  await page.route('**/api/update', async (route) => {
+    if (route.request().method() === 'GET') return route.continue();
+    await held;
+    await route.fulfill({ status: 409, json: { error: 'Postbox isn’t offering that version.' } });
+  });
+  allowPageError(page, /409/);
+  await button(page).click();
+  await card(page).getByRole('button', { name: 'Upgrade' }).click();
+  await page.goto(`${app.origin}/#/t/${threads[1].id}`);
+  await expect(card(page)).toHaveAccessibleName('Upgrading to v99.1.0');
+  answer();
+  await expect(page.getByText('The update didn’t change')).toBeVisible();
+  await expect(card(page)).toBeHidden();
+});
+
+test('an update that failed before the page saw it begin closes its card', async ({ page }) => {
+  await open(page, NEW);
+  updates.start = () => {}; // its first status never reaches the page
+  await button(page).click();
+  const answered = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/update'));
+  await card(page).getByRole('button', { name: 'Upgrade' }).click();
+  await (await answered).finished();
+  say({ state: 'failed', version: '99.1.0', why: 'download', again: true });
+  await expect(button(page)).toHaveText('Update failed');
+  await expect(card(page)).toBeHidden();
+});
+
+test('an update another tab starts closes the question, and puts nothing under the pointer', async ({ page }) => {
+  await open(page, NEW);
+  await button(page).click();
+  await card(page).getByRole('button', { name: 'Cancel' }).focus();
+  say({ state: 'getting', version: '99.2.0' });
+  await expect(button(page)).toHaveText('v99.2.0');
+  await expect(card(page)).toBeHidden();
+  await expect(button(page)).toBeFocused();
+});
+
+test('the card says agents finish only once they’re held, and keeps the focus in the foot when it goes', async ({ page }) => {
+  await open(page, { state: 'getting', version: '99.1.0' });
+  await button(page).click();
+  await expect(card(page)).toContainText('Finish first');
+  say({ state: 'finishing', version: '99.1.0' });
+  await expect(card(page)).toContainText('Finishing');
+  await card(page).getByRole('button', { name: 'Cancel update' }).focus();
+  say({ state: 'closing', version: '99.1.0' });
+  await expect(card(page)).toBeHidden();
+  await expect(page.getByRole('status').filter({ hasText: 'Restarting' })).toBeFocused();
+});
+
 test('what went wrong is beside the version, and can be tried again when that can help', async ({ page }) => {
   await open(page, { state: 'failed', version: '99.1.0', why: 'start', said: 'It exited while it was starting.', again: false });
   await expect(button(page)).toHaveText('Update failed');
   await button(page).click();
-  await expect(page.getByRole('dialog')).toContainText('v99.1.0 didn’t start');
+  await expect(page.getByRole('dialog')).toContainText('v99.1.0 couldn’t be started');
   await expect(page.getByRole('dialog')).toContainText('It exited while it was starting.');
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   await page.keyboard.press('Escape');

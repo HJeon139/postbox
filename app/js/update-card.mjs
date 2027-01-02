@@ -36,19 +36,24 @@ export function updateCard({ start, shut, cancel }) {
   ];
   return {
     el,
-    /** Shows the card for a version, or hides it. Who it touches is asked for only while it shows. @param {string | null} version @param {boolean} under */
-    show(version, under) {
-      el.hidden = !version;
-      const key = version ? `${version} ${under}` : '';
+    /**
+     * Shows the card, or hides it. Who it touches is asked for only while it shows.
+     * @param {{ version: string, going: boolean } | null} about @param {string} [state] the update’s
+     */
+    show(about, state) {
+      el.hidden = !about;
+      touches?.left(state === 'finishing');
+      const key = about ? `${about.version} ${about.going}` : '';
       if (key === drawn) return;
       drawn = key;
-      if (!version) {
+      if (!about) {
         touches?.destroy();
         touches = null;
         return;
       }
+      const { version, going: under } = about;
       touches ??= updateTouches();
-      touches.left(under);
+      touches.left(state === 'finishing');
       el.setAttribute('aria-label', under ? `Upgrading to v${version}` : 'Upgrade Postbox');
       fill(el, under ? going(version) : question(version));
     },
