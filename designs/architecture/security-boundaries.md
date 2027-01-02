@@ -186,7 +186,7 @@ Where agy’s Auto isn’t available (business and enterprise accounts, or no te
 
 ## What an agent can stop
 
-An agent ends a background job Postbox recorded only if it’s its own (#1606; the owner, 1 January 2027): `stop_job` looks only in the records of the session its turn’s token names, refuses another agent’s by naming its owner, and signals only process groups still the job’s, as the person’s Stop does. One whose live group another agent’s job also names is refused too. Any agent in the conversation lists the room’s jobs with `read_jobs`, with no process group numbers. What an agent’s own shell can signal is its harness’s and its persona’s mode’s to decide, not Postbox’s. designs/architecture/background-processes.md, “Stopping a job”, has the rest.
+An agent ends a background job Postbox recorded only if it’s its own (#1606; the owner, 1 January 2027): `stop_job` looks only in the records of the session its turn’s token names, refuses another agent’s by naming its owner, and signals only process groups still the job’s, as the person’s Stop does. One whose live group another agent’s kept job also names is refused too. That check sees only kept records: an Antigravity agent with a shell can write any group number into its record, one no record names (Postbox’s own, the person’s shell), and `stop_job` signals it. That’s no more than the agent’s shell, or the person’s Stop of the same forged record on `main`, could already do. Any agent in the conversation lists the room’s jobs with `read_jobs`, with no process group numbers. What an agent’s own shell can signal is its harness’s and its persona’s mode’s to decide, not Postbox’s. designs/architecture/background-processes.md, “Stopping a job”, has the rest.
 
 ## What reaches the browser
 
