@@ -299,7 +299,7 @@ export function contextWindowField(st, paint, { idp }) {
     h(
       'span.help',
       { id: `${idp}-cw-help` },
-      'Codex’s default keeps your Codex configuration unchanged. Extended (1.05M) is documented only for some models; Codex reports a smaller working window (828,400 in our live check on gpt-6-sol), and the room shows the window Codex actually reports.',
+      'Codex’s default keeps your Codex configuration unchanged. Extended (1.05M) is documented only for some models; Codex reports a smaller working window (828,400 in our live check), and the room shows the window Codex actually reports.',
     ),
   );
 }

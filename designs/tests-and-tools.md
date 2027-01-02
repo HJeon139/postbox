@@ -16,6 +16,7 @@ That runs, in order:
   - `lint-dom`: no unsafe HTML or agent-named attributes and styles
   - `lint-copy`: American spelling and curly quotes
   - `lint-security`: the code rules in [SECURITY.md](../SECURITY.md)
+  - `lint-models`: no dated model ID in a string in `server/`, `shared/` or `app/`
   - `lint-caps`: no change raises a length ceiling in `biome.json`
   - `lint-ternary`: no new nested ternary on a changed line
   - `lint-comments`: no reference to a file or design section that isn’t there, and no new comment over 100 words, or note of the file code moved from
