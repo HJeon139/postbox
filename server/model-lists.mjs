@@ -8,12 +8,16 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { cutText } from '../shared/text-parts.mjs';
 import { httpError } from './helpers.mjs';
+import { keepListsCurrent } from './model-refresh.mjs';
 import { ModelRuns } from './model-runs.mjs';
 import { ModelTries } from './model-try.mjs';
+import { PROBE_GRACE_MS } from './remote/host/probe-stop.mjs';
 import { hostModels } from './remote/hosts-models.mjs';
 
 /** How long a list is used before the harness is asked again. */
 const FRESH_MS = 60_000;
+/** How long close waits for a listing to end: past the grace its CLI has before SIGKILL. */
+const CLOSE_MS = PROBE_GRACE_MS + 1000;
 
 /** @typedef {import('./remote/hosts-models.mjs').NotListed} NotListed */
 /** Each reason a host gives no list (hosts-models.mjs); any other failure is not-listed. */
@@ -46,20 +50,40 @@ export class ModelLists {
     this.listedAt = new WeakMap();
     /** @type {WeakMap<object, Promise<string[]>>} the listing under way for each adapter */
     this.asking = new WeakMap();
-    /** Whether Postbox has closed, after which nothing is kept (close). */
+    /** @type {Map<AbortController, Promise<string[]>>} each listing under way here, by what stops it */
+    this.stops = new Map();
+    /** Whether Postbox has closed, after which nothing is listed here or kept (close). */
     this.closed = false;
   }
 
   /**
-   * Postbox is closing: a list a harness gives from now on still answers its ask, but isn’t kept, since the data
-   * folder may be gone by then (#1530: a test’s teardown removed it, and the late write logged an error in the next
-   * test). Resolves once the tries under way have stopped (server/model-try.mjs).
+   * Postbox is closing: a listing under way here stops its CLI, which would outlive Postbox, and none starts after. A
+   * list a host gives from now on still answers its ask, but isn’t kept, since the data folder may be gone by then
+   * (#1530: a test’s teardown removed it, and the late write logged an error in the next test). Resolves once the
+   * listings and tries under way have stopped (server/model-try.mjs), or CLOSE_MS has passed for a listing.
    */
   async close() {
     this.closed = true;
-    const stopped = this.tries?.close();
+    const listings = [...this.stops.values()];
+    for (const stop of this.stops.keys()) stop.abort();
+    const tried = this.tries?.close();
     this.runs.close();
-    return stopped;
+    /** @type {NodeJS.Timeout | undefined} */
+    let timer;
+    const late = new Promise((r) => {
+      timer = setTimeout(r, CLOSE_MS);
+    });
+    await Promise.all([tried, Promise.race([Promise.all(listings), late])]);
+    clearTimeout(timer);
+  }
+
+  /**
+   * Follows the turns: how each model’s end (server/model-runs.mjs), and the lists asked again beside them
+   * (server/model-refresh.mjs). @param {any} rt
+   */
+  listen(rt) {
+    this.runs.listen(rt);
+    keepListsCurrent(rt, this);
   }
 
   /** Offers each backend the last list its harness gave, as Postbox starts. Asks no harness. */
@@ -74,11 +98,14 @@ export class ModelLists {
    * With them, how the last turn with each model ended there (`ran`, server/model-runs.mjs), which a harness’s list
    * can’t say: it lists what it knows, not what this sign-in may run (#1977).
    * @param {string} backend @param {unknown} [hostId]
+   * @param {{ wait?: boolean, again?: boolean }} [how]  wait: false answers with the last list, if there is one, and asks
+   *   nothing; again: asks the harness even if it listed within FRESH_MS, as when its CLI has changed since
    * @returns {Promise<{ models: string[], fresh: boolean, why?: NotListed, ran?: Record<string, import('./model-runs.mjs').ModelRun> }>}
    */
-  async list(backend, hostId = null) {
+  async list(backend, hostId = null, { wait = true, again = false } = {}) {
     const host = this.#place(backend, hostId);
-    const listed = await this.#list(backend, host);
+    const last = wait ? [] : this.#last(backend, host);
+    const listed = last.length ? { models: last, fresh: false } : await this.#list(backend, host, again);
     const ran = this.runs.of(backend, host);
     // Left out while no turn has said anything, so an answer is as it was until one has.
     return Object.keys(ran).length ? { ...listed, ran } : listed;
@@ -118,30 +145,42 @@ export class ModelLists {
     return hostId;
   }
 
+  /** The last list a backend’s harness gave, here or on a host. @param {string} backend @param {string | null} hostId @returns {string[]} */
+  #last(backend, hostId) {
+    if (hostId === null) return this.adapters.get(backend).capabilities?.models ?? [];
+    const kept = this.#kept()[`${backend}@${hostId}`];
+    return Array.isArray(kept) ? kept : [];
+  }
+
   /**
-   * @param {string} backend @param {string | null} hostId
+   * @param {string} backend @param {string | null} hostId @param {boolean} again
    * @returns {Promise<{ models: string[], fresh: boolean, why?: NotListed }>}
    */
-  async #list(backend, hostId) {
+  async #list(backend, hostId, again) {
     const adapter = this.adapters.get(backend);
-    if (hostId !== null) return this.#onHost(adapter, backend, hostId);
-    const last = () => adapter.capabilities?.models ?? [];
+    if (hostId !== null) return this.#onHost(adapter, backend, hostId, again);
+    const last = () => this.#last(backend, null);
     // One that runs only on a host has no CLI here to ask.
     if (typeof adapter.listModels !== 'function' || !this.adapters.runsHere(backend)) return { models: last(), fresh: false };
     const at = this.listedAt.get(adapter);
-    if (at !== undefined && this.now() - at < FRESH_MS) return { models: last(), fresh: true };
+    if (!again && at !== undefined && this.now() - at < FRESH_MS) return { models: last(), fresh: true };
     let asking = this.asking.get(adapter);
     if (!asking) {
+      const stop = new AbortController();
       asking = Promise.resolve()
-        .then(() => adapter.listModels())
+        .then(() => (this.closed ? [] : adapter.listModels(undefined, stop.signal)))
         // A harness that throws instead of answering couldn’t list, as one that answers nothing: the field says so.
         .catch(() => [])
         .then((/** @type {string[]} */ models) => {
           if (models.length) this.#listed(adapter, backend, models);
           return models;
         })
-        .finally(() => this.asking.delete(adapter));
+        .finally(() => {
+          this.stops.delete(stop);
+          this.asking.delete(adapter);
+        });
       this.asking.set(adapter, asking);
+      this.stops.set(stop, asking);
     }
     const models = await asking;
     return models.length ? { models, fresh: true } : { models: last(), fresh: false };
@@ -150,20 +189,17 @@ export class ModelLists {
   /**
    * The models a backend’s harness on a host offers: asked through the adapter, so it offers what it would from its
    * CLI here (Codex adds auto), from what the host’s CLI lists.
-   * @param {any} adapter @param {string} backend @param {string} hostId
+   * @param {any} adapter @param {string} backend @param {string} hostId @param {boolean} again
    * @returns {Promise<{ models: string[], fresh: boolean, why?: NotListed }>}
    */
-  async #onHost(adapter, backend, hostId) {
+  async #onHost(adapter, backend, hostId, again) {
     const key = `${backend}@${hostId}`;
-    const last = () => {
-      const kept = this.#kept()[key];
-      return Array.isArray(kept) ? kept : [];
-    };
+    const last = () => this.#last(backend, hostId);
     // One that can’t run on a host has no harness there to ask.
     if (!adapter.capabilities?.remote || typeof adapter.listModels !== 'function' || !this.listOnHost)
       return { models: last(), fresh: false, why: 'not-listed' };
     const at = this.hostListedAt.get(key);
-    if (at !== undefined && this.now() - at < FRESH_MS) return { models: last(), fresh: true };
+    if (!again && at !== undefined && this.now() - at < FRESH_MS) return { models: last(), fresh: true };
     let asking = this.hostAsking.get(key);
     if (!asking) {
       const listOnHost = /** @type {NonNullable<typeof this.listOnHost>} */ (this.listOnHost);

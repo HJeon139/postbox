@@ -160,11 +160,11 @@ export class CodexAdapter {
   /**
    * The models its harness offers, for the model field (server/model-lists.mjs). Empty if it can’t list. listed: what
    * its CLI lists, by default this computer’s; for an agent on a host, the host’s (server/remote/hosts-models.mjs).
-   * @param {() => Promise<string[]>} [listed]
+   * @param {(signal?: AbortSignal) => Promise<string[]>} [listed] @param {AbortSignal} [signal]  stops this computer’s CLI
    */
-  listModels(listed = () => codexModels(this.bin, { spawnImpl: this.spawn })) {
+  listModels(listed = (signal) => codexModels(this.bin, { spawnImpl: this.spawn, signal }), signal = undefined) {
     // AUTO_MODEL stays beside what Codex lists, as the constructor offers it.
-    return listed().then((ids) => (ids.length ? [...new Set([...ids, AUTO_MODEL])] : []));
+    return listed(signal).then((ids) => (ids.length ? [...new Set([...ids, AUTO_MODEL])] : []));
   }
 
   /** The folder the agent works in, by the rule every backend shares (folder.mjs). */
