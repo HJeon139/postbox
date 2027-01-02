@@ -149,11 +149,11 @@ test('Claude Code records exactly the guide it appends and the prompt it writes 
 
 test('a Claude Code run that couldn’t start records no prompt, since none reached a backend', async () => {
   const spawnImpl = () => {
-    throw Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' });
+    throw Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT', syscall: 'spawn claude' });
   };
   const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: tempDir('pb-prompt-work-'), spawnImpl });
   const recorded = [];
-  await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'Tea or coffee?' }, claudeCtx(recorded)), /Couldn’t start Claude Code/);
+  await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'Tea or coffee?' }, claudeCtx(recorded)), /Claude Code couldn’t start: ENOENT\./);
   assert.deepEqual(recorded, []);
 });
 

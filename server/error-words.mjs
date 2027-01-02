@@ -37,6 +37,20 @@ export function wordsFor(e, failed, next = '') {
 }
 
 /**
+ * Why a harness’s CLI didn’t start, for a turn or a try. Node’s own error (a syscall’s, or an ERR_ code), which can name
+ * the CLI’s place on this computer, is said by its code, with what to do next; one a host’s link gave, in Postbox’s
+ * words, is said as it is.
+ * @param {string} name  the harness’s, as a sentence starts with it @param {unknown} e  the spawn’s error
+ * @param {string | null} [binVar]  the setting that names another CLI
+ */
+export function startFailed(name, e, binVar = null) {
+  const err = /** @type {any} */ (e);
+  const nodes = typeof err?.syscall === 'string' || /^ERR_/.test(codeOf(e) ?? '');
+  if (!nodes && typeof err?.message === 'string') return `${name} couldn’t start: ${err.userMessage ?? err.message}`;
+  return failedWith(`${name} couldn’t start`, e, `Check that it’s installed and that you can run it${binVar ? `, or set ${binVar}` : ''}.`);
+}
+
+/**
  * A tool call’s answer when the call threw (server/mcp.mjs and its host twin, server/remote/turns-tools.mjs): the words
  * Postbox wrote for agents as they are, else the error by its code, so a Node call under a tool can’t reach an agent in
  * Node’s words. The server’s log keeps the error. @param {string} tool @param {unknown} e

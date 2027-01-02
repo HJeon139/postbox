@@ -2,6 +2,7 @@
 // hook isn’t running (server/adapters/antigravity-cli.mjs, “Permissions”).
 
 import { cutText } from '../../shared/text-parts.mjs';
+import { startFailed } from '../error-words.mjs';
 import { promptTooLong } from './arg-prompt.mjs';
 
 export const clip = (s, n) => {
@@ -75,10 +76,10 @@ export const refusalOf = (mode = 'auto', fellBack = null) => {
 /**
  * Why agy couldn’t start, for the person. agy takes a prompt only as --print=…, one argument, and how long that can be
  * differs by operating system (#362, arg-prompt.mjs), so a turn is always tried and E2BIG is the answer.
- * @param {any} e the spawn’s error @param {string} prompt @param {string} bin
+ * @param {any} e the spawn’s error @param {string} prompt
  */
-export function agyStartError(e, prompt, bin) {
+export function agyStartError(e, prompt) {
   if (e.code === 'E2BIG') return new Error(promptTooLong(prompt, 'the Antigravity CLI'), { cause: e });
   if (e.code === 'ENOENT') return new Error('The Antigravity CLI isn’t installed, or isn’t on the PATH. Install it, or set POSTBOX_AGY_BIN.');
-  return new Error(`Couldn’t start the Antigravity CLI (${bin}): ${e.message}`);
+  return new Error(startFailed('The Antigravity CLI', e, 'POSTBOX_AGY_BIN'));
 }

@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { agentEnv } from '../../shared/agent-env.mjs';
+import { startFailed } from '../error-words.mjs';
 import { HarnessEvents } from '../harness-events.mjs';
 import { clip } from '../harness-tools.mjs';
 import { kiroMemoryOff } from '../remote/host/kiro-memory.mjs';
@@ -327,7 +328,7 @@ export class KiroCliAdapter {
           // Its own process group, so Stop reaches everything it started (#126).
           child = spawnFn(this.bin, args, { cwd, env, stdio: [stdin && !ctx.remote ? 'pipe' : 'ignore', 'pipe', 'pipe'], detached: true });
         } catch (e) {
-          reject(new Error(`Couldn’t start the Kiro CLI (${this.bin}): ${e.message}`));
+          reject(new Error(startFailed('The Kiro CLI', e, 'POSTBOX_KIRO_BIN')));
           return;
         }
         // kiro exiting before it reads the prompt (EPIPE) ends its turn, not Postbox, as claude-code.mjs guards it. The
@@ -347,7 +348,7 @@ export class KiroCliAdapter {
             kiroError(
               e.code === 'ENOENT'
                 ? 'The Kiro CLI isn’t installed, or isn’t on the PATH. Install it, or set POSTBOX_KIRO_BIN.'
-                : `The Kiro CLI couldn’t start: ${e.message}`,
+                : startFailed('The Kiro CLI', e, 'POSTBOX_KIRO_BIN'),
               e,
             ),
           ),

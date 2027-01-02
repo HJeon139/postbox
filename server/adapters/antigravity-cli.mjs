@@ -584,7 +584,7 @@ export class AntigravityCliAdapter {
         // Its own process group, so Stop reaches everything it started (#126).
         child = (host?.spawn ?? this.spawn)(this.bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
       } catch (e) {
-        reject(agyStartError(e, prompt, this.bin));
+        reject(agyStartError(e, prompt));
         return;
       }
       if (host) host.send(child, prompt);
@@ -621,7 +621,7 @@ export class AntigravityCliAdapter {
       });
       child.on('error', (e) => {
         giveUp.cancel();
-        reject(agyStartError(e, prompt, this.bin));
+        reject(agyStartError(e, prompt));
       });
       const stderr = stderrTail(child);
       const record = recorderFor(ctx, this.env.POSTBOX_AGY_RECORD);
