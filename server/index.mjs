@@ -43,13 +43,11 @@ import { projectsRoute } from './project-routes.mjs';
 import { hostManagerFor, startHosts, stopHosts } from './remote/serve.mjs';
 import { readJson as json } from './request-body.mjs';
 import { requestGate } from './request-gate.mjs';
-import { settleInterrupted, stopStreaming } from './restart-sweep.mjs';
 import { SAME_ORIGIN_ONLY } from './review-files.mjs';
 import { moveReviews } from './review-pass.mjs';
 import { servedRevision } from './review-revisions.mjs';
 import { servedReview } from './review-route.mjs';
 import { roomFileRoute } from './room-files.mjs';
-import { installRunClock, runClockOn } from './run-clock-install.mjs';
 import { httpError, Runtime } from './runtime.mjs';
 import { settleLedger, stopTimers } from './runtime-close.mjs';
 import { sandboxRoute } from './sandbox-routes.mjs';
@@ -58,9 +56,9 @@ import { decodePath, file, mediaPath, servedFile } from './served-files.mjs';
 import { sessionRoute } from './session-routes.mjs';
 import { saveSettings } from './settings-route.mjs';
 import { setupRoute } from './setup-routes.mjs';
-import { watchStalls } from './stall-wakes.mjs';
-import { setStandIn, watchStandIn } from './stand-in.mjs';
+import { setStandIn } from './stand-in.mjs';
 import { startupPass } from './startup-pass.mjs';
+import { startupPasses } from './startup-passes.mjs';
 import { storedFileRoute } from './stored-files.mjs';
 import { searchOf } from './thread-search.mjs';
 import { promptsFileFor } from './turn-prompt.mjs';
@@ -155,18 +153,7 @@ export async function start({
   const firstReal = ['claude-code', 'kiro-cli', 'antigravity-cli', 'codex'].find((b) => adapters.runsHere(b)) ?? 'mock';
   await seed(rt, { dataDir, backend: firstReal, demo });
   if (listen) holdChildren(rt); // until listening’s sweep, once what the restart cut off has gone on (#2548)
-  // Each pass over what’s stored apart (startup-pass.mjs): one a stored record stops is logged, and Postbox starts.
-  startupPass('settling the turns the restart cut off', () => settleInterrupted(rt));
-  startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());
-  startupPass('ending the replies still streaming', () => stopStreaming(rt));
-  startupPass('setting the schedules again', () => rt.rearmSchedules());
-  startupPass('watching for stalled rooms', () => watchStalls(rt)); // #1746
-  startupPass('watching for rooms stuck on the person', () => watchStandIn(rt, join(dataDir, 'stand-in.jsonl'))); // #2590
-  if (runClockOn()) installRunClock(rt); // timed UAT trials only (#1526)
-  startupPass('expiring the permission cards', () => rt.expireStalePermissions());
-  startupPass('expiring the commands', () => rt.work.expireStale());
-  startupPass('expiring the background jobs', () => rt.expireStaleJobs());
-  startupPass('watching the mirrored sessions again', () => rt.rearmMirrors());
+  startupPasses(rt, dataDir);
   // The worktrees of deleted agents and projects that hold nothing to lose (#2230); in the background.
   const worktrees = startWorktreeCleanup(store, join(dataDir, 'workspaces'), {
     exits: () => rt.running.exitsOfDeleted((id) => Boolean(store.pending.session(id))),
