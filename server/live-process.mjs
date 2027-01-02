@@ -6,6 +6,7 @@
 
 import { workFolder } from './adapters/folder.mjs';
 import { effortOf, modelOf } from './adapters/setup.mjs';
+import { settleAtExit } from './background-period.mjs';
 import { enters, heldEnters } from './live-admit.mjs';
 import { endLiveProcess, processJobs, releaseHeld } from './live-stop.mjs';
 import { wakeForStoppedJobs } from './live-wakes.mjs';
@@ -169,6 +170,8 @@ export function processGone(rt, sessionId, execution, threadId = null) {
   if (!live) return releaseHeld(rt, sessionId, execution);
   endLiveProcess(rt, sessionId);
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+  // What it wrote since its last turn settled, which no turn will settle now (background-period.mjs).
+  settleAtExit(rt, se, execution);
   if (!se) return;
   // It no longer waits on background work (waitingOnProcess), unless a turn runs again.
   // An idle Stop’s question and its “Stopping” go too (live-stop.mjs).

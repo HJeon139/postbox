@@ -1,11 +1,12 @@
 // #1975, slice 2, part 2a (designs/508/1975-live-process.md): through the normal turn path, with the real Claude Code
 // adapter playing a recorded stream (tests/fixtures/claude-code/background-done.jsonl, 2.1.296) as a CLI holding stdin
 // open would. The turn ends at its result while the process runs its job; the session stays busy and a message for it
-// waits; a call between turns reads but doesn’t write; the job’s end is a turn the CLI starts itself; and at the exit
+// waits; a call between turns reads, and writes what #2146 allows; the job’s end is a turn the CLI starts itself; and at the exit
 // what waited starts, in a process of its own.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { NEEDS_TURN } from '../server/background-period.mjs';
 import { handleMcp } from '../server/mcp.mjs';
 import { callerOf } from '../server/mcp-caller.mjs';
 import * as arrange from './arrange.mjs';
@@ -14,7 +15,10 @@ import { room, sleep, until } from './live-process-room.mjs';
 const call = (/** @type {any} */ rt, /** @type {string} */ sessionId, /** @type {string} */ name, /** @type {any} */ args, /** @type {string} */ token) =>
   handleMcp(rt, sessionId, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, token);
 
-/** A call with the process’s token between turns: a read runs, a write doesn’t, nor a prompt for a call nothing showed. */
+/**
+ * A call with the process’s token between turns: a read runs, a write lands in the last turn’s thread (#2146), one that
+ * needs a turn doesn’t run, nor a prompt for a call nothing showed.
+ */
 async function callsBetweenTurns(
   /** @type {any} */ rt,
   /** @type {any} */ store,
@@ -25,8 +29,13 @@ async function callsBetweenTurns(
   assert.ok(callerOf(rt, sessionId, token)?.between);
   assert.equal((await call(rt, sessionId, 'read_conversation', {}, token)).result?.isError, false);
   const write = await call(rt, sessionId, 'define_term', { term: 'W', definition: 'D' }, token);
-  assert.match(write.result.content[0].text, /Postbox shows this in your next turn/);
-  assert.deepEqual(store.state.glossary[threadId] ?? {}, {}, 'nothing written');
+  assert.equal(write.result?.isError, false, 'a write lands in the last turn’s thread (background-period.mjs)');
+  assert.equal(Object.keys(store.state.glossary[threadId] ?? {}).length, 1);
+  const before = store.items(threadId).length;
+  const choice = { id: 'c', type: 'choice', version: 1, fallback: 'Pick', options: [{ id: 'a', label: 'A' }] };
+  const ask = await call(rt, sessionId, 'show_block', { block: choice }, token);
+  assert.equal(ask.result.content[0].text, NEEDS_TURN, 'a block that asks the person needs a turn');
+  assert.equal(store.items(threadId).length, before, 'nothing written');
   const asked = await call(rt, sessionId, 'permission_prompt', { tool_name: 'Bash', input: { command: 'ls' } }, token);
   assert.match(JSON.stringify(asked), /it saw no call of this turn/);
 }

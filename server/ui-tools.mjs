@@ -50,7 +50,8 @@ function react(rt, se, turn, args, by = null) {
 
 /**
  * @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn
- * @param {{ hostImages?: boolean }} [o]  hostImages: a host’s call whose daemon and shim carry a tool’s images (#2581)
+ * @param {{ hostImages?: boolean, period?: any }} [o]  hostImages: a host’s call whose daemon and shim carry a tool’s images
+ *   (#2581); period: the background period a call between turns writes in (background-period.mjs)
  */
 export function toolsFor(rt, sessionId, turn = null, o = {}) {
   const hostImages = o.hostImages === true;
@@ -58,13 +59,15 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
   const endSegment = () => {
     if (turn) turn.segment = null;
   };
-  // Where the turn speaks: its session’s thread, or the side thread it answers in (#110).
-  const threadId = () => turn?.threadId ?? se().threadId;
+  // Where the turn speaks: its session’s thread, or the side thread it answers in (#110). Between turns, where its live
+  // process’s background period is (background-period.mjs).
+  const period = o.period ?? null;
+  const threadId = () => turn?.threadId ?? period?.threadId ?? se().threadId;
   // Each call is noted on the turn as it returns, a call in Postbox’s own process (the mock) included (#1591).
   const tools = {
     /** @param {{ block: any }} args @param {{ files?: AppFile[] }} [given]  data files Postbox read for show_app (#54) */
     show_block(args, given = {}) {
-      return rt.apps.showBlock(sessionId, { turn, se, threadId, endSegment, tools: this }, args, given);
+      return rt.apps.showBlock(sessionId, { turn, period, se, threadId, endSegment, tools: this }, args, given);
     },
     update_block(args, given = {}) {
       return rt.apps.updateBlock(sessionId, args, { turn, se, threadId, endSegment }, given);

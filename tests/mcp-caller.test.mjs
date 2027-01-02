@@ -1,10 +1,11 @@
 // #1975, slice 2, part 1 (designs/508/1975-live-process.md, “Who may call a tool”): a Claude Code process on this
 // computer gets a record of its own, its execution, which holds its MCP token. mcp.mjs asks one function, callerOf,
-// whose call it is: the running turn’s, the live process’s between turns (reads only), or no one’s. A process Postbox
+// whose call it is: the running turn’s, the live process’s between turns (reads, and the writes #2146 allows), or no one’s. A process Postbox
 // has decided to end is no one’s from that moment, before it exits (#126).
 
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
+import { NEEDS_TURN } from '../server/background-period.mjs';
 import { handleMcp } from '../server/mcp.mjs';
 import { callerOf } from '../server/mcp-caller.mjs';
 import * as arrange from './arrange.mjs';
@@ -70,15 +71,16 @@ test('#1975 a store outage, which ends the turn without Stop, refuses the token 
   await settle(rt);
 });
 
-test('#1975 between turns, a live process’s token reads, and is refused a write, and a prompt for a call nothing showed', async () => {
+test('#1975 between turns, a live process’s token reads, and with no background period is refused a write, and a prompt for a call nothing showed', async () => {
   const { rt, alpha, t } = setup();
-  const token = rt.running.openExecution(alpha.id).token; // a process left idle after its turn’s result (part 2)
+  // A process left idle after its turn’s result (part 2), with no period open: none of its turns has settled (#2146).
+  const token = rt.running.openExecution(alpha.id).token;
   assert.ok(callerOf(rt, alpha.id, token)?.between);
   const read = await call(rt, alpha.id, 'read_conversation', {}, token);
   assert.equal(read.result?.isError, false, 'a read runs');
   const write = await call(rt, alpha.id, 'define_term', { term: 'W', definition: 'D' }, token);
   assert.equal(write.result?.isError, true);
-  assert.match(write.result.content[0].text, /Postbox shows this in your next turn; the job’s end wakes you/);
+  assert.equal(write.result.content[0].text, NEEDS_TURN);
   assert.deepEqual(rt.s.glossary[t.id] ?? {}, {}, 'nothing written');
   const asked = await call(rt, alpha.id, 'permission_prompt', { tool_name: 'Bash', input: { command: 'ls' } }, token);
   assert.match(JSON.stringify(asked), /The turn has ended/);
