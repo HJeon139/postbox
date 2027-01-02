@@ -62,13 +62,13 @@ function readRecord(builds, installed) {
 /**
  * The build the installed copy moved to, or null with none. It fits while the installed copy is the one it was recorded
  * for: once the person has installed, pulled or changed something, it doesn’t.
- * @param {string} builds @param {Installed} installed @returns {Promise<{ build: string, fits: boolean } | null>}
+ * @param {string} builds @param {Installed} installed @returns {Promise<{ build: string, fits: boolean, of: Installed } | null>}  of: the copy as it was then
  */
 export async function recordedBuild(builds, installed) {
   const record = readRecord(builds, installed);
   if (record?.root !== installed.root || !isBuild(builds, record.build)) return null;
   const same = record.version === installed.version && record.commit === installed.commit;
-  return { build: record.build, fits: same && (await unchanged(installed.root)) };
+  return { build: record.build, fits: same && (await unchanged(installed.root)), of: { root: record.root, version: record.version, commit: record.commit } };
 }
 
 /**

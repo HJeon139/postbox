@@ -204,7 +204,7 @@ class Starter {
     const version = this.runs(wanted) ? versionOf(wanted) : '';
     if (!this.runs(wanted) || !version) return { folder, failed: { version, why: 'It isn’t a build Postbox can run.' } };
     if (code !== 0) return { folder, failed: { version, why: 'Postbox couldn’t close first.' } };
-    const update = { from: { version: versionOf(folder), folder }, to: { version, folder: wanted } };
+    const update = { from: { version: versionOf(folder), folder }, to: { version, folder: wanted }, by: this.installed.root };
     return this.locked(async () => {
       try {
         await copyStore(this.dataDir, update, this.after);
@@ -251,7 +251,7 @@ class Starter {
 
   /**
    * Settles whatever an update left, and gives the build to run. The files go back to what they were, and a record that
-   * names the build that didn’t start goes back to the one before. Any other record is another copy’s, or the person’s own doing.
+   * this copy’s update made goes back to the build before it. Any other is another copy’s, or the person’s own doing.
    * @param {string} why  said when an update is gone back from @returns {Promise<Next>}
    */
   settled(why) {
@@ -262,9 +262,10 @@ class Starter {
         return { folder: await this.chosen() };
       }
       await this.after('put back');
-      const { from, to } = left;
-      if ((await recordedBuild(this.builds, this.installed))?.build === to.folder)
-        recordBuild(this.builds, this.installed, this.runs(from.folder) ? from.folder : null);
+      const { from, to, by } = left;
+      const record = by === this.installed.root ? await recordedBuild(this.builds, this.installed) : null;
+      // It still says which installed version it was made for, so one installed since isn’t passed over.
+      if (record?.build === to.folder) recordBuild(this.builds, record.of, this.runs(from.folder) ? from.folder : null);
       await this.after('recorded the old');
       this.drop();
       await this.after('let go of the old');

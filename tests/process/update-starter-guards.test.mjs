@@ -72,6 +72,45 @@ test('settling an update another installed copy began leaves this copy’s own r
   assert.equal(s.lines()[0], '5.2.0 starts');
 });
 
+test('settling an update another installed copy began leaves alone a record that names the same build', async () => {
+  const s = asked();
+  await updated(s);
+  const other = s.build(join(s.home, 'other'), '5.0.0', { next: s.next });
+  s.build(s.next, '5.2.0', { does: 'hangs' });
+  s.clear();
+  const second = s.start({ root: other });
+  await s.said('5.2.0 hangs');
+  second.child.kill('SIGKILL');
+  await s.said('5.2.0 lost its starter');
+  s.build(s.next, '5.2.0');
+  s.clear();
+  const last = s.start();
+  await s.said('5.2.0 goes');
+  await last.stop();
+  assert.equal(s.lines()[0], '5.2.0 starts');
+});
+
+for (const [then, runs] of [
+  ['the build before it runs', '5.2.0'],
+  ['a version installed since runs', '5.4.0'],
+])
+  test(`when an update from an updated build is stopped once it’s recorded, ${then}, and at the start after it too`, async () => {
+    const s = asked();
+    await updated(s);
+    s.build(s.next, '5.2.0', { next: s.build(join(s.builds, 'postbox-5.3.0'), '5.3.0') });
+    await s.start({ killAfter: 'recorded' }).ended;
+    await s.said('5.3.0 lost its starter');
+    s.build(s.next, '5.2.0');
+    if (runs === '5.4.0') s.build(s.root, '5.4.0');
+    for (let i = 0; i < 2; i++) {
+      s.clear();
+      const again = s.start();
+      await s.said(`${runs} goes`);
+      await again.stop();
+      assert.equal(s.lines()[0], `${runs} starts`);
+    }
+  });
+
 test('a lock a dead Postbox left, whose process number the starter now has, doesn’t stop the start', async () => {
   const s = updateSetup();
   s.build(s.root, '5.1.0');

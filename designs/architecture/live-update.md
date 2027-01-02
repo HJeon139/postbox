@@ -243,7 +243,7 @@ A starter of the first version with the button may start a build made years late
 - **before go, a build changes only files at the top of the data folder that an older one reads.** Those are all the starter copies. A release that keeps part of the store in a subfolder leaves the old one’s files there alone until go;
 - a build that needs more than five minutes to load says something before they’re over. Any message will do, known or not, and the five minutes start again;
 - `postbox.lock`, `postbox.starter.lock` and the `version` and `format` in `format.json`;
-- `before-update/`: `update.json`, with the two builds and the names of the files, and `files/`;
+- `before-update/`: `update.json`, with the two builds, the installed copy that asked for the update and the names of the files, and `files/`;
 - the record in `~/.postbox-builds/`.
 
 Flags are read by the installed copy, so a flag a later release adds works only once that release is installed.

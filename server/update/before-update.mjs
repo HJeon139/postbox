@@ -31,7 +31,7 @@ const FILES = 'files';
 /**
  * The two builds an update is between.
  * @typedef {{ version: string, folder: string }} Build
- * @typedef {{ from: Build, to: Build }} Update
+ * @typedef {{ from: Build, to: Build, by?: string }} Update  by: the installed copy that asked for it, whose record it may change
  */
 
 /** Syncs a file, or a folder’s names. @param {string} path */
@@ -110,9 +110,10 @@ function putBack(dataDir, names) {
 function updateIn(dataDir) {
   const copy = join(dataDir, COPY);
   try {
-    const { from, to, files } = JSON.parse(readFileSync(join(copy, UPDATE), 'utf8'));
-    if (!Array.isArray(files)) throw new Error(`${UPDATE} names no files`);
-    return { from, to, files };
+    const { from, to, by, files } = JSON.parse(readFileSync(join(copy, UPDATE), 'utf8'));
+    if (!from?.version || !to?.version || !Array.isArray(files)) throw new Error(`${UPDATE} doesn’t say what it’s a copy of`);
+    if (!existsSync(join(copy, FILES))) throw new Error(`it has no ${FILES} folder`);
+    return { from, to, by, files };
   } catch (e) {
     const why = e instanceof Error ? e.message : e;
     throw new Error(
@@ -131,10 +132,10 @@ function updateIn(dataDir) {
 export function settleCopy(dataDir) {
   for (const name of [PART, DONE]) rmSync(join(dataDir, name), { recursive: true, force: true });
   if (!existsSync(join(dataDir, COPY))) return null;
-  const { from, to, files } = updateIn(dataDir);
-  const theirs = onlyTheirs(dataDir, { from, to });
+  const { files, ...update } = updateIn(dataDir);
+  const theirs = onlyTheirs(dataDir, update);
   if (theirs) putBack(dataDir, files);
-  return { from, to, putBack: theirs };
+  return { ...update, putBack: theirs };
 }
 
 /** The deciding step: once this returns, no start puts the copy back. If it can’t be made sure of, it’s undone and throws. @param {string} dataDir */

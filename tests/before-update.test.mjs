@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { copyStore, letGo, settleAlone, settleCopy } from '../server/update/before-update.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
-const UPDATE = { from: { version: '5.1.0', folder: '/old' }, to: { version: '5.2.0', folder: '/new' } };
+const UPDATE = { from: { version: '5.1.0', folder: '/old' }, to: { version: '5.2.0', folder: '/new' }, by: '/installed' };
 
 function folder() {
   const dir = tempDir('pb-before-update-');
@@ -51,7 +51,12 @@ test('a copy that can’t be read says which folder to move away, and nothing is
   await copyStore(f.dir, UPDATE);
   f.put('before-update/update.json', '{"from');
   assert.throws(() => settleCopy(f.dir), /before-update.*move it/s);
-  f.put('before-update/update.json', 'null');
+  for (const text of ['null', JSON.stringify({ files: [] }), JSON.stringify({ ...UPDATE })]) {
+    f.put('before-update/update.json', text);
+    assert.throws(() => settleCopy(f.dir), /before-update.*move it/s, text);
+  }
+  f.put('before-update/update.json', JSON.stringify({ ...UPDATE, files: ['events-1.jsonl'] }));
+  renameSync(join(f.dir, 'before-update/files'), join(f.dir, 'before-update/gone'));
   assert.throws(() => settleCopy(f.dir), /before-update.*move it/s);
   assert.equal(f.read('events-1.jsonl'), 'one\n');
 });
