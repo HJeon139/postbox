@@ -118,10 +118,11 @@ export const startFailure = (e, name) => inPostboxWords(e, name, AT_START);
 /**
  * An install’s failure on this computer’s side rather than the host’s, such as one keeping the host’s token, for a
  * caller that waited for it: in Postbox’s words, with its `code` kept, since Node’s own words name a path here. A
- * host’s failure goes on as it is, for the caller to word. @param {any} e @param {string} name  the host’s
+ * host’s failure goes on as it is, for the caller to word, and so does Postbox’s own for a host that’s gone (`no-host`).
+ * @param {any} e @param {string} name  the host’s
  */
 export function installFailure(e, name) {
-  if (e instanceof SshFailure) return e;
+  if (e instanceof SshFailure || e?.code === 'no-host') return e;
   const said = new Error(
     `Postbox couldn’t install its host program on ${name}: something failed on this computer. Install it from ${name}’s card in Settings › Hosts to see what.`,
   );

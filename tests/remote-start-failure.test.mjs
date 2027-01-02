@@ -153,3 +153,14 @@ test('#732: a turn’s start says what it said before, word for word, for every 
     assert.ok(kept.message.endsWith(` ${kept.next}`), `${name}: what to do next ends it`);
   }
 });
+
+test('#732: an install’s failure that is Postbox’s own for a host that’s gone goes on as it was, and one of Node’s is reworded', async () => {
+  const { installFailure } = await import('../server/remote/start-failure.mjs');
+  const gone = Object.assign(new Error('That host doesn’t exist. It may have been removed.'), { code: 'no-host' });
+  assert.equal(installFailure(gone, 'gpu-box'), gone, 'its words name no path, and its caller decides by its code');
+  const node = Object.assign(new Error("EACCES: permission denied, open '/Users/someone/.postbox/remote-tokens/h1'"), { code: 'EACCES' });
+  const said = installFailure(node, 'gpu-box');
+  assert.notEqual(said, node);
+  assert.equal(said.code, 'EACCES');
+  assert.doesNotMatch(said.message, HERE_PATH);
+});
