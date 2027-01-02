@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { markedBelow } from '../shared/marked-items.mjs';
 import { answerIn, keptAfter } from './standing-answer.mjs';
 import { OWN_PLACES, PLACES } from './standing-kept.mjs';
+import { readerOf } from './standing-model.mjs';
 import { answeredIn, readerPrompt, toRead } from './standing-prompt.mjs';
 import { newId } from './store.mjs';
 
@@ -21,13 +22,14 @@ export const placesOf = (t) => (t?.parentId ? OWN_PLACES : PLACES);
 /**
  * Reads the person’s new words in a thread once, and applies what holds of the answer. Resolves to what it read:
  * `more` when words are left for another call, `failed` when the call gave no answer.
- * @param {any} rt @param {string} threadId @param {Reader | null} [reader]  the model, or rt.standing in a test
- * @returns {Promise<{ read: number, more: boolean, failed?: boolean }>}
+ * @param {any} rt @param {string} threadId @returns {Promise<{ read: number, more: boolean, failed?: boolean }>}
  */
-export async function readStanding(rt, threadId, reader = rt.standing ?? null) {
+export async function readStanding(rt, threadId) {
   const t = rt.store.state.threads[threadId];
   const list = rt.store.items(threadId);
   const { pieces, more } = toRead(list, t?.standingCursor);
+  // The model is found only once there are words to read: finding it asks the harness what it lists.
+  const reader = t && pieces.length ? await readerOf(rt, threadId) : null;
   if (!t || !pieces.length || !reader) return { read: 0, more: false };
   // Its places, from the index: a set past them, from before a restart, is trimmed by this call’s answer.
   const keptNow = markedBelow(list, 'kept', list.length, 0, KEPT_READ)

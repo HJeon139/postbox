@@ -80,6 +80,7 @@ const NO_READER = {
   'runtime.mjs': ['resolveProposal'], // the person’s Create on a proposal card they see: the agent joins its conversation
   'send-message.mjs': ['threadRefs'], // a prompt for a later turn: the threads the person’s message links to
   'standing-ask.mjs': ['askedFor', 'askedFor'], // the prompt for a later turn: the conversation’s, and its topic thread’s; and whose inboxes to read
+  'standing-model.mjs': ['readerPersona'], // whose harness reads what still stands: the conversation’s agents, for a later turn’s prompt (#2310)
   'threads.mjs': ['conversationThreads', 'conversationThreads'], // the threads read_conversation and read_message may read: a read tool’s
   // The archive pass for a turn with no work’s convId: the pass picks from published, and its commit gathers again
   'turn-end-work.mjs': ['endWork'],

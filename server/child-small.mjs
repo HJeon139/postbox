@@ -2,7 +2,7 @@
 // from the models its harness lists as the child starts, never a fixed id: models come and go.
 
 /** The low-cost families, as a model’s id names them. */
-const FAMILIES = ['haiku', 'luna', 'hydrogen'];
+export const FAMILIES = ['haiku', 'luna', 'hydrogen'];
 
 /** @param {string} id */
 const numbers = (id) => (id.match(/\d+/g) ?? []).map(Number);
