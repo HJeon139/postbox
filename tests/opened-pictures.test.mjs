@@ -102,6 +102,19 @@ test('a picture opened before a later edit is dropped, and one opened after it i
   assert.deepEqual(names, ['after.png']);
 });
 
+test('a picture opened after another command takes the place of those from the look before it, and a command alone drops none', async () => {
+  const { names } = await replyOf(async (f, ctx, file) => {
+    await opens(f, ctx, file('wide.png', png(78, 40)), png(78, 40));
+    await opens(f, ctx, file('narrow.png', png(79, 40)), png(79, 40));
+    ctx.toolUse({ id: 'sed', name: 'Bash', input: { command: 'sed -i s/a/b/ style.css' } });
+    await opens(f, ctx, file('wide2.png', png(80, 40)), png(80, 40));
+    await opens(f, ctx, file('narrow2.png', png(81, 40)), png(81, 40));
+    ctx.toolUse({ id: 'status', name: 'Bash', input: { command: 'git status' } });
+    ctx.text('Done.');
+  });
+  assert.deepEqual(names, ['wide2.png', 'narrow2.png']);
+});
+
 test('a turn that said nothing shows no picture', async () => {
   const { f } = await replyOf(async (f, ctx, file) => {
     await opens(f, ctx, file('page.png', png(75, 40)), png(75, 40));

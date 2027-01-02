@@ -17,7 +17,7 @@ const SLACK_MS = 1000;
 /** The calls that change a file. A shell command that changes one can’t be told from any other. */
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-/** @typedef {{ path: string, name: string, type: string, put: { sha256: string, size: number, fresh: boolean } | null }} Opened */
+/** @typedef {{ path: string, name: string, type: string, look: number, put: { sha256: string, size: number, fresh: boolean } | null }} Opened */
 
 /** @param {any} turn @returns {Map<string, Opened>}  by path, the newest opened last */
 const openedOf = (turn) => (turn.openedPictures ??= new Map());
@@ -27,9 +27,11 @@ const drop = (rt, list) => void rt.blobs.settle(list.map((p) => p.put).filter(Bo
 
 /**
  * A file changed after the pictures were opened, by the agent or its subagent: they may show what’s no longer there, so
- * they’re dropped, with any still being stored. @param {any} rt @param {any} turn @param {{ name?: string }} call
+ * they’re dropped, with any still being stored. A command may have changed one too, so it starts a new look: a picture
+ * opened after it takes the place of those from before it (openedPicture). @param {any} rt @param {any} turn @param {{ name?: string }} call
  */
 export function editedSince(rt, turn, call) {
+  if (call.name === 'Bash') turn.look = (turn.look ?? 0) + 1;
   if (!EDITS.has(String(call.name))) return;
   turn.editsSeen = (turn.editsSeen ?? 0) + 1;
   if (!turn.openedPictures?.size) return;
@@ -47,6 +49,7 @@ export async function openedPicture(rt, turn, r) {
   const path = /** @type {any} */ (call?.input)?.file_path;
   if (typeof path !== 'string' || call?.parent || turn.remote || turn.summarizeTo || !rt.blobs) return;
   const edits = turn.editsSeen;
+  const look = turn.look ?? 0;
   const bytes = Buffer.from(/** @type {string[]} */ (r.pictures)[0], 'base64');
   const type = bytes.length <= OPENED_PICTURES.bytes ? modelImageType(bytes) : null;
   const written = type && (await stat(path).catch(() => null));
@@ -54,10 +57,10 @@ export async function openedPicture(rt, turn, r) {
   const put = await rt.blobs.put(bytes, { staged: true });
   if (turn.closed || turn.editsSeen !== edits) return void rt.blobs.settle([put], false);
   const opened = openedOf(turn);
-  const before = opened.get(path);
-  opened.delete(path);
-  opened.set(path, { path, name: uploadName(basename(path)), type: /** @type {string} */ (type), put });
-  if (before) drop(rt, [before]);
+  const before = [...opened.values()].filter((p) => p.path === path || p.look < look);
+  for (const p of before) opened.delete(p.path);
+  opened.set(path, { path, name: uploadName(basename(path)), type: /** @type {string} */ (type), look, put });
+  drop(rt, before);
 }
 
 /**

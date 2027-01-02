@@ -21,11 +21,11 @@ An upload’s type is its browser’s word, so Postbox reads its header, and sen
 
 An agent that changes a page can look at it, by taking the page’s picture and opening the file, but the picture stayed in its turn: the person read only its words. So the pictures an agent made and opened go on its reply as attachments, stored as uploads are (`server/opened-pictures.mjs`). The person sees them under the reply, and the agents it wakes, or that read it later, get them as “Attached pictures” says.
 
-- **Which:** the last `OPENED_PICTURES.count`, each a file written since the turn began, opened by the agent itself and not a subagent, and not already in a block of the turn. One opened before a later edit is dropped, since it may show what’s no longer there.
+- **Which:** the last `OPENED_PICTURES.count`, each a file written since the turn began, opened by the agent itself and not a subagent, and not already in a block of the turn. One opened before a later edit is dropped, since it may show what’s no longer there. Agents often edit by a shell command, which can’t be told from any other, so a picture opened after a command takes the place of those opened before it.
 - **Whose bytes:** those the harness already gave the agent, so Postbox opens no file for this and reads only when it was last written.
 - **How it looks:** each turn’s facts name a browser on the agent’s computer that can take a page’s picture (`server/local-browser.mjs`). Postbox neither runs nor installs it: the agent runs it with its own permissions.
 
-**Limits:** only Claude Code’s stream carries the picture a file tool gave, and only on this computer. An edit made by a shell command can’t be told from any other command, so a picture from before one stays.
+**Limits:** only Claude Code’s stream carries the picture a file tool gave, and only on this computer. A page changed by a shell command and not looked at again keeps its last picture, which is then out of date. A page looked at in two sizes, a command each, shows the second.
 
 ### What a sent message says of its attachments
 
