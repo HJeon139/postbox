@@ -8,50 +8,22 @@ import assert from 'node:assert/strict';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { httpError } from '../server/helpers.mjs';
-import { hostsRoute } from '../server/hosts-routes.mjs';
 import { failure } from '../server/remote/ssh-failures.mjs';
 import { offersInstall } from '../shared/install-offer.mjs';
 import { MESSAGE_FILE } from '../shared/remote-protocol.mjs';
 import { postbox } from './remote-e2e-install-rig.mjs';
 import { until } from './remote-hosts-fixtures.mjs';
 import { MISMATCH } from './remote-hosts-update-fixtures.mjs';
+import { click, failedTurn } from './remote-install-reconnect-rig.mjs';
 import { HOST, rig, settled } from './remote-turns-helpers.mjs';
 
 /** The label, as the reply’s button says it (shared/install-offer.mjs). */
 const LABEL = 'Install this Postbox and reconnect';
 
-/** The person’s click, as the page sends it: the reply’s install route, with nothing in the body unless `body` says. */
-const click = (/** @type {any} */ rt, /** @type {string} */ threadId, /** @type {string} */ itemId, body = {}) =>
-  hostsRoute(rt, `/api/threads/${threadId}/items/${itemId}/install`, 'POST', body);
-
-/** The thread’s failed replies. @param {any} p */
-const failedIn = (p) => p.store.items(p.threadId).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed');
 /** The starts the daemon got. @param {any} p */
 const starts = (p) => p.d.received.filter((/** @type {any} */ m) => m.type === 'start');
 /** What the agent was sent, for a start. @param {any} s */
 const sent = (s) => s.files.find((/** @type {any} */ f) => f.name === MESSAGE_FILE).text;
-
-/** A Postbox whose host has an older Postbox and the consent off, with the person’s messages’ turn failed there. */
-/**
- * A Postbox whose host has an older Postbox and the consent off, where one turn took both of the person’s messages and
- * failed there as not installed: a first turn, held at its attach, is stopped with both waiting behind it, so the turn
- * after takes them together. @param {{ fail?: { code: number, stderr: string } }} [o]
- */
-async function failedTurn(o = {}) {
-  /** @type {() => void} */
-  let release = () => {};
-  const p = postbox({ ...o, held: new Promise((r) => (release = () => r())) });
-  await p.hosts.setKeepUpdated(p.hostId, false);
-  p.rt.sendMessage(p.threadId, { text: 'stopped before it started' });
-  const se = Object.values(p.rt.s.sessions).find((x) => x.threadId === p.threadId);
-  await until(() => p.rt.s.sessions[se.id].state !== 'idle', 'the first turn to be under way');
-  for (const text of ['first, count the lines', 'then say which machine']) p.rt.sendMessage(p.threadId, { text });
-  p.rt.stop(se.id, { by: 'you' });
-  release();
-  await until(() => failedIn(p).length === 1, 'the next turn to fail as not installed', 4000);
-  await settled({ rt: p.rt });
-  return { p, it: failedIn(p)[0] };
-}
 
 test('#732: a turn that failed as not installed records the failure’s kind and its host, and offers the install', async () => {
   const { p, it } = await failedTurn();
