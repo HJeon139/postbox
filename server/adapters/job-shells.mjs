@@ -1,7 +1,7 @@
 // Which of the process groups under a CLI runs which background job (process-group.mjs), so Stop reaches or keeps the
 // right one (designs/architecture/background-processes.md, “Keeping a job”).
 
-import { runsCommand, shellRuns } from '../../shared/tool-shells.mjs';
+import { runsCommand, shellCommandOf } from '../../shared/tool-shells.mjs';
 
 /**
  * @typedef {import('./process-group.mjs').Proc} Proc
@@ -29,9 +29,9 @@ const words = (command) => (command.split(/;|&&/).at(-1) ?? '').replace(/\s*(?:\
 /**
  * Codex’s: its shell is replaced by a simple command, so ps shows what that runs as (recorded with codex-cli 0.179.0:
  * `/bin/sh ./j.sh`, for `./j.sh > job.log 2>&1`). Each command leads a session, and nothing else Codex starts does, its
- * own helper and its MCP servers included. So a last job with one group left is that group’s.
- * An exact match wins; only a replaced shell is matched by last words, and never as a guess
- * (designs/architecture/background-processes.md, “Codex”).
+ * own helper and its MCP servers included. So a last job with one group left is that group’s, of the jobs it’s given.
+ * An exact match wins. A replaced shell, whose `-c` ps doesn’t show, is matched by a job’s last words only when no other
+ * shell matches them and no other job’s words match it (designs/architecture/background-processes.md, “Codex”).
  * @param {Proc[]} shells @param {{ id: string, command: string }[]} jobs
  */
 export function codexShellsOf(shells, jobs) {
@@ -40,7 +40,7 @@ export function codexShellsOf(shells, jobs) {
     jobs,
     runsCommand,
   );
-  const replaced = r.others.filter((s) => shellRuns(s) === null);
+  const replaced = r.others.filter((s) => shellCommandOf(s) === null);
   const ends = (/** @type {Proc} */ s, /** @type {string} */ asked) => asked !== '' && (s.command === asked || s.command.endsWith(` ${asked}`));
   const loose = r.found.map((f, i) => (f.shell ? [] : replaced.filter((s) => ends(s, words(jobs[i].command)))));
   r.found.forEach((f, i) => {
@@ -48,9 +48,9 @@ export function codexShellsOf(shells, jobs) {
     if (shell && !more.length && loose.every((l, j) => j === i || !l.includes(shell))) f.shell = shell;
   });
   // A shell whose `-c` ps shows, and that runs no job’s command or last words, is a foreground call: never kept.
-  const foreground = (/** @type {Proc} */ s) => shellRuns(s) !== null && !jobs.some((j) => runsCommand(s, j.command) || ends(s, words(j.command)));
+  const foreground = (/** @type {Proc} */ s) => shellCommandOf(s) !== null && !jobs.some((j) => runsCommand(s, j.command) || ends(s, words(j.command)));
   r.others = r.others.filter((s) => !r.found.some((f) => f.shell === s) && !foreground(s));
   const lost = r.found.filter((f) => !f.shell);
-  if (lost.length === 1 && r.others.length === 1 && shellRuns(r.others[0]) === null) lost[0].shell = r.others.pop() ?? null;
+  if (lost.length === 1 && r.others.length === 1 && shellCommandOf(r.others[0]) === null) lost[0].shell = r.others.pop() ?? null;
   return r;
 }

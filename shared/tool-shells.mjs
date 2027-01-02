@@ -24,16 +24,16 @@ const bare = (command) => {
  * What a tool shell runs: what it evals, or its `-c` argument, or null when ps shows neither.
  * @param {{ command: string }} shell
  */
-export const shellRuns = (shell) => evalOf(shell.command) ?? /^(?:\S*\/)?(?:ba|z|da|k)?sh -l?c ([\s\S]+)$/.exec(shell.command)?.[1] ?? null; // Codex’s: `/bin/zsh -lc <command>`
+export const shellCommandOf = (shell) => evalOf(shell.command) ?? /^(?:\S*\/)?(?:ba|z|da|k)?sh -l?c ([\s\S]+)$/.exec(shell.command)?.[1] ?? null; // Codex’s: `/bin/zsh -lc <command>`
 
 /**
- * Whether a tool shell runs this command: what it runs (shellRuns) is the command, give or take a leading `cd <dir> &&` and
+ * Whether a tool shell runs this command: what it runs (shellCommandOf) is the command, give or take a leading `cd <dir> &&` and
  * whitespace. No looser: a job that matches no shell is kept with all of them, but one that matches the wrong shell
  * leaves its own to be killed as a foreground call.
  * @param {{ command: string }} shell @param {string} command
  */
 export function runsCommand(shell, command) {
-  const ran = shellRuns(shell);
+  const ran = shellCommandOf(shell);
   const want = bare(command);
   return ran !== null && want !== '' && bare(ran) === want;
 }
