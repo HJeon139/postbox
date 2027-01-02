@@ -155,3 +155,25 @@ test('#1606 a Codex shell whose `-c` ps shows is kept with a job whose last word
   );
   assert.deepEqual(killed, [[-CLI, 'SIGKILL']]);
 });
+
+/** A turn’s Stop that keeps these jobs, beside these shells. @param {any[]} keep @param {any[]} procs */
+async function keepTurn(keep, procs) {
+  const { killed, kill } = recorder();
+  const { kept, gone } = await stopTurn({ pid: CLI }, { keep, exited: Promise.resolve(), kill, list: async () => [PS[0], ...procs], find: codexShellsOf });
+  await gone;
+  return { kept: kept.map((k) => [k.id, k.groups.map((g) => g.pgid)]), killed };
+}
+
+test('#1606 a turn’s Stop keeps a multi-line Codex job whose shell ps shows with its newline as \\012', async () => {
+  // macOS ps prints a newline inside an argument as `\012` (a real `zsh -c $'sleep 7\ntrue'`), so the job matches nothing.
+  const job = { id: 'm', command: 'sleep 45\ntrue' };
+  const shell = own(745, '/bin/zsh -lc sleep 45\\012true');
+  assert.deepEqual(await keepTurn([job], [shell]), { kept: [['m', [745]]], killed: [[-CLI, 'SIGKILL']] });
+  assert.deepEqual(await stopOne([shell], job, [job]), { pgid: null, killed: [] }, 'its own Stop still can’t tell, so signals nothing');
+});
+
+test('#1606 a turn’s Stop keeps a Codex job recorded in a shell wrapper unwrapShell leaves as it is', async () => {
+  // unwrapShell unwraps `-lc` alone, so `-c`’s command is passed as recorded, and its shell, which ps shows, runs none.
+  const job = { id: 'z', command: "/bin/zsh -c 'sleep 45'" };
+  assert.deepEqual(await keepTurn([job], [own(745, '/bin/zsh -c sleep 45')]), { kept: [['z', [745]]], killed: [[-CLI, 'SIGKILL']] });
+});

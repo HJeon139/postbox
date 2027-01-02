@@ -28,8 +28,8 @@ export const shellCommandOf = (shell) => evalOf(shell.command) ?? /^(?:\S*\/)?(?
 
 /**
  * Whether a tool shell runs this command: what it runs (shellCommandOf) is the command, give or take a leading `cd <dir> &&` and
- * whitespace. No looser: a job that matches no shell is kept with all of them, but one that matches the wrong shell
- * leaves its own to be killed as a foreground call.
+ * whitespace. No looser: a job that matches no shell is kept with every shell no job matched (codexShellsOf holds back
+ * the foreground calls it can tell), but one that matches the wrong shell leaves its own to be killed as a foreground call.
  * @param {{ command: string }} shell @param {string} command
  */
 export function runsCommand(shell, command) {
