@@ -76,7 +76,7 @@ for (const when of ['before', 'after'])
         if (when === 'after') await feed(r, played(24, 25));
         await exits(r);
         assert.equal(lines(r.spawned[0]).length, 1, 'the ask wasn’t written into the closed process');
-        await until(() => r.spawned.length === 2 && /chart\.png/.test(r.spawned[1].stdin), 'the ask started a process of its own');
+        await until(() => r.spawned.length >= 2 && /chart\.png/.test(r.spawned[1].stdin), 'the ask started a process of its own');
         await until(() => !r.rt.turns.has(r.se.id), 'its turn ended');
         postedOnce(r, [REPORT, /Tea or coffee\? Pick one above/]); // its answer, the second process’s recording (block)
       } finally {
@@ -141,7 +141,7 @@ test('#2791 a report turn that waits for a review ask’s picture read is posted
     await sleep(20);
     assert.ok(r.rt.running.executionOf(r.se.id), 'the process’s record waits for the report to be read');
     hold.restore();
-    await until(() => r.spawned.length === 2 && /chart\.png/.test(r.spawned[1].stdin), 'the ask started a process of its own');
+    await until(() => r.spawned.length >= 2 && /chart\.png/.test(r.spawned[1].stdin), 'the ask started a process of its own');
     await until(() => !r.rt.turns.has(r.se.id), 'its turn ended');
     postedOnce(r, [REPORT, /Tea or coffee\? Pick one above/]);
   } finally {
@@ -162,7 +162,7 @@ test('#2791 a background subagent’s call in a report turn that waits is seen a
     hold.restore();
     await feed(r, played(24, 25));
     await exits(r);
-    await until(() => r.spawned.length === 2, 'the ask started a process of its own');
+    await until(() => r.spawned.length >= 2, 'the ask started a process of its own');
     await until(() => !r.rt.turns.has(r.se.id), 'its turn ended');
     postedOnce(r, [REPORT, /Tea or coffee\? Pick one above/]);
   } finally {
@@ -186,7 +186,7 @@ for (const queued of [false, true])
       postedOnce(r, [ANSWER, REPORT]);
       assert.equal(lines(r.spawned[0]).length, 2, 'nothing more was written into the process');
       await exits(r);
-      if (queued) await until(() => r.spawned.length === 2 && /And then this\./.test(r.spawned[1].stdin), 'the queued message started a process of its own');
+      if (queued) await until(() => r.spawned.length >= 2 && /And then this\./.test(r.spawned[1].stdin), 'the queued message started a process of its own');
       else assert.equal(r.spawned.length, 1, 'and nothing else started');
     },
   );

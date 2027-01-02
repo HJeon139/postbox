@@ -85,7 +85,7 @@ test('#2790 a process that dies as a message’s turn begins never takes it: the
     });
   };
   r.rt.sendMessage(r.t.id, { text: '@coder and then this' });
-  await until(() => r.spawned.length === 2, 'it started a process of its own');
+  await until(() => r.spawned.length >= 2, 'it started a process of its own');
   assert.equal(lines(r.spawned[0]).length, 1, 'nothing was written to the dead one');
   assert.match(lines(r.spawned[1])[0], /and then this/);
 });

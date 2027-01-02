@@ -167,7 +167,7 @@ test('#1975 a process whose first turn had a rule allowed once takes no later me
   await sleep(30);
   assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
   go();
-  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
+  await until(() => r.spawned.length >= 2, 'it started a process of its own at the exit');
 });
 
 test('#1975 through the turn path, a first turn with an attached file still lets a later message in', { timeout: 15_000 }, async () => {

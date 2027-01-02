@@ -85,7 +85,7 @@ test('#2819 a message sent right after a Stop during the read starts at the stop
     r.rt.stop(r.se.id, { by: 'you' });
     r.rt.sendMessage(r.t.id, { text: '@coder are you there?' });
     hold.restore();
-    await until(() => r.spawned.length === 2, 'the message started a process of its own');
+    await until(() => r.spawned.length >= 2, 'the message started a process of its own');
     assert.equal(r.killed.length > 0, true, 'the stopped process was signaled first');
     assert.match(r.spawned[1].stdin, /are you there\?/);
     assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the stopped process');

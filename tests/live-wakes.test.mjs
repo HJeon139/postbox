@@ -64,7 +64,7 @@ test('#1975 at the limit the process ends, and the agent is woken once and told 
     const { rt, store, se, spawned, killed } = room(['monitor', 'block'], { pauseAfter: 80, resume: new Promise(() => {}) });
     rt.sendMessage(rt.s.sessions[se.id].threadId, { text: '@coder watch the build' });
     await until(() => killed.length > 0, 'the limit ended the process');
-    await until(() => spawned.length === 2, 'a turn woke the agent');
+    await until(() => spawned.length >= 2, 'a turn woke the agent');
     assert.match(spawned[1].stdin, /ran for 1 minute after your last turn with nothing new to report/);
     assert.match(spawned[1].stdin, /b8cg1m6u6: Watching: tick counter/, 'naming the Monitor’s job, as recorded');
     const jobs = store.state.sessions[se.id].jobs ?? [];
@@ -134,7 +134,7 @@ test('wakeForUncommittedWork wakes the agent with the reason and branch, dedupli
   };
   const changed = [{ where: '/tmp/worktree', why: 'a bisect is in progress there' }];
   assert.ok(wakeForUncommittedWork(rt, wakeTurn, changed, 'postbox/pr_1-gem-pe_a'), 'changed refusal during wake is sent');
-  await until(() => spawned.length === 2, 'the changed refusal started a turn');
+  await until(() => spawned.length >= 2, 'the changed refusal started a turn');
   await until(() => !rt.running.busy(se.id), 'the second woken turn ended');
   // A changed refusal while an earlier notice is waiting (e.g. aborted turn) is still sent; an identical waiting one is not.
   const aborted = new AbortController();

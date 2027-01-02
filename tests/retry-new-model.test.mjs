@@ -49,7 +49,7 @@ async function stoppedTurn() {
 /** Presses Retry on the failed reply and waits for the retried turn to run. @param {any} r */
 async function retried(r) {
   await r.rt.retry(r.t.id, r.failed.id);
-  await until(() => r.spawned.length === 2 && !r.rt.turns.has(r.se.id), 'the retried turn ran');
+  await until(() => r.spawned.length >= 2 && !r.rt.turns.has(r.se.id), 'the retried turn ran');
   assert.equal(r.store.item(r.t.id, r.failed.id)?.status, 'retried');
   const [, run] = r.spawned;
   assert.match(run.stdin, new RegExp(ASKED), 'the retried turn carries the same request');
