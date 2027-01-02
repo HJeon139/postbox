@@ -1747,13 +1747,13 @@ async function blocksShown(blocks, answers = []) {
 }
 
 test('#153 another agent reads a review block’s draft in its history, not only its title', async () => {
-  const { rt, se, catchUp } = await blocksShown([
+  const { rt, se, item, catchUp } = await blocksShown([
     { id: 'dedup-plan', type: 'review', title: 'Dedup plan', format: 'markdown', content: PLAN, fallback: 'The dedup plan.' },
   ]);
-  assert.ok(catchUp.includes(`@alpha showed a review block “Dedup plan”:\nRevision 1. It waits on the person.\n\n${PLAN}`), catchUp);
-  assert.ok(
-    rt.toolsFor(se.id).read_conversation({}).message.includes(`@alpha showed a review block “Dedup plan”:\nRevision 1. It waits on the person.\n\n${PLAN}`),
-  );
+  const tool = `If you’re asked to review it, give your verdict with review_block { blockId: "${item('dedup-plan').id}", revision: 1, verdict }: a reply alone records none.`;
+  const line = `@alpha showed a review block “Dedup plan”:\nRevision 1. It waits on the person.\n\n${tool}\n\n${PLAN}`;
+  assert.ok(catchUp.includes(line), catchUp);
+  assert.ok(rt.toolsFor(se.id).read_conversation({}).message.includes(line));
 });
 
 test('#153 a choice and a form give their prompt, options or fields, and the person’s answer', async () => {

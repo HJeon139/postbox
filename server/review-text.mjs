@@ -3,6 +3,7 @@
 // read_message reads it a page at a time (review-read.mjs).
 
 import { authorName, commentAt, PERSON, underLine } from '../shared/review-comments.mjs';
+import { lastByHandle, standing, standOf } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { fenced } from './helpers.mjs';
 import { skippedLine } from './review-skips.mjs';
@@ -13,13 +14,15 @@ const lines = (/** @type {string[]} */ xs) => xs.map((x) => `- ${x}`).join('\n')
 
 /**
  * Its parts, in order. It starts with its revision, which a verdict names, and where it stands (#2221).
- * @param {any} store @param {any} it  the review’s item @param {string} [to]  the handle of the agent reading it @returns {string[]}
+ * @param {any} store @param {any} it  the review’s item @param {string} [to]  the handle whose point of view it’s from
+ * @param {string} [reader]  the handle of the agent reading it, which a read tool gives alone @returns {string[]}
  */
-export function reviewText(store, it, to) {
+export function reviewText(store, it, to, reader = to) {
   const b = it.block;
   /** @type {string[]} */
   const out = [];
   out.push(`Revision ${it.revision ?? 1}.${it.closed ? '' : ` ${standsText(store, it, to)}`}`);
+  out.push(verdictTool(it, reader));
   if (b.format === 'app') out.push(`It reviews the app ${b.appId}.`);
   else out.push(b.format === 'code' ? `${b.filename ? `${b.filename}:\n` : ''}${fenced(b.content ?? '', b.language)}` : String(b.content ?? ''));
   // The files it couldn’t take (#2219), which its draft may still name.
@@ -28,6 +31,15 @@ export function reviewText(store, it, to) {
   for (const th of b.threads ?? it.review?.first ?? []) out.push(threadText(th));
   out.push(restOfReview(it));
   return out;
+}
+
+/**
+ * The tool that records a verdict, for an agent that could still give one: one the person asks in a message gets no ask
+ * from Postbox, which names it to a required reviewer (giveVerdict in review-rereview.mjs). @param {any} it @param {string} [reader]  its handle
+ */
+function verdictTool(it, reader) {
+  if (!reader || it.handle === reader || standOf(it).waits === null || standing(it, lastByHandle(it, reader)?.personaId)) return '';
+  return `If you’re asked to review it, give your verdict with review_block { blockId: "${it.id}", revision: ${it.revision ?? 1}, verdict }: a reply alone records none.`;
 }
 
 /** A thread, as an agent reads it: where it is, its state and id, and who said what. @param {any} th */

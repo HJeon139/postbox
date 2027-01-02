@@ -33,14 +33,15 @@ export const clipItem = (s, n, id) => {
  * or form’s prompt and options or fields, any other block’s fallback, and the person’s answer if there is one. An
  * app is its title alone, which its agent’s line names. A review starts with its revision, which a verdict names, and
  * where it stands (#2221).
- * @param {any} store @param {any} it  a block item @param {any} reader  the session reading it, or null
+ * @param {any} store @param {any} it  a block item @param {any} se  whose point of view it’s from, or null
+ * @param {any} [reader]  the session reading it, which a read tool names with no point of view
  */
-function blockContent(store, it, reader) {
+function blockContent(store, it, se, reader = se) {
   const b = it.block ?? {};
   const out = [];
   switch (b.type) {
     case 'review':
-      out.push(...reviewText(store, it, reader?.handle));
+      out.push(...reviewText(store, it, se?.handle, reader?.handle));
       break;
     case 'card':
       if (b.body) out.push(b.body);
@@ -284,7 +285,7 @@ export function describeItem(memory, i, se, n, reader) {
       const body =
         n === Number.POSITIVE_INFINITY && i.block.type === 'app' && memory.store.state.apps[i.block.id]?.itemId === i.id
           ? appCheckText(memory.store.state.apps[i.block.id])
-          : blockContent(memory?.store, i, se);
+          : blockContent(memory?.store, i, se, reader);
       const what = i.block.type === 'app' ? 'an app' : `a ${i.block.type} block`;
       const title = i.block.title ?? (i.block.type === 'app' ? i.block.fallback : null);
       const holds = body ? `${body.includes('\n') ? ':\n' : ': '}${body}` : '';
