@@ -7,6 +7,7 @@ import { basename, resolve, sep } from 'node:path';
 import { LIMITS, limitText } from '../shared/limits.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { fromHostsCopy } from './adapters/hosts-copy.mjs';
+import { failedWith } from './error-words.mjs';
 import { readCappedFrom } from './read-capped.mjs';
 
 /** A data file of an app’s version, stored by its hash (#54). @typedef {{ name: string, sha256: string, size: number }} AppFile */
@@ -111,8 +112,13 @@ export async function withAgentFile(assets, sessionId, path, max, what, use, hoo
   await hooks.afterCheck?.();
   const changed = () =>
     new AgentFileError(`${path} changed while Postbox read it, so Postbox didn’t read it (${what}). Try again once it’s settled.`, 'changed');
+  // Node’s own message names the file’s place on this computer: the agent hears its code (#732).
+  const unread = (/** @type {string} */ how, /** @type {any} */ e) =>
+    e instanceof AgentFileError || typeof e?.syscall !== 'string'
+      ? e
+      : new AgentFileError(failedWith(`Postbox couldn’t ${how} ${path} (${what})`, e, 'Check that you can read it, then send it again.'), 'unopened');
   const fh = await open(real, OPEN_FLAGS).catch((e) => {
-    throw e.code === 'ELOOP' || e.code === 'EMLINK' ? changed() : e;
+    throw e.code === 'ELOOP' || e.code === 'EMLINK' ? changed() : unread('open', e);
   });
   try {
     await hooks.afterOpen?.();
@@ -121,7 +127,9 @@ export async function withAgentFile(assets, sessionId, path, max, what, use, hoo
     if (st.size > BigInt(max)) throw overLimit(path, what);
     if (!(await stillThere(st, real, roots))) throw changed();
     await hooks.beforeRead?.();
-    return await use(fh, st);
+    return await use(fh, st).catch((e) => {
+      throw unread('read', e);
+    });
   } finally {
     await fh.close();
   }
@@ -185,7 +193,18 @@ export async function stageFiles(blobs, read) {
   } catch (e) {
     // A put that failed settled its own hold (Blobs.put); the ones before it are released here.
     await blobs.settle(puts, false);
-    throw e;
+    if (e instanceof AgentFileError) throw e;
+    // Node’s own message names the data folder’s place on this computer: the agent hears its code (#732).
+    console.error(`Postbox couldn’t store an app’s data files: ${/** @type {any} */ (e)?.message ?? e}`);
+    const full = ['ENOSPC', 'EDQUOT'].includes(/** @type {any} */ (e)?.code);
+    throw new AgentFileError(
+      failedWith(
+        'Postbox couldn’t store the app’s data files in its data folder',
+        e,
+        full ? 'There isn’t room for them on Postbox’s disk; nothing was shown.' : 'Nothing was shown; try again once the person has checked that folder.',
+      ),
+      full ? 'no-room' : 'unkept',
+    );
   }
   return { files, settle: (keep) => blobs.settle(puts, keep) };
 }
